@@ -31,6 +31,7 @@
 | Karte verschieben | Pfeile oder Maus | rechter Stick |
 | Ziel wechseln | Tab | R3 |
 | Satellit aussetzen | V | B |
+| Tastenhilfe zeigen oder ausblenden | H | L3 (linken Stick drücken) |
 | Flug beenden | R halten | View-Taste halten |
 
 ## Regeln in Kürze

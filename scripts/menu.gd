@@ -213,7 +213,7 @@ func _draw_controls() -> void:
 	var x := size.x * 0.5 - 480.0
 	var parts := [
 		["Hangar", [["Auswählen", "move"], ["Bestätigen, anbauen, kaufen", "ok"], ["Rakete starten", "launch"], ["Teil entfernen", "remove"], ["Verdoppeln, schmieden, Spion", "dup"], ["Reiter wechseln", "tabs"], ["Bauplan wechseln", "slot"], ["Einen Tag warten (halten)", "day"], ["Woche beenden (halten)", "abort"]]],
-		["Flug", [["Schub", "thr"], ["Drehen", "turn"], ["Zünden, nächste Stufe, Fallschirm", "ok"], ["Vorspulen, Flug abschließen", "skip"], ["Zeitraffer (halten)", "hold"], ["Lagehilfe", "sas"], ["Karte", "map"], ["Karte verschieben", "pan"], ["Zoom", "zoom"], ["Ziel wechseln", "target"], ["Satellit aussetzen", "payload"], ["Flug beenden (halten)", "abort"]]],
+		["Flug", [["Schub", "thr"], ["Drehen", "turn"], ["Zünden, nächste Stufe, Fallschirm", "ok"], ["Vorspulen, Flug abschließen", "skip"], ["Zeitraffer (halten)", "hold"], ["Lagehilfe", "sas"], ["Karte", "map"], ["Karte verschieben", "pan"], ["Zoom", "zoom"], ["Ziel wechseln", "target"], ["Satellit aussetzen", "payload"], ["Tastenhilfe zeigen", "help"], ["Flug beenden (halten)", "abort"]]],
 	]
 	_text(Vector2(x + 400, 104), "Spieler 1", 16, main.COLORS[0])
 	_text(Vector2(x + 690, 104), "Spieler 2", 16, main.COLORS[1])
@@ -225,7 +225,7 @@ func _draw_controls() -> void:
 			_text(Vector2(x, y), l[0], 15, DIM)
 			_text(Vector2(x + 400, y), a[l[1]], 15, TEXT)
 			_text(Vector2(x + 690, y), b[l[1]], 15, TEXT)
-			y += 21.0
+			y += 20.0
 		y += 8.0
 	_text(Vector2(x, y), "Menü", 17, GOLD)
 	_text(Vector2(x + 400, y), a["menu"], 15, TEXT)

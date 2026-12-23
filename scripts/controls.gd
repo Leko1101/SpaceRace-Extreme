@@ -8,7 +8,7 @@ const KEYS := [
 		"tab_prev": [KEY_Q], "tab_next": [KEY_E], "remove": [KEY_X], "dup": [KEY_F],
 		"menu": [KEY_ESCAPE], "start": [KEY_T], "day": [KEY_V], "slot_prev": [KEY_1], "slot_next": [KEY_2],
 		"thr_up": [KEY_W], "thr_down": [KEY_S], "sas": [KEY_Q], "skip": [KEY_E], "hold": [KEY_C],
-		"map": [KEY_F], "abort": [KEY_R], "payload": [KEY_V], "target": [KEY_TAB],
+		"map": [KEY_F], "abort": [KEY_R], "payload": [KEY_V], "target": [KEY_TAB], "help": [KEY_H],
 		"zoom_out": [KEY_1], "zoom_in": [KEY_2],
 		"pan_up": [KEY_UP], "pan_down": [KEY_DOWN], "pan_left": [KEY_LEFT], "pan_right": [KEY_RIGHT],
 	},
@@ -17,7 +17,7 @@ const KEYS := [
 		"tab_prev": [KEY_I], "tab_next": [KEY_O], "remove": [KEY_L], "dup": [KEY_K],
 		"menu": [KEY_BACKSPACE], "start": [KEY_U], "day": [KEY_J], "slot_prev": [KEY_9], "slot_next": [KEY_0],
 		"thr_up": [KEY_UP], "thr_down": [KEY_DOWN], "sas": [KEY_I], "skip": [KEY_O], "hold": [KEY_L],
-		"map": [KEY_K], "abort": [KEY_P], "payload": [KEY_J], "target": [KEY_N],
+		"map": [KEY_K], "abort": [KEY_P], "payload": [KEY_J], "target": [KEY_N], "help": [KEY_M],
 		"zoom_out": [KEY_9], "zoom_in": [KEY_0],
 		"pan_up": [KEY_KP_8], "pan_down": [KEY_KP_2], "pan_left": [KEY_KP_4], "pan_right": [KEY_KP_6],
 	},
@@ -29,7 +29,7 @@ const PAD_BUTTONS := {
 	"tab_prev": JOY_BUTTON_LEFT_SHOULDER, "tab_next": JOY_BUTTON_RIGHT_SHOULDER,
 	"remove": JOY_BUTTON_X, "dup": JOY_BUTTON_Y, "menu": JOY_BUTTON_START, "day": JOY_BUTTON_B,
 	"sas": JOY_BUTTON_X, "skip": JOY_BUTTON_RIGHT_SHOULDER, "hold": JOY_BUTTON_LEFT_SHOULDER,
-	"map": JOY_BUTTON_Y, "abort": JOY_BUTTON_BACK, "payload": JOY_BUTTON_B, "target": JOY_BUTTON_RIGHT_STICK,
+	"map": JOY_BUTTON_Y, "abort": JOY_BUTTON_BACK, "payload": JOY_BUTTON_B, "target": JOY_BUTTON_RIGHT_STICK, "help": JOY_BUTTON_LEFT_STICK,
 	"zoom_in": JOY_BUTTON_DPAD_UP, "zoom_out": JOY_BUTTON_DPAD_DOWN,
 }
 
@@ -43,9 +43,9 @@ const PAD_AXES := {
 }
 
 const LABELS := {
-	"keys0": {"move": "WASD", "thr": "W/S", "turn": "A/D", "ok": "Leertaste", "tabs": "Q/E", "remove": "X", "dup": "F", "start": "T", "launch": "T oder Knopf STARTEN", "menu": "Esc", "day": "V", "slot": "1/2", "sas": "Q", "skip": "E", "hold": "C", "map": "F", "abort": "R", "payload": "V", "target": "Tab", "zoom": "1/2 oder Mausrad", "pan": "Pfeile oder Maus"},
-	"keys1": {"move": "Pfeile", "thr": "Hoch/Runter", "turn": "Links/Rechts", "ok": "Enter", "tabs": "I/O", "remove": "L", "dup": "K", "start": "U", "launch": "U oder Knopf STARTEN", "menu": "Rücktaste", "day": "J", "slot": "9/0", "sas": "I", "skip": "O", "hold": "L", "map": "K", "abort": "P", "payload": "J", "target": "N", "zoom": "9/0", "pan": "Ziffernblock"},
-	"pad": {"move": "Stick", "thr": "RT/LT", "turn": "Stick", "ok": "A", "tabs": "LB/RB", "remove": "X", "dup": "Y", "start": "", "launch": "Knopf STARTEN mit A", "menu": "Menü-Taste", "day": "B", "slot": "LT/RT", "sas": "X", "skip": "RB", "hold": "LB", "map": "Y", "abort": "View-Taste", "payload": "B", "target": "R3", "zoom": "Steuerkreuz", "pan": "rechter Stick"},
+	"keys0": {"move": "WASD", "thr": "W/S", "turn": "A/D", "ok": "Leertaste", "tabs": "Q/E", "remove": "X", "dup": "F", "start": "T", "launch": "T oder Knopf STARTEN", "menu": "Esc", "day": "V", "slot": "1/2", "sas": "Q", "skip": "E", "hold": "C", "map": "F", "abort": "R", "payload": "V", "target": "Tab", "help": "H", "zoom": "1/2 oder Mausrad", "pan": "Pfeile oder Maus"},
+	"keys1": {"move": "Pfeile", "thr": "Hoch/Runter", "turn": "Links/Rechts", "ok": "Enter", "tabs": "I/O", "remove": "L", "dup": "K", "start": "U", "launch": "U oder Knopf STARTEN", "menu": "Rücktaste", "day": "J", "slot": "9/0", "sas": "I", "skip": "O", "hold": "L", "map": "K", "abort": "P", "payload": "J", "target": "N", "help": "M", "zoom": "9/0", "pan": "Ziffernblock"},
+	"pad": {"move": "Stick", "thr": "RT/LT", "turn": "Stick", "ok": "A", "tabs": "LB/RB", "remove": "X", "dup": "Y", "start": "", "launch": "Knopf STARTEN mit A", "menu": "Menü-Taste", "day": "B", "slot": "LT/RT", "sas": "X", "skip": "RB", "hold": "LB", "map": "Y", "abort": "View-Taste", "payload": "B", "target": "R3", "help": "L3", "zoom": "Steuerkreuz", "pan": "rechter Stick"},
 }
 
 static var pad := -1                # Gerätenummer des Gamepads von Spieler 2, -1 = keins
