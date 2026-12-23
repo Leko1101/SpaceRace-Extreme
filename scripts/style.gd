@@ -63,6 +63,8 @@ const STORM_LOW := Color("6d7784")
 const AIR_GLOW := Color("7cc4ff")
 const SHADE_WOOD := Color("6b4a2f")
 const HEAT_HOT := Color("fff0c0")
+const RAIN := Color("a9c1dd")
+const HEAT_DANGER := Color("ff2a1a")
 const HEAT_COOL := Color("e0401a")
 
 # Schriftstufen (die nächste nach LARGE ist 48) und Abstände. Titel, Auftragsvergabe und Abrechnung haben noch eigene Größen.

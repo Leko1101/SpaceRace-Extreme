@@ -513,13 +513,26 @@ func _draw_wind(up: float, air: float) -> void:
 	var ship: Ship = view.ship
 	var dir := Vector2.from_angle(-angle_difference(up, atan2(ship.vy, ship.vx)) - PI / 2.0)
 	var side := dir.orthogonal()
-	var length := clampf(ship.speed() * 0.35, 12.0, 160.0)
-	var alpha := clampf(ship.speed() / 400.0, 0.08, 0.35) * sqrt(air)
-	for i in 22:
+	# lang, breit und weich auslaufend, damit sie nicht wie Regen aussehen
+	var length := clampf(ship.speed() * 0.6, 60.0, 320.0)
+	var alpha := clampf(ship.speed() / 550.0, 0.16, 0.65) * pow(air, 0.3) * (1.0 - 0.5 * world.storm)
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for i in 20:
 		var h := absi(hash(i * 77 + 5))
-		var along := 500.0 - fposmod(float(h % 1000) + streak * (0.7 + (h >> 10) % 5 * 0.12), 1000.0)
+		var along := 650.0 - fposmod(float(h % 1300) + streak * (0.7 + (h >> 10) % 5 * 0.12) * 1.3, 1300.0)
 		var pos := size / 2.0 + dir * along + side * (float((h >> 14) % 1000) - 500.0)
-		draw_line(pos, pos - dir * length, Color(1, 1, 1, alpha), 1.5)
+		var n := pts.size()
+		var wide := 1.5 + (h >> 5) % 3
+		for k in 3:
+			var at := pos - dir * length * k * 0.5
+			pts.append_array([at - side * wide, at, at + side * wide])
+			var clear := Color(1, 1, 1, 0)
+			cols.append_array([clear, Color(1, 1, 1, alpha) if k == 1 else clear, clear])
+		for q in [0, 1, 3, 4]:
+			idx.append_array([n + q, n + q + 1, n + q + 4, n + q, n + q + 4, n + q + 3])
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)
 
 
 ## Zielflaggen am Boden. Richtung und Abstand stehen in der Anzeige.
@@ -527,8 +540,8 @@ func _draw_spots(c: Vector2, top: float, arc_pos: float, s: float) -> void:
 	for t in spot_targets():
 		var gx: float = c.x + (t[0] - arc_pos) * s
 		if gx > 0.0 and gx < size.x and top < size.y:
-			draw_line(Vector2(gx, top), Vector2(gx, top - 90.0), Style.BACK, 5.0)
-			draw_rect(Rect2(gx - 1, top - 91.0, 36, 22), Style.BACK)
+			draw_line(Vector2(gx, top + 2.0), Vector2(gx, top - 90.0), Style.BACK, 7.0)
+			draw_rect(Rect2(gx - 3.5, top - 93.0, 40, 26), Style.BACK)
 			draw_line(Vector2(gx, top), Vector2(gx, top - 90.0), t[1], 3.0)
 			draw_rect(Rect2(gx, top - 90.0, 34, 20), t[1])
 
@@ -539,6 +552,7 @@ func _to_screen(px: float, py: float, camx: float, camy: float, ux: float, uy: f
 	return c + Vector2(dx * uy - dy * ux, -(dx * ux + dy * uy)) * s
 
 
+const CONTOUR := Color(Style.SPACE, 0.85)  # hinter Bahnen und Marken der Karte, vor schwarzem Himmel unsichtbar
 const MAP_TOP := 160.0              # Platz für die Felder der Anzeige
 
 
@@ -582,8 +596,9 @@ func _draw_map() -> void:
 		for id in ship.targets.slice(1):
 			var st := Ship.target_state(id, ship.t)
 			var chosen: bool = ship.target == id
-			_ring(c, Ship.TARGETS[id]["r"] * s, Color(TARGET, 0.45 if chosen else 0.12))
+			_ring(c, Ship.TARGETS[id]["r"] * s, Color(TARGET, 0.45 if chosen else 0.12), chosen)
 			var tp := c + Vector2(st[0], -st[1]) * s
+			draw_rect(Rect2(tp - Vector2(6, 6), Vector2(12, 12)), CONTOUR)
 			draw_rect(Rect2(tp - Vector2(4, 4), Vector2(8, 8)), Color(TARGET, 1.0 if chosen else 0.5))
 			if chosen or map_zoom > 1.5:
 				Widgets.plate(self, tp + Vector2(10, -11), Ship.TARGETS[id]["name"], TARGET)
@@ -594,12 +609,13 @@ func _draw_map() -> void:
 			var r1: float = (o[0] + o[1]) * 0.5 + Ship.RADIUS[0]
 			var a := atan2(ship.y, ship.x) - sqrt(Ship.MU[0] / (r1 * r1 * r1)) * window
 			var bp := c + Vector2(cos(a), -sin(a)) * r1 * s
+			draw_arc(bp, 7.0, 0, TAU, 24, CONTOUR, 6.5)
 			draw_arc(bp, 7.0, 0, TAU, 24, TEXT, 2.5)
 			Widgets.plate(self, bp + Vector2(12, -11), "hier zünden")
 		if not ship.encounter.is_empty():
 			var ep := c + Vector2(ship.encounter[0], -ship.encounter[1]) * s
 			_circle(ep, maxf(Ship.RADIUS[1] * s, 3.0), Color(1, 1, 1, 0.35))
-			_ring(ep, Ship.MOON_SOI * s, GOOD)
+			_ring(ep, Ship.MOON_SOI * s, GOOD, true)
 			_path(ship.path_moon, ep, s, GOOD)
 	else:
 		world.disc(c, Ship.RADIUS[1] * s, Tex.moon())
@@ -608,6 +624,7 @@ func _draw_map() -> void:
 
 	var pos := c + Vector2(ship.x, -ship.y) * s
 	var dir := Vector2(cos(ship.ang), -sin(ship.ang))
+	draw_line(pos, pos + dir * 22.0, CONTOUR, 6.5)
 	draw_line(pos, pos + dir * 20.0, TEXT, 2.5)
 	Widgets.player_sign(self, pos, 8.0, view.player, true, TEXT)
 
@@ -619,7 +636,7 @@ func _draw_contract_rings(c: Vector2, s: float) -> void:
 		if k.is_empty() or k["type"] != "sat" or not view.camp.is_open(k, view.player) or k["body"] != view.ship.body:
 			continue
 		for h in [k["lo"], k["hi"]]:
-			_ring(c, (Ship.RADIUS[view.ship.body] + h) * s, Color(GOLD, 0.5))
+			_ring(c, (Ship.RADIUS[view.ship.body] + h) * s, Color(GOLD, 0.5), true)
 
 
 func _circle(pos: Vector2, r: float, col: Color) -> void:
@@ -653,12 +670,17 @@ func _big_circle(pos: Vector2, r: float, col: Color) -> void:
 	draw_colored_polygon(pts, col)
 
 
-func _ring(pos: Vector2, r: float, col: Color) -> void:
+## back = mit dunkler Kontur, damit die Bahn auch vor Erde und Mond zu sehen ist.
+func _ring(pos: Vector2, r: float, col: Color, back := false) -> void:
 	if r < 4000.0:
+		if back:
+			draw_arc(pos, r, 0, TAU, 128, CONTOUR, 4.0)
 		draw_arc(pos, r, 0, TAU, 128, col, 1.0)
 		return
 	var a := (size / 2.0 - pos).angle()
 	var span := minf(size.length() * 1.5 / r, PI)
+	if back:
+		draw_arc(pos, r, a - span, a + span, 48, CONTOUR, 4.0)
 	draw_arc(pos, r, a - span, a + span, 48, col, 1.0)
 
 
@@ -669,6 +691,7 @@ func _path(path: PackedVector2Array, origin: Vector2, s: float, col: Color, own 
 	var pts := PackedVector2Array()
 	for p in path:
 		pts.append(origin + Vector2(p.x, -p.y) * s)
+	draw_polyline(pts, CONTOUR, 5.5)
 	draw_polyline(pts, col, 2.0)
 	if own and pts.size() > 8:
 		Widgets.player_sign(self, pts[int(pts.size() / 2.0)], 5.0, view.player)

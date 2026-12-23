@@ -1,7 +1,7 @@
 extends "res://tests/ui.gd"
 ## Fotografiert alle wichtigen Bildschirme und Flugzustände nach $SHOTS, bei jedem Lauf mit derselben Kampagne.
 ## Aufruf über tests/fotos.sh. Einzeln: SHOTS=/ordner godot --path . -s tests/fotos.gd -- <gruppe> [ohnepad]
-## Gruppen: bildschirme, hangar, start, all, heim, mond, fluege, welt, wetter, folge, bildzeit
+## Gruppen: bildschirme, hangar, start, all, heim, mond, fluege, welt, wetter, bahnen, folge, bildzeit
 const Campaign = preload("res://scripts/campaign.gd")
 const Parts = preload("res://scripts/parts.gd")
 const TWO_STAGES := ["kapsel", "schirm", "messgeraet", "tank_m", "funke", "trenner", "tank_l", "merkur"]
@@ -300,6 +300,43 @@ func wetter() -> void:
 	for z in [1.0, 6.0]:
 		for i in 2: put(s[i], 1, 0.0, 40000.0, 160.0, 0.0); main.views[i].flight.map_zoom = z; main.views[i].flight.map_pan = Vector2.ZERO
 		await wait(1.0); await shot("x7_mondkarte_%d" % int(z * 10.0))
+
+## Bahnen über Erde und Mond, Zielflaggen auf allen Böden, Glut nach angezeigter Hitze, Tempostreifen neben Regen.
+func bahnen() -> void:
+	await fresh(3)
+	var s = await launch(TWO_STAGES, TWO_STAGES)
+	# Ort, Höhe, Tempo quer und nach oben, Zoom
+	var maps := {"aufstieg": [0.1, 6000.0, 250.0, 380.0, 1.0], "aufstieg_nah": [0.1, 6000.0, 250.0, 380.0, 8.0], "rueckkehr": [1.2, 40000.0, 640.0, -80.0, 1.0], "rueckkehr_nah": [1.6, 24000.0, 620.0, -150.0, 5.0], "rueckkehr_eis": [2.4, 40000.0, 620.0, -80.0, 2.0]}
+	for n in maps:
+		var v: Array = maps[n]
+		for i in 2:
+			var a: float = v[0]; var r: float = 100000.0 + v[1]
+			put(s[i], 0, r * sin(a), r * cos(a), v[2] * cos(a) + v[3] * sin(a), -v[2] * sin(a) + v[3] * cos(a), PI / 2 - a); s[i].target = ["mond", "station"][i]
+			main.views[i].flight.show_map = true; main.views[i].flight.map_zoom = v[4]
+		await wait(1.0); await shot("y1_%s" % n)
+	for z in [1.0, 6.0]:
+		for i in 2: put(s[i], 1, 0.0, 33000.0, 120.0, -15.0); main.views[i].flight.map_zoom = z
+		await wait(1.0); await shot("y2_mond_%d" % int(z))
+	for i in 2: main.views[i].flight.show_map = false; main.views[i].flight.zoom = 1.0
+	main.camp.duel = {"kind": "spot", "limit": 2.0, "money": 340, "wissen": 8, "scores": [-1.0, 812.0], "pos": 0.0}
+	for a in [0.0, 0.7, 1.2, 1.65, 2.35, 3.05]:
+		main.camp.duel["pos"] = a * 100000.0 + 8.0
+		for c in main.camp.contracts: if c["type"] == "spot": c["pos"] = a * 100000.0 - 9.0; c["holder"] = 0
+		for i in 2: s[i].outcome = ""; put(s[i], 0, 100000.0 * sin(a), 100000.0 * cos(a), 0.0, 0.0, PI / 2 - a); s[i].grounded = true
+		await wait(1.0); await shot("y3_ziel_%d" % int(a * 100.0))
+	for heat in [0.3, 0.47, 0.65, 0.88, 1.16]:
+		for i in 2: s[i].heat_proof = true; put(s[i], 0, 0.0, 109000.0, 1050.0, -100.0, [PI, PI - 0.5][i]); s[i].heat = heat
+		await wait(0.2); await shot("y4_glut_%d" % roundi(heat * 100.0))
+	for storm in 2:
+		if storm: main.camp.events[14] = "sturm"
+		for v in [[1000.0, 0.0, 100.0], [3000.0, 120.0, 190.0], [7000.0, 350.0, 290.0]]:
+			for i in 2: s[i].heat = 0.0; put(s[i], 0, 0.0, 100000.0 + v[0], v[1], v[2], PI / 2 - atan2(v[1], v[2])); main.views[i].flight.world.fresh = true
+			await wait(0.5); await shot("y5_%s_%d" % [["klar", "sturm"][storm], int(v[0])])
+	main.camp.events.erase(14)
+	for i in 2: put(s[i], 0, 0.0, 109000.0, 1050.0, -100.0, PI); s[i].heat = [0.88, 1.16][i]; main.views[i].flight.world.fresh = true
+	await series("glut")
+	for i in 2: put(s[i], 0, 0.0, 101500.0, [0.0, 300.0][i], 150.0); s[i].heat = 0.0
+	await series("streifen")
 
 ## Vier direkt aufeinanderfolgende Bilder je Zustand, um Flackern und Springen zu finden.
 func folge() -> void:

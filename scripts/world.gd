@@ -431,14 +431,15 @@ func draw_rain() -> void:
 	if body != 0 or a <= 0.01:
 		return
 	var pts := PackedVector2Array()
-	for k in 70:
+	# kurz, dicht und immer gleich schräg, anders als die langen Tempostreifen in Flugrichtung
+	for k in 130:
 		var r := absi(hash(k * 97 + 5))
 		var deep := 0.6 + (r >> 20) % 5 * 0.1
 		var y := fposmod((r >> 8) % 900 + rain * 900.0 * deep, h + 60.0) - 30.0
-		var x := fposmod(r % 1000 - y * 0.22, w + 40.0) - 20.0
+		var x := fposmod(r % 1000 - y * 0.34, w + 40.0) - 20.0
 		pts.append(Vector2(x, y))
-		pts.append(Vector2(x - 5.0 * deep, y + 24.0 * deep))
-	flight.draw_multiline(pts, Color(Style.TEXT, 0.3 * a), 1.5)
+		pts.append(Vector2(x - 5.4 * deep, y + 16.0 * deep))
+	flight.draw_multiline(pts, Color(Style.RAIN, 0.42 * a), 1.5)
 
 
 ## Kleine Erde am Mondhimmel. Auf der Rückseite des Mondes ist sie nicht zu sehen.
@@ -609,20 +610,40 @@ func draw_heat(ship: Ship, c: Vector2, a: float, long: float, wide: float) -> vo
 	var k := heat_of(ship)
 	if k <= 0.01:
 		return
+	var level := heat_level(ship.heat)
+	var danger := smoothstep(0.95, 1.12, ship.heat)
+	if danger > 0.0:
+		# über 100 %: roter Schein, der langsam pulst
+		var pulse := 0.8 + 0.2 * sin(glow_time * TAU * 1.2)
+		_plume(c, a, long, wide * 1.5 + 8.0, k * level * 1.1, k * danger * 0.75 * pulse, 0.0, Style.HEAT_DANGER)
+	_plume(c, a, long, wide, k * level, minf(k * level, 1.0), level, Style.FLAME)
+
+
+## So stark wirkt die Glut bei dieser angezeigten Hitze: bis 50 % zart, ab 80 % kräftig.
+func heat_level(heat: float) -> float:
+	const KEYS := [[0.0, 0.26], [0.5, 0.4], [0.8, 0.9], [1.0, 1.2], [1.25, 1.6]]
+	for i in range(1, KEYS.size()):
+		if heat < KEYS[i][0]:
+			return lerpf(KEYS[i - 1][1], KEYS[i][1], (heat - KEYS[i - 1][0]) / (KEYS[i][0] - KEYS[i - 1][0]))
+	return KEYS[-1][1]
+
+
+## Eine Fahne: size = Länge, power = Deckkraft, white = Anteil des weißglühenden Kerns.
+func _plume(c: Vector2, a: float, long: float, wide: float, size: float, power: float, white: float, tint: Color) -> void:
 	var dir := Vector2.from_angle(a)
 	var side := dir.orthogonal()
 	var front := long + wide * 0.7 + 6.0
-	var tail := (long + wide) * (1.6 + 3.2 * k) + 20.0
+	var tail := (long + wide) * (1.0 + 3.6 * size) + 16.0
 	var pts := PackedVector2Array()
 	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
 	for i in 19:
 		var u := pow(i / 18.0, 1.5)
 		var wave := 1.0 + 0.05 * sin(glow_time * 7.0 - u * 11.0) + 0.03 * sin(glow_time * 12.0 + u * 19.0)
-		var broad := (wide * 1.7 + 9.0) * sqrt(clampf(u * 7.0, 0.0, 1.0)) * (1.0 - 0.62 * u) * wave
+		var broad := (wide * (1.35 + 0.45 * size) + 5.0 + 7.0 * size) * sqrt(clampf(u * 7.0, 0.0, 1.0)) * (1.0 - 0.62 * u) * wave
 		var at := c + dir * (front - u * (front + tail))
-		var col := Style.HEAT_HOT.lerp(Style.FLAME, smoothstep(0.0, 0.3, u)).lerp(Style.HEAT_COOL, smoothstep(0.25, 0.8, u))
-		var strong := k * pow(1.0 - u, 1.3) * smoothstep(0.0, 0.03, u + 0.012)
+		var col := (tint.lerp(Style.HEAT_HOT, minf(white, 1.0))).lerp(tint, smoothstep(0.0, 0.12 + 0.3 * white, u)).lerp(Style.HEAT_COOL, smoothstep(0.25, 0.8, u))
+		var strong := power * pow(1.0 - u, 1.3) * smoothstep(0.0, 0.03, u + 0.012)
 		for j in 5:
 			pts.append(at + side * broad * (j - 2) * 0.5)
 			cols.append(Color(col, strong * [0.0, 0.5, 0.85, 0.5, 0.0][j]))
@@ -635,8 +656,9 @@ func draw_heat(ship: Ship, c: Vector2, a: float, long: float, wide: float) -> vo
 ## Heller Bogen vor der Rakete, nur schmal, damit sie erkennbar bleibt.
 func draw_bow(ship: Ship, c: Vector2, a: float, long: float, wide: float) -> void:
 	var k := heat_of(ship)
-	if k <= 0.05:
+	if k <= 0.02:
 		return
+	k *= minf(heat_level(ship.heat), 1.35)
 	var pts := PackedVector2Array()
 	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
