@@ -1,7 +1,7 @@
 extends "res://tests/ui.gd"
 ## Fotografiert alle wichtigen Bildschirme und Flugzustände nach $SHOTS, bei jedem Lauf mit derselben Kampagne.
 ## Aufruf über tests/fotos.sh. Einzeln: SHOTS=/ordner godot --path . -s tests/fotos.gd -- <gruppe> [ohnepad]
-## Gruppen: bildschirme, hangar, start, all, heim, mond, fluege, welt, wetter, bahnen, folge, bildzeit
+## Gruppen: bildschirme, hangar, start, all, heim, mond, fluege, welt, wetter, bahnen, hoehepunkte, folge, bildzeit, bildzeit_hoehepunkte
 const Campaign = preload("res://scripts/campaign.gd")
 const Parts = preload("res://scripts/parts.gd")
 const TWO_STAGES := ["kapsel", "schirm", "messgeraet", "tank_m", "funke", "trenner", "tank_l", "merkur"]
@@ -338,6 +338,77 @@ func bahnen() -> void:
 	for i in 2: put(s[i], 0, 0.0, 101500.0, [0.0, 300.0][i], 150.0); s[i].heat = 0.0
 	await series("streifen")
 
+## Bilder zu festen Zeiten nach diesem Moment. Gespeichert wird erst am Ende, damit nichts stockt.
+func burst(n: String, times: Array) -> void:
+	var t0 := Time.get_ticks_msec(); var pics: Array = []
+	for t in times:
+		while Time.get_ticks_msec() - t0 < t * 1000.0: await process_frame
+		await RenderingServer.frame_post_draw
+		pics.append(root.get_texture().get_image())
+	for k in times.size(): pics[k].save_png(out + "/%s_%d.png" % [n, roundi(times[k] * 100.0)])
+
+func both_end(s) -> void:
+	while s[0].outcome == "" or s[1].outcome == "": await process_frame
+
+## Explosionen, Zweites Leben, Rauch, Mondstaub und Landung, Abrechnungen, Aufdecken und Sieg.
+func hoehepunkte() -> void:
+	var M = load("res://scripts/market.gd")
+	await fresh(3); main.camp.find("moon")["locked"] = true
+	var s = await launch(TWO_STAGES, ["kapsel_l", "schirm", "satellit", "tank_l", "tank_l", "merkur", "booster"])
+	await tap("p0_ok"); await tap("p1_ok"); await burst("p0_rampe", [0.3, 1.0, 2.5])
+	for i in 2: put(s[i], 0, 0.0, 100000.0 + [5000.0, 9000.0][i], [150.0, 420.0][i], [250.0, 200.0][i], [1.05, 0.45][i]); s[i].throttle = 1.0
+	await burst("p0_schnell", [0.8, 1.6])
+	for i in 2: put(s[i], 0, 0.0, 100000.0 + [30.0, 40.0][i], [4.0, 30.0][i], -45.0)
+	await both_end(s); await burst("p1_aufschlag", [0.03, 0.15, 0.3, 0.6, 1.2]); await wait(1.5); await shot("p7_absturz")
+	s = await launch(TWO_STAGES, ["kapsel_l", "schirm", "messgeraet", "tank_l", "merkur"])
+	for i in 2: put(s[i], 0, 0.0, 109000.0, 1150.0, -150.0, PI); s[i].heat = 0.96
+	await both_end(s); await burst("p2_vergluehen", [0.03, 0.15, 0.3, 0.6, 1.2]); await wait(1.0)
+	s = await launch(LANDER, ["kapsel_l", "beine", "messgeraet", "tank_l", "luna"])
+	for i in 2: put(s[i], 1, [0.0, 300.0][i], 25040.0, [3.0, 25.0][i], -40.0)
+	await both_end(s); await burst("p3_mondabsturz", [0.03, 0.15, 0.3, 0.6, 1.2]); await wait(1.0)
+	var life := {"uid": "x9", "base": "tank_s", "tier": 2, "name": "Tank S „Katze“", "traits": [{"id": "life", "value": 1.0}]}
+	M.register(life)
+	for i in 2: main.camp.progs[i].items["x9"] = life
+	s = await launch(["kapsel", "x9", "funke"], ["kapsel", "x9", "funke"])
+	put(s[0], 0, 0.0, 109000.0, 1150.0, -150.0, PI); s[0].heat = 0.97; put(s[1], 0, 0.0, 100030.0, 0.0, -30.0); s[1].max_alt = 3000.0
+	while s[1].outcome == "": await process_frame
+	await burst("p4_leben", [0.05, 0.3, 0.7]); await wait(1.5); await hold("p0_abort", 1.2); await wait(0.3); await shot("p7_leben_abbruch")
+	s = await launch(LANDER, ["kapsel_l", "beine", "messgeraet", "tank_l", "luna"])
+	put(s[0], 1, 0.0, 25090.0, 0.0, -12.0); put(s[1], 1, 300.0, 25090.0, 0.0, -12.0)
+	var low := true
+	while s[0].outcome == "" or s[1].outcome == "":
+		for k in s: if k.outcome == "": brake(k)
+		await process_frame
+		if low and s[0].altitude() < 9.0: low = false; await shot("p5_mondstaub")
+	await burst("p6_gelandet", [0.1, 0.4, 0.9, 1.3]); await wait(1.2); await shot("p7_mond")
+	# Abrechnungen: Erfolg, Abbruch, sehr viele Zeilen
+	await fresh(3); main.camp.find("moon")["locked"] = true
+	s = await launch(["kapsel", "schirm", "messgeraet", "tank_m", "funke"], TWO_STAGES)
+	put(s[0], 0, 0.0, 121000.0, 0.0, 10.0); await wait(0.3); put(s[0], 0, 0.0, 100001.0, 0.0, -3.0); await hold("p1_abort", 1.2); await wait(1.6); await shot("p7_erfolg_abbruch")
+	var many: Array = []
+	for m in Parts.MILESTONES: many.append(["Erstmals: " + m["name"], "+%d €" % m["money"]])
+	many.append_array([["Nachschub für die Station", "+1080 €  +40 Wissen"], ["Duell: Leichtgewicht", "104512 m"], ["Wette auf Einmal rum und zurück", "-150 €"], ["Triebwerk Merkur „Inferno“", "Zweites Leben verbraucht"], ["Fundstück im Schrott", "Triebwerk Titan „Donnerkeil“"], ["Zusatzbooster „Kleiner Riese“", "verloren"], ["Tank L „Eiserne Jungfrau“", "geborgen!"]])
+	for i in 2: main.views[i].result_lines = many if i == 0 else many + many.slice(0, 10)
+	for i in 2: if "earned" in main.views[i]: main.views[i].earned = [[3740, 40], [6600, 40]][i]
+	await wait(0.1); await shot("p7_viele_zeilen")
+	# Aufdecken: Zuschlag, Gleichstand, niemand
+	await fresh(5); var camp = main.camp
+	for i in 2: rich(camp.progs[i])
+	camp.offers[0]["bids"] = [450, 620]; camp.offers[1]["bids"] = [900, 900]
+	camp.duel["scores"] = [3761.0, 812.0]; camp.progs[0].sats = 2; camp.progs[0].sat_orbits = [[0, 30000.0, 1.0], [0, 60000.0, 1.0]]
+	camp.skip_week(0); camp.skip_week(1)
+	while main.state != "bericht": await process_frame
+	await burst("p8_aufdecken", [0.6, 1.4, 1.7, 2.6, 5.0, 9.0])
+	# Sieg aus einer echten Landung
+	await fresh(9); camp = main.camp
+	for i in 2: rich(camp.progs[i]); camp.progs[i].flights = [31, 28][i]; camp.progs[i].best_alt = [1.2e6, 381000.0][i]; camp.progs[i].earned = [14250, 11830][i]; camp.progs[i].sats = 3 - i; camp.progs[i].supplies = 2 * i
+	for id in ["s_weather", "s_back", "s_space", "s_orbit", "s_sat"]: camp.find(id)["done"] = [2, 3 if id != "s_sat" else 0]
+	main.play_time = 8040.0; camp.clocks[1] = 63.0
+	main.camp.progs[0].stack = LANDER.duplicate(); main.views[0].launch(); await wait(0.1)
+	var l = main.views[0].ship; put(l, 1, 0.0, 25030.0, 0.0, -8.0)
+	while l.outcome == "": brake(l); await process_frame
+	await burst("p9_sieg", [1.0, 4.5, 6.5, 9.0]); print("Zustand ", main.state, " Sieger ", camp.winner)
+
 ## Vier direkt aufeinanderfolgende Bilder je Zustand, um Flackern und Springen zu finden.
 func folge() -> void:
 	await fresh(3)
@@ -424,3 +495,35 @@ func bildzeit() -> void:
 			if n == 40: t0 = Time.get_ticks_usec()
 			if n > 40: spent = Time.get_ticks_usec() - t0
 		print("Bildzeit %s: %.2f ms" % [case, spent / 1000.0 / (n - 40)])
+
+## Bildzeit in den schlimmsten Momenten: je zehnmal auslösen und die ersten anderthalb Sekunden messen.
+func bildzeit_hoehepunkte() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	await fresh(3); main.camp.find("moon")["locked"] = true
+	for case in ["beide explodieren", "beide verglühen", "beide landen mit Staub"]:
+		var all: Array = []
+		for k in 5:
+			var s = await launch(["kapsel_l", "schirm", "satellit", "tank_l", "tank_l", "merkur", "trenner", "tank_xl", "titan", "booster", "booster"], ["kapsel_l", "schirm", "satellit", "tank_l", "tank_l", "merkur", "trenner", "tank_xl", "titan", "booster", "booster"]) if "explo" in case or "glüh" in case else await launch(LANDER, LANDER)
+			for i in 2:
+				if "glüh" in case: put(s[i], 0, 0.0, 109000.0, 1150.0, -150.0, PI); s[i].heat = 0.99
+				elif "explo" in case: put(s[i], 0, 0.0, 100010.0, 0.0, -45.0)
+				else: put(s[i], 1, 0.0, 25012.0, 0.0, -8.0)
+			while s[0].outcome == "" or s[1].outcome == "":
+				if "Staub" in case:
+					for x in s: if x.outcome == "": brake(x)
+				await process_frame
+			var last := Time.get_ticks_usec(); var spent := 0
+			while spent < 1400000:
+				await process_frame
+				var now := Time.get_ticks_usec(); all.append((now - last) / 1000.0); spent += now - last; last = now
+			main.camp.clocks = [14.0, 14.0] as Array[float]
+			while main.views[0].mode == "flug" or main.views[1].mode == "flug": await process_frame
+		report_times(case, all)
+	main.camp.winner = 0; await wait(4.0)
+	var all: Array = []; var last := Time.get_ticks_usec()
+	while all.size() < 3000: await process_frame; var now := Time.get_ticks_usec(); all.append((now - last) / 1000.0); last = now
+	report_times("Siegbild mit Feuerwerk", all)
+
+func report_times(n: String, all: Array) -> void:
+	all.sort()
+	print("Bildzeit %s: im Mittel %.2f ms, 99 von 100 unter %.2f ms, längstes %.2f ms" % [n, all.reduce(func(a, b): return a + b) / all.size(), all[int(all.size() * 0.99)], all[-1]])

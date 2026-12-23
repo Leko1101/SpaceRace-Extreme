@@ -50,7 +50,7 @@
 - **Mondlandung:** das einzige Rennen. Landen beide in derselben Woche, zählt der frühere Kalendertag.
 - **Flugcomputer:** Stufe 2 sagt, wann und wie viel ihr zu Mond und Station zünden müsst. Stufe 3 hilft beim Docken: Lagehilfe auf „Docken“ stellen und den Ansagen folgen.
 - **Abstürze** kosten nur Zeit. Spezialteile können dabei verloren gehen.
-- **Schwarzmarkt:** geheime Gebote, am Sonntag wird aufgedeckt. Zum Lesen des eigenen Gebots Leertaste oder A halten, der andere schaut weg.
+- **Schwarzmarkt:** geheime Gebote, am Sonntag wird aufgedeckt. Ein Druck auf Leertaste oder A zeigt sofort alle Gebote, der nächste geht weiter. Zum Lesen des eigenen Gebots Leertaste oder A halten, der andere schaut weg.
 - **Wetten:** Reiter Aufträge, links/rechts. Gilt für den nächsten Flug.
 - **Hitze:** Vom Mond zurück nur mit Hitzeschild. Beim Eintritt nicht lenken, dann dreht sich die Rakete von selbst richtig.
 

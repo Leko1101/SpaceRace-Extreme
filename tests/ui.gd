@@ -48,6 +48,7 @@ func vergabe() -> void:
 	var camp = main.camp
 	rich(camp.progs[0]); camp.progs[0].earned = 4000; camp.week = 4; camp.clocks = [28.0, 28.0] as Array[float]
 	camp.skip_week(0); camp.skip_week(1); await wait(0.3); print("bericht ", main.state); await wait(3.0); await shot("v3_bericht")
+	if not main.report_view.done(): await pad(JOY_BUTTON_A, "p1_ok"); print("erst aufgedeckt ", main.state, " ", main.report_view.done()); await wait(0.5)
 	await pad(JOY_BUTTON_A, "p1_ok"); await wait(0.4); print("woche ", camp.week, " ", main.state, " dran ", camp.picker(), " zuerst weniger Verdienst"); await shot("v4_wahl5")
 	# Falscher Spieler drückt: nichts passiert
 	var other: int = 1 - camp.picker(); var turn: int = camp.draft["turn"]; await tap("p%d_ok" % other); print("falscher Spieler ", camp.draft["turn"] == turn)
@@ -130,6 +131,7 @@ func hangar() -> void:
 	await hold("p0_abort", 1.4); print("abgebrochen: ", main.views[0].mode)
 	await tap("p0_ok"); await hold("p1_abort", 1.5); await wait(2.8)
 	print("bericht: ", main.state, " woche ", camp.week); await shot("h4_bericht")
+	if not main.report_view.done(): await tap("p0_ok"); await wait(0.5)
 	await tap("p0_ok"); await wait(0.1); print("weiter: ", main.state); await deal(); print("nach Vergabe: ", main.state)
 
 func flug() -> void:

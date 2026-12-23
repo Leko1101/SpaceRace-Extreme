@@ -22,6 +22,7 @@ python3 tools/auswertung.py       # report on the latest session, --alle for all
 UI tests drive the real scene, so they need a display. `tests/hangar.gd` clicks every hit area, walks all key paths, measures texts and exits 1 on failure (about 2 min, `-- texte` for the texts only). `tests/ui.gd` saves screenshots:
 
 ```bash
+XDG_DATA_HOME=$(mktemp -d) godot --path . -s tests/hoehepunkte.gd   # sums, secret bids, separate halves, inputs, exits 1 on failure
 XDG_DATA_HOME=$(mktemp -d) godot --path . -s tests/hangar.gd
 T=$(mktemp -d); XDG_DATA_HOME=$T SHOTS=$T godot --path . -s tests/ui.gd -- hangar   # or flug, menue, vergabe
 ```
@@ -54,7 +55,9 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 | `hangar.gd` / `flight.gd` | Workshop, lab, contracts, market and forge tabs / flight view, map and camera |
 | `world.gd` / `craft.gd` | Sky, horizon, ground, moon and re-entry glow of the close view / station, wreck and rescue ship. Both draw on `flight`, before the rocket |
 | `textures.gd` | Clouds, craters, earth and moon map, computed once in a background thread. `biome()` gives the ground colour for the map and the flight |
-| `hud.gd` | Flight display: instruments, contracts, messages, key help per flight phase. Draws on `flight`, after the world |
+| `effects.gd` | Smoke, moon dust, explosion, second life ring, flag, landing title. Reads the flight, never changes it |
+| `hud.gd` | Flight display: instruments, contracts, messages, key help per flight phase. Draws on `flight.panel`, its own layer above the world |
+| `result.gd` / `report.gd` / `victory.gd` | Settlement after a flight / weekly report with the bid reveal / victory picture. The last two draw on `main.overlay` |
 | `messages.gd` | Queue of messages in flight and hangar: own successes first, waiting ones do not expire, rival news merged. Plain logic |
 | `draft.gd` / `menu.gd` | Monday contract draft and sealed tender / title and pause menu |
 | `ship.gd` | Flight simulation: orbits, staging, heat, docking, autopilot, trajectory prediction |
@@ -81,6 +84,9 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 - **Circular loading.** `hangar`, `flight`, `menu` and `draft` hold `view` or `main` untyped on purpose.
 - **Hangar layout.** Each view adds its hit areas to `hits` while drawing, and `lab_layout()` is the one source for picture, mouse and movement in the lab. Messages, hold bars and hints share the strip above the key help, so nothing covers content.
 - **Sealed bids.** Both players see the whole screen. Nothing in the market may show or sound different once someone has bid.
+- **Bid reveal.** Before `Report.TURN` nothing may depend on the bids, neither picture nor sound, and the background is opaque because the hangar behind it shows money. The first press only reveals, the second continues.
+- **Settlement sum.** `view.earned` is the real difference in money and science since launch. Every credit needs a line, `tests/hoehepunkte.gd` checks that the lines add up.
+- **Effects.** They use their own random generator, stay in their half and never hold input. Shaking moves only `flight`, not `flight.panel`.
 - **World layers.** Every layer follows one perspective (`LENS / distance`) and its patterns hang on fixed cells around the body, never on the frame, a random number or the zoom. Fast layers fade out through `_calm()`. The whole rim of the earth map is land, because every landing is on land. Check changes with consecutive frames (`GRUPPEN="folge bahnen"`).
 - **Input.** Read it through `Controls` or `view.pressed()`, which ignores the key press that caused a view change. New actions need keys for both players, a pad binding and labels.
 - **Balance.** After changing costs, rewards or parts, run `wirtschaft.gd` and compare the median win week and flight count before and after. Baseline for "mensch": week 7, 60 flights.
