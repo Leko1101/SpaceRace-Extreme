@@ -19,9 +19,10 @@ godot --headless --path . -s tests/meldungen.gd            # message queue, exit
 python3 tools/auswertung.py       # report on the latest session, --alle for all of them
 ```
 
-UI tests drive the real scene and save screenshots, so they need a display:
+UI tests drive the real scene, so they need a display. `tests/hangar.gd` clicks every hit area, walks all key paths, measures texts and exits 1 on failure (about 2 min, `-- texte` for the texts only). `tests/ui.gd` saves screenshots:
 
 ```bash
+XDG_DATA_HOME=$(mktemp -d) godot --path . -s tests/hangar.gd
 T=$(mktemp -d); XDG_DATA_HOME=$T SHOTS=$T godot --path . -s tests/ui.gd -- hangar   # or flug, menue, vergabe
 ```
 
@@ -52,7 +53,7 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 | `player_view.gd` | One screen half, switches between `hangar`, `flug` and `ergebnis`, starts and settles flights |
 | `hangar.gd` / `flight.gd` | Workshop, lab, contracts, market and forge tabs / flight view, map and camera |
 | `hud.gd` | Flight display: instruments, contracts, messages, key help per flight phase. Draws on `flight`, after the world |
-| `messages.gd` | Queue of in-flight messages: own successes first, waiting ones do not expire, rival news merged. Plain logic |
+| `messages.gd` | Queue of messages in flight and hangar: own successes first, waiting ones do not expire, rival news merged. Plain logic |
 | `draft.gd` / `menu.gd` | Monday contract draft and sealed tender / title and pause menu |
 | `ship.gd` | Flight simulation: orbits, staging, heat, docking, autopilot, trajectory prediction |
 | `mission.gd` | Checks contract conditions during a flight |
@@ -61,7 +62,7 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 | `parts.gd` | Data: parts catalogue, research costs, milestones, stage maths |
 | `market.gd` | Special parts with rarity tiers and traits |
 | `advisor.gd` | Estimates from Δv whether a player's tech can do a contract |
-| `style.gd` / `widgets.gd` | Colours, font steps and spacing / drawing blocks shared by all views |
+| `style.gd` / `widgets.gd` / `symbols.gd` | Colours, font steps and spacing / drawing blocks shared by all views / fixed symbols for values and contract types |
 | `controls.gd` | Input map for both players and the key labels shown in the UI |
 | `art.gd`, `sfx.gd`, `telemetry.gd` | Rocket drawing, generated sounds, playtest log (JSON lines) |
 
@@ -76,6 +77,8 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 - **Saves are JSON**, so every number loads as a float. Convert to `int` in `from_dict`, give new fields a default, and handle old saves. Rule changes that break saves go through `"rules"` and `_upgrade()` in `campaign.gd`.
 - **Special parts** have their own uid and live in `Parts.special`. Use `Parts.part(id)` and `Parts.base_of(id)`, not `Parts.PARTS[id]`, for anything in a player's stack.
 - **Circular loading.** `hangar`, `flight`, `menu` and `draft` hold `view` or `main` untyped on purpose.
+- **Hangar layout.** Each view adds its hit areas to `hits` while drawing, and `lab_layout()` is the one source for picture, mouse and movement in the lab. Messages, hold bars and hints share the strip above the key help, so nothing covers content.
+- **Sealed bids.** Both players see the whole screen. Nothing in the market may show or sound different once someone has bid.
 - **Input.** Read it through `Controls` or `view.pressed()`, which ignores the key press that caused a view change. New actions need keys for both players, a pad binding and labels.
 - **Balance.** After changing costs, rewards or parts, run `wirtschaft.gd` and compare the median win week and flight count before and after. Baseline for "mensch": week 7, 60 flights.
 

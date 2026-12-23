@@ -34,6 +34,13 @@
 | Tastenhilfe zeigen oder ausblenden | H | L3 (linken Stick drücken) |
 | Flug beenden | R halten | View-Taste halten |
 
+## Zeichen im Hangar
+
+- Münze: Geld. Kolben: Wissen. Gewicht: Masse. Doppelpfeil: Schub, in der Zeile „Stufen“ Schub im Verhältnis zum Gewicht. Tropfen: gefüllt Treibstoff, leer Effizienz.
+- Schloss: erst im Labor erforschen. Haken: schon eingebaut oder erledigt.
+- Aufträge: Stern heißt Bonus, Raute heißt Spezialteil (Farbe zeigt die Seltenheit), Nadel heißt im Flug angezeigt, runder Chip heißt Wette.
+- Dreieck ist Spieler 1, Kreis ist Spieler 2. Im Kalender zeigt das Zeichen, wo der andere steht.
+
 ## Regeln in Kürze
 
 - **Kalender:** Ein Start kostet einen Tag, egal wie lange ihr in echter Zeit braucht. Das sind höchstens 7 Starts je Woche. Mit der Bodencrew aus dem Labor gehen an 2, 4 oder 7 Tagen zwei Starts. Flüge über 60 Minuten Flugzeit kosten mehrere Tage, enden aber spätestens am Sonntag. Wer fertig ist, wartet und kann im Simulator üben.

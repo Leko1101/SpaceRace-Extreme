@@ -732,8 +732,8 @@ func _draw_launch(r: Rect2, prog: Progress) -> void:
 			Widgets.key(self, Vector2(x, r.position.y + 13.0), label)
 		elif not on_launch:
 			# Ohne eigene Taste: ganz nach unten gehen
-			Widgets.text(self, r.position + Vector2(0, 43), "ganz nach unten", Style.SMALL, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-		Widgets.text(self, Vector2(x + kw, r.position.y + (33.0 if label != "" else 25.0)), word, Style.LARGE)
+			Widgets.text(self, r.position + Vector2(0, 41), "ganz nach unten", Style.SMALL, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		Widgets.text(self, Vector2(x + kw, r.position.y + (33.0 if label != "" else 24.0)), word, Style.LARGE)
 	hits.append([r, try_launch])
 
 
