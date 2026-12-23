@@ -38,6 +38,33 @@ const SCRAP := Color("7d6a5a")
 const SCRAP_DARK := Color("5a5f6b")
 const FLAME := Color("ff9a3d")
 
+# Boden der Erde, im Flug und auf der Karte gleich
+const GRASS := Color("4c8a45")
+const FOREST := Color("3c7044")
+const STEPPE := Color("85864c")
+const DESERT := Color("ae9560")
+const TUNDRA := Color("748674")
+const SNOW := Color("c3ced6")
+const SEA := Color("2f6da3")
+const SEA_DEEP := Color("235482")
+const MARE := Color("7f7f8a")       # dunkle Ebenen auf dem Mond
+const MOON_GROUND := Color("9a9aa2")
+const PAD := Color("8a8f99")
+const TOWER := Color("b04a3a")
+const TOWER_DARK := Color("8f3a2d")
+
+# Himmel nach Höhe: [Meter, ganz oben, über dem Horizont]
+const SKIES := [
+	[0.0, Color("4793d6"), Color("a5d1ee")], [3000.0, Color("2f73b8"), Color("86bce4")], [7000.0, Color("163c6e"), Color("4a86bd")],
+	[12000.0, Color("0a1a36"), Color("25517f")], [20000.0, SPACE, Color("0a1a30")], [30000.0, SPACE, SPACE],
+]
+const STORM_HIGH := Color("333b48")
+const STORM_LOW := Color("6d7784")
+const AIR_GLOW := Color("7cc4ff")
+const SHADE_WOOD := Color("6b4a2f")
+const HEAT_HOT := Color("fff0c0")
+const HEAT_COOL := Color("e0401a")
+
 # Schriftstufen (die nächste nach LARGE ist 48) und Abstände. Titel, Auftragsvergabe und Abrechnung haben noch eigene Größen.
 const SMALL := 14
 const MEDIUM := 18
