@@ -433,7 +433,7 @@ func draw_landing() -> void:
 		flight.draw_texture_rect_region(Tex.sheet(), Rect2(-wide * 0.2, y - 70.0, wide * 1.4, 190.0), Tex.DOT, Color(Style.SPACE, a))
 	var title: String = "GELANDET!" if ship.crewed() else "SONDE GELANDET"
 	var w := W.text_width(title, 48)
-	W.player_sign(flight, Vector2((wide - w) * 0.5 - 8.0, y - 17.0), 15.0, view.player)
+	W.sign_shape(flight, Vector2((wide - w) * 0.5 - 8.0, y - 17.0), 15.0, view.player, Color(view.color, a))
 	W.text(flight, Vector2((wide - w) * 0.5 + 24.0, y), title, 48, Color(view.color, a))
 	var line := "Auf dem Mond, aufgesetzt mit %.1f m/s" % ship.impact_speed
 	if view.simulation:
