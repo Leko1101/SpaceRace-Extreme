@@ -24,6 +24,13 @@ UI tests drive the real scene and save screenshots, so they need a display:
 T=$(mktemp -d); XDG_DATA_HOME=$T SHOTS=$T godot --path . -s tests/ui.gd -- hangar   # or flug, menue, vergabe
 ```
 
+Photograph every important screen and flight state, always with the same campaign, to compare before and after a visual change. This opens several windows for about two minutes:
+
+```bash
+tests/fotos.sh ZIELORDNER 1280x720            # third argument "ohnepad" for the fallback keys
+GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/fotos.gd
+```
+
 **Protect the real save.** The game and `tests/ui.gd` write to `user://` (`~/.local/share/godot/app_userdata/Bau und Start/`), which holds the players' campaign, save slots and playtest recordings. Set `XDG_DATA_HOME` to a temporary folder for any automated run that loads the main scene.
 
 ## Reading test results
@@ -51,6 +58,7 @@ T=$(mktemp -d); XDG_DATA_HOME=$T SHOTS=$T godot --path . -s tests/ui.gd -- hanga
 | `parts.gd` | Data: parts catalogue, research costs, milestones, stage maths |
 | `market.gd` | Special parts with rarity tiers and traits |
 | `advisor.gd` | Estimates from Δv whether a player's tech can do a contract |
+| `style.gd` / `widgets.gd` | Colours, font steps and spacing / drawing blocks shared by all views |
 | `controls.gd` | Input map for both players and the key labels shown in the UI |
 | `art.gd`, `sfx.gd`, `telemetry.gd` | Rocket drawing, generated sounds, playtest log (JSON lines) |
 
@@ -70,6 +78,7 @@ T=$(mktemp -d); XDG_DATA_HOME=$T SHOTS=$T godot --path . -s tests/ui.gd -- hanga
 
 ## Conventions
 
+- Colours come from `Style`, never as new hex values in a view. Orange means player 1, blue player 2, gold a reward. `style.gd` holds only data, so the logic scripts may load it.
 - UI text, comments and domain names are German with real umlauts in text (`wissen`, `kapsel`, `trenner`). Keep it that way. Address the players as "ihr" or "du".
 - Tabs for indentation, typed GDScript, `##` doc comments. Scripts load each other with `preload` constants, not `class_name`.
 - Units: tonnes, kilonewtons, metres, seconds.
