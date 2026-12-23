@@ -1,0 +1,76 @@
+# CLAUDE.md
+
+"Bau und Start" is a two-player split-screen rocket building game in Godot 4.7 (GDScript, GL Compatibility renderer). Player 1 uses the keyboard, player 2 a gamepad (with fallback keys). The first to land safely on the moon with a crewed capsule wins. The style is Kerbal / Space Flight Simulator physics with an incremental economy.
+
+Player-facing rules and controls are in `PLAYTEST.md`. Update it when either changes.
+
+## Commands
+
+Run from the project root.
+
+```bash
+./playtest.sh                     # fullscreen game, then prints the telemetry report
+godot --path .                    # just the game
+godot --headless --path . --import # once after a fresh clone, creates .godot/
+tests/check.sh                    # parse check of scripts/*.gd
+godot --headless --path . -s tests/bots.gd -- regeln        # one bot scenario
+godot --headless --path . -s tests/wirtschaft.gd            # economy simulation, about 10 s
+python3 tools/auswertung.py       # report on the latest session, --alle for all of them
+```
+
+UI tests drive the real scene and save screenshots, so they need a display:
+
+```bash
+T=$(mktemp -d); XDG_DATA_HOME=$T SHOTS=$T godot --path . -s tests/ui.gd -- hangar   # or flug, menue, vergabe
+```
+
+**Protect the real save.** The game and `tests/ui.gd` write to `user://` (`~/.local/share/godot/app_userdata/Bau und Start/`), which holds the players' campaign, save slots and playtest recordings. Set `XDG_DATA_HOME` to a temporary folder for any automated run that loads the main scene.
+
+## Reading test results
+
+- `check.sh` always exits 0. No output means no errors. It does not cover `tests/`.
+- The bot, UI and economy scripts print results and mostly assert nothing, so exit code 0 proves little. Read the output (`angedockt true`, `recovered`, `gleich geladen true`) and look at the screenshots.
+- "ObjectDB instances were leaked" and "resources still in use at exit" also appear in good runs.
+- Scenarios in `bots.gd` are the `t_*` functions, called by name without the prefix. Some take a second argument, such as `lotse mond`.
+- Scenarios are independent and can run in parallel. Give parallel UI runs separate `XDG_DATA_HOME` folders.
+
+## Architecture
+
+`scenes/main.tscn` is only a root node with `main.gd`. All other nodes are created in code, and all graphics (`_draw`) and sounds are generated in code. There are no asset files.
+
+| Script | Role |
+|---|---|
+| `main.gd` | Split screen, state machine (`titel, spiel, bericht, auswahl, sieg, pause`), save and load |
+| `player_view.gd` | One screen half, switches between `hangar`, `flug` and `ergebnis`, starts and settles flights |
+| `hangar.gd` / `flight.gd` | Workshop, lab, contracts, market and forge tabs / flight view, map and HUD |
+| `draft.gd` / `menu.gd` | Monday contract draft and sealed tender / title and pause menu |
+| `ship.gd` | Flight simulation: orbits, staging, heat, docking, autopilot, trajectory prediction |
+| `mission.gd` | Checks contract conditions during a flight |
+| `campaign.gd` | Campaign rules: calendar, contracts, events, duel, bets, auctions, save format |
+| `progress.gd` | One player's money, science (`wissen`), research, blueprints, items |
+| `parts.gd` | Data: parts catalogue, research costs, milestones, stage maths |
+| `market.gd` | Special parts with rarity tiers and traits |
+| `advisor.gd` | Estimates from Δv whether a player's tech can do a contract |
+| `controls.gd` | Input map for both players and the key labels shown in the UI |
+| `art.gd`, `sfx.gd`, `telemetry.gd` | Rocket drawing, generated sounds, playtest log (JSON lines) |
+
+`ship`, `mission`, `campaign`, `progress`, `parts`, `market` and `advisor` are plain `RefCounted` logic with no nodes or drawing. Keep them that way, because the bots and the economy simulation run on them headless.
+
+## Things that are easy to break
+
+- **Time is calendar time, not real time.** Each player has their own clock in `campaign.clocks`, in days. A launch costs one day, however long it takes to play. Do not add rewards that favour whoever clicks faster.
+- **Only the moon landing is a race.** It is settled by calendar time once the rival's clock has passed that point. Milestones can be done by both players, and weekly contracts belong to their `holder`. The header comment in `campaign.gd` still describes the older exclusive contracts.
+- **Per-step checks.** Mission checks hang on `ship.on_step`, so they also run during time skip. Do not move them to `_process`.
+- **Precision.** `ship.gd` keeps position and velocity in separate floats (64-bit) because `Vector2` is 32-bit and jitters at moon distance.
+- **Saves are JSON**, so every number loads as a float. Convert to `int` in `from_dict`, give new fields a default, and handle old saves. Rule changes that break saves go through `"rules"` and `_upgrade()` in `campaign.gd`.
+- **Special parts** have their own uid and live in `Parts.special`. Use `Parts.part(id)` and `Parts.base_of(id)`, not `Parts.PARTS[id]`, for anything in a player's stack.
+- **Circular loading.** `hangar`, `flight`, `menu` and `draft` hold `view` or `main` untyped on purpose.
+- **Input.** Read it through `Controls` or `view.pressed()`, which ignores the key press that caused a view change. New actions need keys for both players, a pad binding and labels.
+- **Balance.** After changing costs, rewards or parts, run `wirtschaft.gd` and compare the median win week and flight count before and after. Baseline for "mensch": week 7, 60 flights.
+
+## Conventions
+
+- UI text, comments and domain names are German with real umlauts in text (`wissen`, `kapsel`, `trenner`). Keep it that way. Address the players as "ihr" or "du".
+- Tabs for indentation, typed GDScript, `##` doc comments. Scripts load each other with `preload` constants, not `class_name`.
+- Units: tonnes, kilonewtons, metres, seconds.
+- Commit the `.uid` files next to the scripts. `.godot/` is ignored.

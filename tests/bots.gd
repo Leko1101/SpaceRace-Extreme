@@ -1,0 +1,455 @@
+extends SceneTree
+## Bots fliegen jede Missionsart mit dem echten Spielcode.
+## Aufruf: godot --headless --path . -s tests/bots.gd -- <orbit|station|wrack|mond|rueck|start|regeln>
+const Ship = preload("res://scripts/ship.gd")
+const Parts = preload("res://scripts/parts.gd")
+const Campaign = preload("res://scripts/campaign.gd")
+const Mission = preload("res://scripts/mission.gd")
+const Market = preload("res://scripts/market.gd")
+const D := 1.0 / 60.0
+var camp: Campaign
+
+func make(stack: Array, lv: Dictionary) -> Array:
+	var s = Ship.new(stack, lv)
+	var m = Mission.new(camp, 0)
+	s.on_step = func(dt: float) -> void: m.step(s, dt)
+	return [s, m]
+
+func burn(s, a: float) -> void:
+	s.throttle = 1.0; s.ang = a; s._step(D)
+	if Parts.seg_fuel(s.bottom()) <= 0.0 and s.segs.size() > 1: s.next_stage(); s.throttle = 1.0
+
+func off(s) -> void:
+	s.throttle = 0.0; s._step(D)
+
+func orbit(s, h := 27000.0, te := 13000.0) -> bool:
+	s.next_stage()
+	while s.orbit()[0] < h and s.outcome == "" and s.t < 500.0 and s.delta_v() > 0.0:
+		burn(s, s.up_angle() - pow(clampf((s.altitude() - 400.0) / te, 0, 1), 0.6) * deg_to_rad(85))
+	off(s)
+	while s.outcome == "" and s.x * s.vx + s.y * s.vy > 0.0 and s.altitude() < s.orbit()[0] - 60.0: s._step(0.05)
+	while s.outcome == "" and s.orbit()[1] < h - 4000.0 and s.delta_v() > 0.0: burn(s, s.up_angle() - PI / 2)
+	off(s)
+	return s.flags.has("orbit")
+
+## Ein Bild wie im Spiel: die Vorhersage läuft viermal je Sekunde mit.
+func frame(s, n: int) -> void:
+	if n % 15 == 0: s.predict()
+	s.update(D)
+
+func skip(s, want := "") -> String:
+	for tries in 12:
+		s.predict()
+		var e = s.next_event()
+		if e.is_empty() or not s.skip_to_event(): return "kein Ereignis"
+		var frames := 0
+		while s.skip_left > 0.0 and frames < 2000: s.update(D); frames += 1
+		if want == "" or e[0].begins_with(want): return "%s (%d Bilder)" % [e[0], frames]
+	return "nicht gefunden: " + want
+
+func _initialize() -> void:
+	camp = Campaign.new(5)
+	for c in camp.contracts:
+		if c["id"] in ["s_space", "s_orbit", "s_sat", "s_flyby", "s_station"]: c["done"] = [1, 1]
+	for id in ["s_station", "s_flyby", "s_sat"]: camp.find(id)["done"] = [0, 0]
+	var args := OS.get_cmdline_user_args()
+	var what: String = args[0] if args.size() > 0 else "start"
+	call("t_" + what)
+	quit()
+
+const COMP := {"computer": 1}
+
+func t_start() -> void:
+	var a = make(["kapsel", "messgeraet", "tank_s", "funke"], {}); var s = a[0]
+	s.next_stage()
+	while s.bottom()["fuel"] > 0.0: burn(s, s.up_angle())
+	off(s); s.finish()
+	var f := 0
+	while s.outcome == "" and f < 999: s.update(D); f += 1
+	print("START hoehe %d outcome %s nach %d Bildern, gemeldet %s wissen %d" % [s.max_alt, s.outcome, f, a[1].done, camp.progs[0].wissen])
+	a = make(["kapsel", "schirm", "tank_m", "tank_s", "funke"], {}); s = a[0]
+	s.next_stage()
+	while s.bottom()["fuel"] > 0.0: burn(s, s.up_angle())
+	off(s); s.finish()
+	while s.outcome == "": s.update(D)
+	print("SCHIRM hoehe %d %s v=%.1f gemeldet %s" % [s.max_alt, s.outcome, s.impact_speed, a[1].done])
+
+func t_orbit() -> void:
+	var a = make(["kapsel", "satellit", "tank_m", "funke", "trenner", "tank_l", "merkur"], {}); var s = a[0]
+	print("ORBIT dv %d: %s ap/pe %s rest-dv %d" % [s.delta_v(), orbit(s), s.orbit(), s.delta_v()])
+	print("  Satellit: ", a[1].release_satellite(s), " gemeldet ", a[1].done, " wert ", camp.progs[0].sat_orbits)
+
+func t_rueck() -> void:
+	var a = make(["kapsel", "schirm", "tank_m", "funke", "trenner", "tank_l", "merkur"], {}); var s = a[0]
+	var ok := orbit(s)
+	while s.orbit()[1] > 5000.0 and s.delta_v() > 0: burn(s, atan2(-s.vy, -s.vx))
+	off(s); print("RUECK orbit %s, skip: %s, hoehe %d" % [ok, skip(s, "Atmos"), s.altitude()])
+	while s.delta_v() > 1.0 and s.outcome == "": burn(s, atan2(-s.vy, -s.vx))
+	off(s); s.finish()
+	while s.outcome == "" and s.t < 9000: s.update(D)
+	print("  ende ", s.outcome, " v ", s.impact_speed, " finishing ", s.finishing, " gemeldet ", a[1].done)
+
+func t_station() -> void: dock("station", ["kapsel", "fracht", "tank_m", "funke", "trenner", "tank_l", "merkur"])
+func t_wrack() -> void: dock("wrack", ["kapsel", "tank_m", "funke", "trenner", "tank_l", "merkur"])
+
+func dock(id: String, stack: Array, given := []) -> void:
+	var a = given if given.size() > 0 else make(stack, COMP); var s = a[0]
+	s.target = id
+	print(id.to_upper(), " orbit ", orbit(s, 27000.0, 9000.0 if s.segs[0]["cap_id"] == "kapsel_l" else 13000.0), " dv ", int(s.delta_v()), " skip ", skip(s, "Startfenster"), " t ", int(s.t))
+	while true:
+		var before: float = s._pred_closest() if s.has_method("_pred_closest") else pred(s)
+		if s.orbit()[0] > Ship.TARGETS[id]["r"] - 100000.0 + 8000.0 or s.delta_v() <= 0: break
+		if s.orbit()[0] > Ship.TARGETS[id]["r"] - 100000.0 - 500.0 and before < 1500.0: break
+		burn(s, atan2(s.vy, s.vx))
+	off(s); print("  naechste Annaeherung ", int(pred(s)), " m mit ", int(s.closest_speed), " m/s; skip ", skip(s, "Ann"))
+	s.sas = 4
+	var g := 0
+	while not s.flags.has("dock_" + id) and g < 60 * 400 and s.outcome == "":
+		g += 1
+		var r = s.target_relative(id)
+		var closing: float = (r[0] * r[2] + r[1] * r[3]) / r[4]
+		if r[4] > 2500.0 and closing < 10.0:
+			s.sas = 5; s.throttle = 0.3
+		elif r[4] < 6000.0 or closing <= 0:
+			s.sas = 4; s.throttle = 1.0 if r[5] > 12.0 and r[4] < 200.0 + r[5] * r[5] / 4.0 + 1800.0 else 0.0
+		else: s.throttle = 0.0
+		s._step(D)
+	var e = s.target_relative(id)
+	print("  angedockt ", s.flags.has("dock_" + id), " dist ", int(e[4]), " v ", int(e[5]), " dv ", int(s.delta_v()), " t ", int(s.t), " gemeldet ", a[1].done)
+
+## Flug zum Ziel, dann Bremsen, Wiedereintritt und Landung am Schirm
+func heim(id: String, stack: Array, lv := COMP) -> void:
+	var a = make(stack, lv); var s = a[0]; s.targets.append("notruf")
+	print("HEIM ", id, " dv ", int(s.delta_v()), " masse %.1f" % s.start_mass)
+	dock(id, stack, a)
+	while s.orbit()[1] > 5000.0 and s.delta_v() > 0: burn(s, atan2(-s.vy, -s.vx))
+	off(s); var text := skip(s, "Atmos")
+	while not s.chute_armed: s.next_stage()      # wie im Spiel: Schirm von Hand auslösen
+	s.finish(); var g := 0
+	while s.outcome == "" and g < 100000: s.update(D); g += 1
+	print("  heim: %s, %s v=%.1f max_g %.1f rest-dv %d passagiere %d gemeldet %s flags %s" % [text, s.outcome, s.impact_speed, s.max_g, s.delta_v(), s.passengers, a[1].done, s.flags.keys()])
+
+func t_risiko() -> void:
+	# Zweites Leben: harter Aufschlag, danach verbraucht. Am Mond zählt es nicht.
+	item("k", "tank_s", [{"id": "life", "value": 1.0}])
+	Market.register(Market.make_unique("phoenix")); Market.register(Market.make_unique("schwamm"))
+	for v in [["kapsel", "k", "funke", 0], ["kapsel", "k", "funke", 1], ["q_phoenix", "tank_s", "funke", 0], ["kapsel", "tank_s", "funke", 0]]:
+		var s = Ship.new(v.slice(0, 3), {}); s.next_stage(); s.throttle = 0.0; s.grounded = false; s.body = v[3]
+		s.x = 0.0; s.y = Ship.RADIUS[v[3]] + 200.0; s.vy = -80.0; s.vx = 0.0; s.max_alt = 5000.0
+		while s.outcome == "": s._step(D)
+		print("LEBEN ", v, " ", s.outcome, " verbraucht '", s.life_used, "' v ", int(s.impact_speed))
+	# Verglühen mit und ohne Leben, Vorhersage gegen Wirklichkeit
+	for st in [["kapsel", "schirm", "tank_m", "funke"], ["kapsel", "schirm", "k", "tank_m", "funke"], ["kapsel", "schirm", "hitzeschild", "tank_m", "funke"]]:
+		var s = Ship.new(st, {}); s.next_stage(); s.throttle = 0.0; s.grounded = false; s.chute_armed = true; s.x = 0.0; s.y = 121000.0; s.vx = 1100.0; s.vy = -520.0
+		s.predict(); var f: float = s.heat_forecast; s.finish(); var g := 0
+		while s.outcome == "" and g < 100000: s.update(D); g += 1
+		print("GLUT ", st.slice(2), " vorhersage %.2f wirklich %.2f %s verglueht %s leben %s" % [f, s.max_heat, s.outcome, s.burned, s.life_used])
+	# Montagsmodell und Schwamm
+	item("mo", "funke", [{"id": "monday", "value": 0.4}])
+	print("MONTAG ", Parts.stage_stats(["kapsel", "tank_s", "mo"], {"montag": 1})[0]["twr"], " sonst ", Parts.stage_stats(["kapsel", "tank_s", "mo"], {"montag": 0})[0]["twr"])
+	var s = Ship.new(["kapsel", "q_schwamm", "funke"], {}); s.next_stage(); s.throttle = 0.0; s.grounded = false; s.x = 0.0; s.y = 150000.0; s.vx = 808.0; s.bottom()["fuel"] = 0.1
+	for i in 600: s._step(1.0)
+	print("SCHWAMM nach 10 min ", s.bottom()["fuel"], " von ", s.bottom()["fuel_max"])
+
+func t_wetten() -> void:
+	var c = Campaign.new(5); var p = c.progs[0]; p.money = 300
+	print("WETTE auf mond ", c.change_bet(0, "moon", 1), " wetter ", c.change_bet(0, "s_weather", 1), " mehr ", c.change_bet(0, "s_weather", 1), " frei ", c.available(0))
+	print("  gewonnen ", c.settle_bet(0, ["s_weather"]), " geld ", p.money, " leer ", c.settle_bet(0, []))
+	c.change_bet(0, "s_high", 1); c.change_bet(0, "s_high", 1); c.change_bet(0, "s_back", 1); print("  umgesetzt ", c.bets[0], " verloren ", c.settle_bet(0, []), " geld ", p.money)
+	# Der Rivale kann einen Meilenstein nicht mehr wegnehmen: die Wette bleibt
+	c.change_bet(0, "s_high", 1); c.complete(1, "s_high", 0.1); print("  bleibt ", c.bets[0], " geld ", p.money, " frei ", c.available(0))
+	# Spion
+	c.progs[1].money = 5000; c.change_bid(1, 0, 1)
+	print("SPION ohne: ", c.spy(0, 0)); c._give_item(0, {"uid": "sp", "base": "messgeraet", "tier": 1, "name": "sp", "traits": [{"id": "spy", "value": 1.0}]})
+	print("  mit '", c.spy(0, 0), "' gesehen ", c.spied[0], " nochmal: ", c.spy(0, 0)); c._give_item(0, Market.make_unique("auge")); print("  auge '", c.spy(0, 0), "'")
+	# Einzelstücke: Plan, Verlust, Rückkehr
+	var plan: Array = []
+	for w in range(4, 17): plan.append(c.upcoming(w)[-1]["item"].get("unique", "-"))
+	print("EINZEL ", plan); seed(1); var tries := 0
+	c._give_item(0, Market.make_unique("riese"))
+	while p.items.has("q_riese") and tries < 200: c.settle_items(0, ["q_riese"], [], false); tries += 1
+	print("  verloren nach ", tries, " Verlusten, wartet ", c.lost_uniques, " naechste Woche ", c.upcoming(2)[-1]["item"]["name"]); c.next_week(); print("  im Angebot ", c.offers[-1]["item"]["name"], " ab ", c.offers[-1]["min"], " wartet ", c.lost_uniques)
+	var d = Campaign.new(1); c.change_bet(0, "s_back", 1); d.from_dict(JSON.parse_string(JSON.stringify(c.to_dict()))); print("  geladen ", d.bets, " ", d.progs[0].items.keys(), " auge ", Parts.part("q_auge").has("eye"))
+	for key in Market.UNIQUES: print("  ", Market.make_unique(key)["name"], " ", Market.trait_lines(Market.make_unique(key)).map(func(t): return t[0]))
+
+## Misst die Spitzenhitze typischer Flüge. Aufruf: hitze <Nummer>
+func t_hitze() -> void:
+	var what := int(OS.get_cmdline_user_args()[1]) if OS.get_cmdline_user_args().size() > 1 else 0
+	for shield in [false, true]:
+		for v in [0, 1, 2]:
+			var top: Array = ["kapsel", "schirm"] + (["hitzeschild"] if shield else [])
+			var s = Ship.new(top + [[], ["tank_m", "funke"], ["tank_m", "luna"]][v], {}); var name := ""
+			s.next_stage(); s.throttle = 0.0; s.grounded = false; s.heat_proof = true
+			if v == 1: s.bottom()["fuel"] = 0.3
+			if v == 2: s.segs[0]["dry"] += 0.8
+			# Rückkehr: aus welcher Höhe, tiefster Punkt der Bahn
+			var from: float = [27000.0, 60000.0, 120000.0, 1.2e6, 1.2e6, 60000.0, 100000.0][what]; var pe: float = [5000.0, 5000.0, 5000.0, 12000.0, 0.0, -99000.0, -99000.0][what]
+			var ra: float = from + 100000.0; var rp: float = pe + 100000.0; var rr := 121000.0
+			var h := sqrt(2.0 * Ship.MU[0] * ra * rp / (ra + rp)); var speed := sqrt(maxf(Ship.MU[0] * (2.0 / rr - 2.0 / (ra + rp)), 0.0))
+			var vt: float = h / rr
+			s.x = 0.0; s.y = rr; s.vx = vt; s.vy = -sqrt(maxf(speed * speed - vt * vt, 0.0)); s.max_alt = from; s.chute_armed = true; s.ang = atan2(-s.vy, -s.vx)
+			var g := 0
+			while s.outcome == "" and g < 200000: s._step(D); g += 1
+			print("HITZE von %d km pe %d %s masse %.1f: eintritt %d m/s spitze %.2f, %s v=%.1f g %.1f" % [from / 1000, pe / 1000, "SCHILD" if shield else "ohne  ", Parts.total_mass(s.segs), speed, s.max_heat, s.outcome, s.impact_speed, s.max_g])
+
+## Hitze beim Aufstieg
+func t_aufstieg() -> void:
+	for st in [["kapsel", "tank_m", "funke", "trenner", "tank_l", "merkur"], ["sonde", "tank_m", "tank_m", "merkur", "seitentank"], ["sonde", "tank_l", "merkur", "booster", "booster"], ["kapsel", "tank_s", "funke", "booster"]]:
+		for lean in [0.0, 0.8]:
+			var s = Ship.new(st, {"schub": 5}); s.heat_proof = true; s.next_stage()
+			while s.delta_v() > 1.0 and s.altitude() < 40000.0 and s.outcome == "" and s.t < 400: burn(s, s.up_angle() - lean * clampf(s.t / 15.0, 0, 1))
+			print("AUFSTIEG ", st, " neigung ", lean, " spitze %.2f tempo %d hoehe %d" % [s.max_heat, s.speed(), s.altitude()])
+
+func t_rettung() -> void:
+	camp.find("s_station")["done"] = [1, 1]
+	var pick := OS.get_cmdline_user_args()
+	var all := [["kapsel_l", "schirm", "tank_m", "luna", "trenner", "tank_l", "merkur", "booster"], ["kapsel_l", "schirm", "tank_m", "luna", "trenner", "tank_m", "tank_m", "tank_s", "merkur", "booster"],
+		["kapsel_l", "schirm", "tank_m", "tank_s", "luna", "trenner", "tank_l", "merkur", "booster"]]
+	var lv := COMP.duplicate(); lv["effizienz"] = int(pick[2]) if pick.size() > 2 else 0
+	heim("notruf", all[int(pick[1]) if pick.size() > 1 else 0], lv)
+	camp.clocks[1] = 99.0; camp.settle(); print("  geld ", camp.progs[0].money, " items ", camp.progs[0].items.keys())
+
+func t_ohneplatz() -> void:
+	camp.find("s_station")["done"] = [1, 1]
+	heim("notruf", ["kapsel", "schirm", "tank_m", "luna", "trenner", "tank_l", "merkur"])
+
+func t_bergung() -> void:
+	camp.find("s_wreck")["done"] = [1, 1]
+	heim("wrack", ["sonde", "schirm", "greifarm", "tank_m", "luna", "trenner", "tank_l", "merkur"])
+	print("  fund ", camp.salvage_find(0).get("name"), " zweites Mal ", camp.salvage_find(0))
+
+func t_station2() -> void:
+	print("LIEFERUNG ", range(5).map(func(i): return camp.deliver(0)), " wissen/woche ", camp.progs[0].weekly_science(), " hotel ", camp.progs[0].hotel_income())
+	# Tankdepot: fast leer an der Station, mit und ohne Depot
+	for depot in [false, true]:
+		var a = make(["kapsel", "duesen", "tank_m", "luna"], COMP); var s = a[0]; s.depot = depot
+		s.next_stage(); s.grounded = false; s.throttle = 0.0; s.bottom()["fuel"] = 0.2; s.bottom()["gas"] = 0.01; var before: float = s.delta_v()
+		var st = Ship.target_state("station", s.t); s.x = st[0] + 500.0; s.y = st[1]; s.vx = st[2]; s.vy = st[3]
+		for i in 60: s._step(D)
+		print("DEPOT %s dv %d -> %d gas %.2f ereignisse %s" % [depot, before, s.delta_v(), s.bottom()["gas"], s.events])
+
+func t_netz() -> void:
+	var p = camp.progs[0]
+	camp.find("s_sat")["done"] = [1, 1]
+	for alt in [40000.0, 60000.0, 43000.0]:
+		print("NETZ ", alt, " gruppe ", p.add_sat(0, alt), " einkommen ", p.weekly_sat_income())
+	var a = make(["kapsel", "satellit", "tank_m", "funke"], {}); var s = a[0]; s.next_stage(); s.throttle = 0.0; s.grounded = false
+	s.x = 0.0; s.y = 141000.0; s.vx = sqrt(Ship.MU[0] / 141000.0); s.vy = 0.0
+	print("  ", a[1].release_satellite(s)); s._step(D); print("  gemeldet ", a[1].done, " einkommen ", p.weekly_sat_income(), " im Netz ", p.sats_in_net())
+	# Mond und Erde zählen getrennt
+	print("  mond gruppe ", p.add_sat(1, 41000.0))
+	var c = Campaign.new(1); p.supplies = 3; p.forged = 2; c.from_dict(JSON.parse_string(JSON.stringify(camp.to_dict())))
+	print("  geladen: netz ", c.progs[0].sats_in_net(), " einkommen ", c.progs[0].weekly_sat_income(), " module ", c.progs[0].supplies, " forged ", c.progs[0].forged)
+
+func t_schmiede() -> void:
+	var p = camp.progs[0]; var rng := RandomNumberGenerator.new(); rng.seed = 3
+	for i in 4:
+		camp._give_item(0, Market.make_item("t%d" % i, ["merkur", "tank_m", "booster", "tank_m"][i], 2 if i == 3 else 1, rng))
+	p.levels = {"merkur": 1}; p.stack = ["kapsel", "t1", "t0"]
+	print("SCHMIEDE ", camp.forge_problem(0, ["t0", "t1"]), " | ", camp.forge_problem(0, ["t0", "t1", "t3"]), " | ", camp.forge_problem(0, ["t0", "t0", "t1"]), " | ", camp.forge(0, ["t0", "t3", "t1"]))
+	var item = camp.forge(0, ["t0", "t1", "t2"])
+	print("  neu ", item["name"], " stufe ", item["tier"], " ", Market.trait_lines(item).map(func(t): return t[0]), " bestand ", p.items.keys(), " bauplan ", p.stack)
+	# alle neuen Aufträge haben Beschreibung und Platz auf dem Brett
+	for id in ["s_net", "s_rescue", "s_salvage"]: print("  ", Campaign.describe(camp.find(id)))
+	var kinds := {}
+	for w in range(5, 60):
+		camp.week = w; camp._plan_week()
+	for c in camp.contracts: kinds[c["type"]] = kinds.get(c["type"], 0) + 1
+	print("  arten ", kinds)
+
+func pred(s) -> float:
+	s.predict(); return s.closest_dist
+
+func t_mond() -> void:
+	var a = make(["kapsel", "messgeraet", "beine", "tank_m", "luna", "trenner", "tank_l", "merkur"], COMP); var s = a[0]
+	print("MOND dv %d orbit %s skip %s" % [s.delta_v(), orbit(s), skip(s, "Startfenster")])
+	while s.orbit()[0] < Ship.MOON_DIST - 120000.0 and s.delta_v() > 0.0:
+		burn(s, atan2(s.vy, s.vx))
+	off(s); s.predict()
+	print("  begegnung ", not s.encounter.is_empty(), " mond-pe ", int(s.path_moon_pe), " skip ", skip(s, "Mondbereich"), " koerper ", s.body)
+	while s.orbit()[1] > -15000.0 and s.delta_v() > 0.0: burn(s, atan2(-s.vy, -s.vx))
+	off(s); print("  skip ", skip(s, "Landeanflug"), " hoehe ", int(s.altitude()), " v ", int(s.speed()))
+	s.sas = 2
+	while s.outcome == "":
+		var amax: float = 30.0 / Parts.total_mass(s.segs) - 1.62
+		s.throttle = 1.0 if s.speed() ** 2 / (2 * amax * 0.7) + 15 > s.altitude() and s.speed() > 3.0 and s.vertical_speed() < 0 else 0.0
+		s._step(D)
+	print("  %s v=%.1f dv=%d t=%d Tage=%.2f gemeldet %s sieger %d" % [s.outcome, s.impact_speed, s.delta_v(), s.t, s.t / Campaign.DAY, a[1].done, camp.winner])
+	camp.clocks[1] = 99.0; camp.settle(); print("  nach Uhr des Rivalen: sieger ", camp.winner)
+
+## Kompletter Flug: am Mond vorbei und zurück zur Erde. Aufruf: mondheim <0 ohne Schild, 1 mit Schild>
+func t_mondheim() -> void:
+	var shield := OS.get_cmdline_user_args().size() > 1 and OS.get_cmdline_user_args()[1] == "1"
+	var stack: Array = ["kapsel", "schirm"] + (["hitzeschild"] if shield else []) + ["messgeraet", "tank_m", "luna", "trenner", "tank_l", "merkur"]
+	var a = make(stack, COMP); var s = a[0]
+	print("MONDHEIM schild %s dv %d orbit %s skip %s" % [shield, s.delta_v(), orbit(s), skip(s, "Startfenster")])
+	while s.orbit()[0] < Ship.MOON_DIST - 120000.0 and s.delta_v() > 0.0: burn(s, atan2(s.vy, s.vx))
+	off(s); s.predict(); print("  skip ", skip(s, "Mondbereich"), " koerper ", s.body, " dv ", int(s.delta_v()))
+	# Nicht aufschlagen: seitlich ausweichen, bis die Bahn am Mond vorbeiführt
+	var side := signf(s.x * s.vy - s.y * s.vx) * PI / 2.0
+	while s.orbit()[1] < 10000.0 and s.delta_v() > 0.0: burn(s, atan2(s.y, s.x) + side)
+	off(s); print("  mond-pe ", int(s.orbit()[1]), " dv ", int(s.delta_v()))
+	var g := 0
+	while s.body == 1 and s.outcome == "" and g < 400000: s.coasting = true; s._step(0.5); g += 1
+	s.coasting = false
+	print("  zurueck bei der Erde ", s.body == 0, " pe ", int(s.orbit()[1]), " ap ", int(s.orbit()[0]), " dv ", int(s.delta_v()), " t ", int(s.t))
+	while s.orbit()[1] > 8000.0 and s.delta_v() > 0.0: burn(s, atan2(-s.vy, -s.vx))
+	off(s); print("  pe nun ", int(s.orbit()[1]), " dv ", int(s.delta_v()), " skip ", skip(s, "Atmos"))
+	while s.segs.size() > 1: s.next_stage()
+	s.next_stage()                      # Resttreibstoff: Schirm von Hand scharf stellen
+	s.throttle = 0.0; s.ang = atan2(s.vy, s.vx) + 0.3; s.predict(); print("  vorhersage %.2f masse %.1f tempo %d" % [s.heat_forecast, Parts.total_mass(s.segs), s.speed()])
+	s.finish(); g = 0
+	while s.outcome == "" and g < 200000: s.update(D); g += 1
+	print("  ende %s verglueht %s spitze %.2f v=%.1f Tage %.2f gemeldet %s" % [s.outcome, s.burned, s.max_heat, s.impact_speed, s.t / Campaign.DAY, a[1].done])
+
+func item(uid: String, base: String, traits: Array) -> void:
+	Market.register({"uid": uid, "base": base, "tier": 1, "traits": traits, "name": uid})
+
+func t_teile() -> void:
+	# Seitentanks: geflogenes Δv im Vakuum gegen die Anzeige der Werkstatt
+	var st := ["sonde", "satellit", "tank_m", "wespe", "seitentank"]
+	var s = Ship.new(st, {}); s.next_stage(); s.grounded = false; s.y = 5.0e7; s.vx = 0.0
+	var want: float = Parts.stage_stats(st, {})[0]["dv"]
+	print("SEITENTANK anzeige %d ship %d" % [want, s.delta_v()])
+	var sum := 0.0
+	while s.delta_v() > 0.5 and s.t < 2000: s.throttle = 1.0; sum += s._burn(D) * D; s.t += D
+	print("  geflogen ", int(sum), " ereignisse ", s.events, " teile ", s.parts_aboard())
+	# Zickig und Nachbrenner
+	item("z", "funke", [{"id": "cranky", "value": 1.0}, {"id": "after", "value": 1.0}, {"id": "luck", "value": 0.2}])
+	s = Ship.new(["kapsel", "tank_s", "z"], {}); s.next_stage(); s._step(D)
+	print("ZICKIG streikt ", s.stalled, " schub ", s.thrust_now); s.next_stage(); s._step(D); print("  danach ", s.stalled, " schub ", s.thrust_now)
+	print("  nachbrenner ", s.fire_afterburner(), " "); s._step(D); print("  schub ", s.thrust_now, " nochmal ", s.fire_afterburner(), " glueck ", s.luck())
+	# Sonde
+	camp.complete(0, "s_weather", 0.1, 0.5); camp.clocks[1] = 1.0; camp.settle(); print("GLUECK s_weather 80 * 1.5 = ", camp.progs[0].money)
+
+func t_tour() -> void:
+	for stack in [["kapsel", "schirm", "tank_m", "funke"], ["kapsel", "schirm", "tank_m", "tank_s", "merkur"], ["sonde", "schirm", "tank_m", "funke"]]:
+		camp.contracts.append(camp._open({"id": "t%d" % stack.size() + stack[0], "type": "tour", "name": "Tour", "alt": 8000.0, "ret": true, "money": 300, "wissen": 2, "req": []}))
+		var a = make(stack, {}); var s = a[0]; s.next_stage()
+		while s.delta_v() > 1.0: burn(s, s.up_angle())
+		off(s); var up_g: float = s.max_g; s.finish()
+		while s.outcome == "": s.update(D)
+		print("TOUR ", stack[-1], " ", stack[0], " ", s.outcome, " g beim Start %.1f gesamt %.1f komfort %.2f gemeldet %s" % [up_g, s.max_g, Mission.comfort(s), a[1].done])
+
+## Fallschirm nach steilen, flachen, leichten und schweren Flügen
+func t_schirm() -> void:
+	var pick := OS.get_cmdline_user_args()
+	var all := [["kapsel", "schirm", "tank_s", "funke"], ["kapsel", "schirm", "tank_m", "tank_s", "merkur"], ["kapsel", "schirm", "tank_m", "tank_m", "merkur"], ["kapsel", "schirm", "tank_l", "merkur"], ["sonde", "schirm", "tank_m", "tank_m", "merkur", "seitentank"]]
+	for stack in ([all[int(pick[1])]] if pick.size() > 1 else all):
+		for lean in ([float(pick[2])] if pick.size() > 2 else [0.0, 0.5, 1.1]):
+			var a = make(stack, {}); var s = a[0]; s.next_stage()
+			while s.delta_v() > 1.0 and s.outcome == "": burn(s, s.up_angle() - lean * clampf(s.t / 8.0, 0, 1))
+			off(s); var guess: float = s.landing_forecast()
+			if not s.hands_off():
+				print("SCHIRMTEST %s %.1f: kommt nicht von selbst zurück, tempo %d hoehe %d ap/pe %s" % [stack.slice(2), lean, s.speed(), s.altitude(), s.orbit()] if s.has_method("orbit") else "SCHIRMTEST %s %.1f: kommt nicht von selbst zurück, tempo %d hoehe %d" % [stack.slice(2), lean, s.speed(), s.altitude()])
+				continue
+			s.finish(); var v_max := 0.0; var g := 0
+			while s.outcome == "" and g < 200000: s.update(D); v_max = maxf(v_max, s.speed()); g += 1
+			print("SCHIRMTEST %s %.1f: %s v=%.1f hoehe %d tempo %d g %.1f abweichung %d" % [stack.slice(2), lean, s.outcome, s.impact_speed, s.max_alt, v_max, s.max_g, absf(guess - s.ground_pos())])
+
+func t_punkt() -> void:
+	for lean in [0.06, 0.12, 0.2, -0.12]:
+		var a = make(["kapsel", "schirm", "tank_m", "funke"], {}); var s = a[0]; s.next_stage()
+		while s.delta_v() > 1.0: burn(s, s.up_angle() - lean * clampf(s.t / 3.0, 0, 1))
+		off(s); var guess: float = s.landing_forecast(); s.finish()
+		while s.outcome == "": s.update(D)
+		print("PUNKT neigung %.2f vorhersage %d wirklich %d %s" % [lean, guess, s.ground_pos(), s.outcome])
+	camp.duel = {"kind": "soft", "limit": 2.0, "money": 100, "wissen": 5, "scores": [-1.0, -1.0], "pos": 5000.0}
+	var s = Ship.new(["kapsel", "tank_s", "funke"], {}); s.next_stage()
+	while s.vertical_speed() < 118.0: s.throttle = 1.0; s._step(D)
+	while s.outcome == "":
+		var amax: float = 40.0 * 0.9 / Parts.total_mass(s.segs) - 9.81
+		s.throttle = 1.0 if s.vertical_speed() < -2.0 and s.speed() ** 2 / (2 * amax * 0.8) + 3 > s.altitude() else 0.0
+		s._step(D)
+	print("SAMTPFOTE max %d %s v=%.1f wertung %.1f rest-dv %d" % [s.max_alt, s.outcome, s.impact_speed, camp.enter_duel(0, s), s.delta_v()])
+	print("  ergebnis ", camp._resolve_duel()["winner"], " geld ", camp.progs[0].money)
+
+func t_duesen() -> void:
+	anflug(3500.0, 2500.0, 15.0, -10.0)
+	anflug(4500.0, -1500.0, -10.0, 12.0)
+	anflug(-500.0, -4500.0, 12.0, 6.0)
+	anflug(-4000.0, 2500.0, 8.0, 10.0)
+
+func anflug(ox: float, oy: float, ovx: float, ovy: float) -> void:
+	camp.find("s_station")["done"] = [0, 0]
+	var a = make(["kapsel", "duesen", "fracht", "tank_m", "wespe", "trenner", "tank_l", "merkur"], COMP); var s = a[0]
+	s.next_stage(); s.grounded = false; s.target = "station"; s.t = 100.0; s.next_stage(); s.throttle = 0.0
+	var st = Ship.target_state("station", s.t); s.x = st[0] + ox; s.y = st[1] + oy; s.vx = st[2] + ovx; s.vy = st[3] + ovy; s.sas = 5
+	var g := 0
+	while not s.flags.has("dock_station") and g < 60 * 1500: s._step(D); g += 1
+	var gas := 0.0
+	for q in s.segs: gas += q["gas"]
+	print("DUESEN angedockt ", s.flags.has("dock_station"), " nach ", g / 60, " s, gas uebrig %.3f von 0.12, gemeldet %s" % [gas, a[1].done])
+
+func t_regeln() -> void:
+	var c = Campaign.new(11)
+	print("REGELN erster ", c.complete(0, "s_back", 0.0), " nochmal ", c.complete(0, "s_back", 0.0), " zweiter gleiche Woche ", c.complete(1, "s_back", 1.0), " gesperrt ", c.complete(1, "s_crew", 1.0))
+	c.complete(0, "s_space", 0.0); c.complete(0, "s_zero", 0.0); print("  mit teil ", c.progs[0].items.keys())
+	# Kalender: ein Start, ein Tag. Sturm fällt aus, lange Flüge enden am Sonntag, Zusatzstarts zählen.
+	c.events = {2: "sturm"}; c.clocks = [0.0, 0.0] as Array[float]
+	c.after_flight(0, 0.0, 300.0); print("  Tag nach 1. Flug ", c.clocks[0], " starts ", c.starts_left(0)); c.after_flight(0, 1.0, 300.0); print("  nach Sturm ", c.clocks[0], " starts ", c.starts_left(0))
+	c.after_flight(0, 3.0, 3700.0); print("  62 Minuten ", c.clocks[0]); c.after_flight(0, 5.0, 60000.0); print("  Mondflug ", c.clocks[0], " wartet ", c.is_waiting(0), " starts ", c.starts_left(0))
+	c.progs[1].levels["crew"] = 1; var seen: Array = [c.starts_left(1)]
+	for i in 4: c.after_flight(1, c.clocks[1], 200.0); seen.append([c.clocks[1], c.starts_today(1), c.starts_left(1)])
+	print("  Bodencrew 1: ", seen)
+	# Vergabe in Woche 1 ohne, danach mit Ausschreibung
+	var who: Array = []
+	while c.picker() >= 0: who.append(c.picker()); c.pick(c.picker(), c.weekly(-1)[0]["id"])
+	print("  wahl ", who, " danach ", c.draft["stage"], " je ", c.weekly(0).size(), "/", c.weekly(1).size())
+	var w0: String = c.weekly(0)[0]["id"]; print("  fremder Auftrag ", c.complete(1, w0, 1.0), " eigener ", c.complete(0, w0, 1.0))
+	c.progs[0].money = 5000; c.progs[1].money = 5000
+	c.change_bid(0, 0, 1); c.change_bid(1, 0, 1); c.change_bid(1, 0, 1)
+	print("  gebote ", c.offers[0]["bids"], " frei ", c.available(1))
+	c.clocks = [7.0, 7.2] as Array[float]
+	print("  bericht ", c.next_week(), " woche ", c.week, " uhr ", c.clocks, " liegen gelassen ", c.lazy)
+	print("  spaeter Meilenstein: erster ", c.reward(c.find("s_high"), 0, 7.0), " nach Rivale ", [c.complete(1, "s_high", 7.0), c.reward(c.find("s_high"), 0, 7.0)])
+	who = []
+	while c.picker() >= 0: who.append(c.picker()); c.pick(c.picker(), c.weekly(-1)[0]["id"])
+	var rest: Array = c.weekly(-1).map(func(k): return k["id"])
+	c.change_price(0, rest[0], 1); c.change_price(1, rest[0], 1); c.change_price(1, rest[0], -1); c.change_price(0, rest[1], 1)
+	c.resolve_tender(); print("  wahl ", who, " ausschreibung ", c.draft["results"].map(func(r): return [r["prices"], r["winner"]]), " lohn ", c.reward(c.find(rest[0]), 1, 7.0), " von ", c.find(rest[0])["money"])
+	print("  items ", c.progs[1].items)
+	var uid: String = c.progs[1].items.keys()[0]
+	c.progs[1].stack = ["kapsel", uid, "tank_s", "funke"]
+	var text := JSON.stringify(c.to_dict()); var d = JSON.parse_string(text)
+	Parts.special.clear()
+	var e = Campaign.new(1); e.from_dict(d)
+	var again = JSON.parse_string(JSON.stringify(e.to_dict()))
+	print("  gleich geladen ", JSON.stringify(again) == JSON.stringify(JSON.parse_string(text)))
+	print("  geladen: ", e.progs[1].stack, " teil ", Parts.part(uid), " auftraege ", e.contracts.size(), " ereignisse ", e.events)
+	print("  bergung ", e.settle_items(1, [uid], [], false), " danach ", e.progs[1].stack)
+	for w in [1, 2, 3, 4, 5, 8]:
+		for o in Market.offers_for(w, 3): print("  W%d %s %s min %d %s" % [w, Market.TIERS[o["item"]["tier"]], o["item"]["name"], o["min"], Market.trait_lines(o["item"]).map(func(l): return l[0])])
+	for i in 6: e.next_week()
+	for k in e.contracts: if k["expires"] > 0: print("  W%d %s: %s | %d EUR %d W" % [e.week, k["name"], Campaign.describe(k), k["money"], k["wissen"]])
+
+## Fliegt nur nach den Ansagen des Bordcomputers. Aufruf: lotse <station|wrack|mond>
+func t_lotse() -> void:
+	var args := OS.get_cmdline_user_args()
+	var id: String = args[1] if args.size() > 1 else "station"
+	var a = make(["kapsel", "fracht", "tank_m", "luna", "trenner", "tank_l", "merkur"] if id != "mond" else ["kapsel", "messgeraet", "tank_m", "luna", "trenner", "tank_l", "merkur"], {"computer": 3}); var s = a[0]
+	s.target = id
+	print("LOTSE ", id, " orbit ", orbit(s), " ansage ", s.nav_plan(), " skip ", skip(s, "Startfenster"), " lage ", Ship.SAS_NAMES[s.sas])
+	var g := 0
+	while not s.nav_burn and g < 60 * 200: frame(s, g); g += 1
+	print("  zuendung nach ", g / 60, " s: ", s.nav_plan())
+	while s.nav_burn and s.delta_v() > 0.0:
+		s.throttle = 1.0 if absf(s.transfer_dv()) > 15.0 else 0.2
+		frame(s, g); g += 1
+		if Parts.seg_fuel(s.bottom()) <= 0.0 and s.segs.size() > 1: s.next_stage()
+	s.throttle = 0.0; s.update(D); s.predict()
+	if id == "mond":
+		print("  begegnung ", not s.encounter.is_empty(), " mond-pe ", int(s.path_moon_pe), " skip ", skip(s, "Mondbereich"), " ansage ", s.nav_plan()); return
+	print("  annaeherung ", int(s.closest_dist), " m mit ", int(s.closest_speed), " m/s, skip ", skip(s, "Ann"), " lage ", Ship.SAS_NAMES[s.sas])
+	s.sas = 6; g = 0; var said: Array = []
+	while not s.flags.has("dock_" + id) and g < 60 * 900 and s.delta_v() > 0.0:
+		var p: Array = s.dock_phase()
+		var word: String = p[0] if not p.is_empty() else "nichts"
+		if said.is_empty() or said[-1] != word: said.append(word)
+		var rel = s.target_relative(id)
+		var want := atan2(rel[1], rel[0]) if word == "hin" else atan2(-rel[3], -rel[2])
+		var ready: bool = absf(angle_difference(s.ang, want)) < 0.3
+		s.throttle = (1.0 if word == "bremsen" else 0.3) if word in ["bremsen", "hin"] and ready else 0.0
+		frame(s, g); g += 1
+	var e = s.target_relative(id)
+	print("  angedockt ", s.flags.has("dock_" + id), " nach ", g / 60, " s, dist ", int(e[4]), " v ", int(e[5]), " dv ", int(s.delta_v()), " ansagen ", said.slice(0, 14), " gemeldet ", a[1].done)

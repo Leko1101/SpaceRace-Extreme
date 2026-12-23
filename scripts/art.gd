@@ -1,0 +1,267 @@
+extends RefCounted
+## Zeichnet Raketen und Teile-Symbole auf ein beliebiges CanvasItem.
+
+const Parts = preload("res://scripts/parts.gd")
+const Market = preload("res://scripts/market.gd")
+
+const WHITE := Color("dfe4ec")
+const DARK := Color("4a5262")
+const ARM := Color("ffb347")
+const GOLD := Color("ffe14a")
+
+
+## Rakete um ihren Mittelpunkt, s = Pixel je Meter.
+static func rocket(ci: CanvasItem, center: Vector2, rot: float, s: float, segs: Array, flame: float, chute: float, main: Color, thrusting_boosters := true) -> void:
+	ci.draw_set_transform(center, rot, Vector2(s, s))
+	var y := Parts.total_height(segs) * 0.5
+	for i in range(segs.size() - 1, -1, -1):
+		y = _segment(ci, segs[i], y, i == segs.size() - 1, flame, chute, main, thrusting_boosters)
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+static func _tint(id: String, normal: Color) -> Color:
+	var tier: int = Parts.part(id).get("tier", 0)
+	return Market.TIER_COLORS[tier] if tier > 0 else normal
+
+
+## Eigenes Aussehen der Einzelstücke. r = Umriss des Teils.
+static func _decor(ci: CanvasItem, id: String, r: Rect2) -> void:
+	var c := r.get_center()
+	match Parts.part(id).get("unique", ""):
+		"schwamm":
+			ci.draw_rect(r, Color("e8c84a"))
+			for k in 9:
+				var h := absi(hash(k * 131 + 7))
+				ci.draw_circle(r.position + Vector2(0.15 + (h % 100) / 100.0 * (r.size.x - 0.3), 0.2 + ((h >> 8) % 100) / 100.0 * (r.size.y - 0.4)), 0.07 + (h >> 16) % 3 * 0.035, Color("a8862a"))
+		"komet":
+			ci.draw_circle(c, r.size.x * 0.24, Color("7ff0ff"))
+			for k in 6:
+				ci.draw_line(c, c + Vector2.from_angle(k * TAU / 6.0) * r.size.x * 0.42, Color("d8fbff"), 0.05)
+		"riese":
+			for k in 3:
+				ci.draw_line(Vector2(r.position.x + r.size.x * (0.22 - 0.06 * k), r.position.y + r.size.y * (0.3 + 0.25 * k)), Vector2(r.end.x - r.size.x * (0.22 - 0.06 * k), r.position.y + r.size.y * (0.3 + 0.25 * k)), Color("ffe08a"), 0.12)
+		"phoenix":
+			for side in [-1.0, 1.0]:
+				ci.draw_colored_polygon(PackedVector2Array([c + Vector2(side * r.size.x * 0.36, 0.1), c + Vector2(side * r.size.x * 0.95, -0.75), c + Vector2(side * r.size.x * 0.75, 0.1), c + Vector2(side * r.size.x * 0.9, 0.55), c + Vector2(side * r.size.x * 0.42, 0.6)]), Color("ff7a2d"))
+		"auge":
+			ci.draw_circle(c, r.size.y * 0.48, Color.WHITE)
+			ci.draw_circle(c, r.size.y * 0.28, Color("9b3fd1"))
+			ci.draw_circle(c, r.size.y * 0.13, Color.BLACK)
+
+
+static func _segment(ci: CanvasItem, seg: Dictionary, y: float, is_bottom: bool, flame: float, chute: float, main: Color, boost: bool) -> float:
+	var seg_bottom := y
+	var eh := 0.0
+	for id in seg["engines"]:
+		eh = maxf(eh, Parts.part(id)["h"])
+	var n: int = seg["engines"].size()
+	for k in n:
+		var id: String = seg["engines"][k]
+		var ew: float = Parts.part(id)["w"] / (1.0 if n == 1 else 1.4)
+		var ex: float = (k - (n - 1) * 0.5) * ew
+		if is_bottom and flame > 0.0 and Parts.seg_fuel(seg) > 0.0:
+			_flame(ci, ex, y, ew, flame)
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(ex - ew * 0.5, y), Vector2(ex + ew * 0.5, y), Vector2(ex + ew * 0.25, y - eh), Vector2(ex - ew * 0.25, y - eh)]), _tint(id, DARK))
+		ci.draw_line(Vector2(ex - ew * 0.42, y - eh * 0.25), Vector2(ex + ew * 0.42, y - eh * 0.25), Color(1, 1, 1, 0.25), 0.06)
+		_decor(ci, id, Rect2(ex - ew * 0.5, y - eh, ew, eh))
+	y -= eh
+	var width := 1.2
+	for id in seg["tanks"]:
+		var p := Parts.part(id)
+		var tw: float = p["w"]
+		var th: float = p["h"]
+		width = maxf(width, tw)
+		ci.draw_rect(Rect2(-tw * 0.5, y - th, tw, th), WHITE)
+		ci.draw_rect(Rect2(-tw * 0.5, y - th * 0.6, tw, th * 0.18), _tint(id, main))
+		ci.draw_rect(Rect2(-tw * 0.5, y - th, tw * 0.22, th), Color(0, 0, 0, 0.14))
+		ci.draw_rect(Rect2(tw * 0.32, y - th, tw * 0.1, th), Color(1, 1, 1, 0.5))
+		ci.draw_line(Vector2(-tw * 0.5, y), Vector2(tw * 0.5, y), Color(0, 0, 0, 0.3), 0.05)
+		_decor(ci, id, Rect2(-tw * 0.5, y - th, tw, th))
+		y -= th
+	for id in seg["payload"]:
+		var p := Parts.part(id)
+		var h: float = p["h"]
+		var hw: float = p["w"] * 0.5
+		match Parts.base_of(id):
+			"satellit":
+				ci.draw_rect(Rect2(-hw, y - h, hw * 2.0, h), Color("33415c"))
+				ci.draw_rect(Rect2(-hw * 0.5, y - h * 0.85, hw, h * 0.7), _tint(id, Color("d9b34a")))
+				for k in 3:
+					ci.draw_line(Vector2(-hw, y - h * (0.25 + 0.25 * k)), Vector2(-hw * 0.55, y - h * (0.25 + 0.25 * k)), Color("6fa8ff"), 0.08)
+					ci.draw_line(Vector2(hw * 0.55, y - h * (0.25 + 0.25 * k)), Vector2(hw, y - h * (0.25 + 0.25 * k)), Color("6fa8ff"), 0.08)
+			"fracht":
+				ci.draw_rect(Rect2(-hw, y - h, hw * 2.0, h), _tint(id, Color("8a7a55")))
+				ci.draw_line(Vector2(-hw, y - h * 0.5), Vector2(hw, y - h * 0.5), Color(0, 0, 0, 0.3), 0.08)
+				ci.draw_line(Vector2(0, y), Vector2(0, y - h), Color(0, 0, 0, 0.3), 0.08)
+			_:
+				ci.draw_rect(Rect2(-hw, y - h, hw * 2.0, h), Color("5d6b80"))
+				ci.draw_circle(Vector2(-hw * 0.4, y - h * 0.5), h * 0.25, _tint(id, Color("7be08a")))
+				ci.draw_circle(Vector2(hw * 0.4, y - h * 0.5), h * 0.25, Color("ff6b6b"))
+				_decor(ci, id, Rect2(-hw, y - h, hw * 2.0, h))
+		y -= h
+	if seg["shield"]:
+		ci.draw_rect(Rect2(-0.72, y - 0.02, 1.44, 0.16), Color("6b4a35"))
+		ci.draw_rect(Rect2(-0.66, y + 0.14, 1.32, 0.07), Color("3d2a20"))
+	if seg["capsule"] and Parts.base_of(seg["cap_id"]) == "sonde":
+		_probe(ci, y, main)
+		y -= Parts.PARTS["sonde"]["h"]
+	elif seg["capsule"] and Parts.base_of(seg["cap_id"]) == "kapsel_l":
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(-0.85, y), Vector2(0.85, y), Vector2(0.4, y - 2.2), Vector2(-0.4, y - 2.2)]), main)
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(-0.85, y), Vector2(-0.5, y), Vector2(-0.18, y - 2.2), Vector2(-0.4, y - 2.2)]), Color(0, 0, 0, 0.15))
+		ci.draw_rect(Rect2(-0.8, y - 0.28, 1.6, 0.14), WHITE)
+		for wx in [-0.38, 0.0, 0.38]:
+			ci.draw_circle(Vector2(wx, y - 0.85), 0.2, DARK)
+			ci.draw_circle(Vector2(wx, y - 0.85), 0.15, Color("bfe6ff"))
+		y -= 2.2
+	elif seg["capsule"]:
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(-0.6, y), Vector2(0.6, y), Vector2(0.28, y - 1.6), Vector2(-0.28, y - 1.6)]), main)
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(-0.6, y), Vector2(-0.35, y), Vector2(-0.12, y - 1.6), Vector2(-0.28, y - 1.6)]), Color(0, 0, 0, 0.15))
+		ci.draw_circle(Vector2(0, y - 0.75), 0.27, DARK)
+		ci.draw_circle(Vector2(0, y - 0.75), 0.21, Color("bfe6ff"))
+		_decor(ci, seg["cap_id"], Rect2(-0.6, y - 1.6, 1.2, 1.6))
+		y -= 1.6
+	if seg["capsule"]:
+		if seg["chute"]:
+			ci.draw_rect(Rect2(-0.25, y - 0.2, 0.5, 0.2), Color("ffd866"))
+			if chute > 0.0:
+				var r := (1.0 + 4.0 * chute) * sqrt(seg["chute_size"])
+				var cy := y - 8.0
+				for k in [-1.0, -0.4, 0.4, 1.0]:
+					ci.draw_line(Vector2(0, y), Vector2(r * k, cy), WHITE, 0.05)
+				_canopy(ci, Vector2(0, cy), r, main)
+	if seg["decoupler"]:
+		ci.draw_rect(Rect2(-width * 0.5 - 0.05, y - 0.3, width + 0.1, 0.3), Color("ffcc33"))
+		y -= 0.3
+	for k in seg["boosters"]:
+		for side in [-1.0, 1.0]:
+			var bx: float = side * (width * 0.5 + 0.35 + k * 0.65)
+			if is_bottom and flame > 0.0 and boost:
+				_flame(ci, bx, seg_bottom, 0.5, 1.0)
+			_booster(ci, Vector2(bx, seg_bottom), main)
+	for k in seg["sides"]:
+		for side in [-1.0, 1.0]:
+			_side_tank(ci, Vector2(side * (width * 0.5 + 0.36 + (k + seg["boosters"]) * 0.7), seg_bottom), main)
+	if seg["rcs"] > 0:
+		for side in [-1.0, 1.0]:
+			_nozzle(ci, Vector2(side * width * 0.5, y + minf(1.9, (seg_bottom - y) * 0.6)), side)
+	if seg["arm"]:
+		var gold: bool = seg["ids"].any(func(id: String) -> bool: return Parts.part(id).has("golden"))
+		_arm(ci, Vector2(width * 0.5, y + minf(2.4, (seg_bottom - y) * 0.8)), seg["cargo"] > 0, GOLD if gold else ARM)
+	if seg["legs"]:
+		for side in [-1.0, 1.0]:
+			_leg(ci, Vector2(side * width * 0.5, seg_bottom - 1.4), side)
+	return y
+
+
+static func _booster(ci: CanvasItem, base: Vector2, main: Color) -> void:
+	ci.draw_rect(Rect2(base.x - 0.28, base.y - 3.4, 0.56, 3.4), Color("c9ced8"))
+	ci.draw_rect(Rect2(base.x - 0.28, base.y - 3.4, 0.14, 3.4), Color(0, 0, 0, 0.14))
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(base.x - 0.28, base.y - 3.4), Vector2(base.x + 0.28, base.y - 3.4), Vector2(base.x, base.y - 4.1)]), main)
+
+
+static func _side_tank(ci: CanvasItem, base: Vector2, main: Color) -> void:
+	ci.draw_circle(base + Vector2(0, -2.7), 0.32, WHITE)
+	ci.draw_circle(base + Vector2(0, -0.4), 0.32, WHITE)
+	ci.draw_rect(Rect2(base.x - 0.32, base.y - 2.7, 0.64, 2.3), WHITE)
+	ci.draw_rect(Rect2(base.x - 0.32, base.y - 1.8, 0.64, 0.35), main)
+	ci.draw_rect(Rect2(base.x - 0.32, base.y - 2.7, 0.16, 2.3), Color(0, 0, 0, 0.14))
+
+
+static func _nozzle(ci: CanvasItem, pos: Vector2, side: float) -> void:
+	ci.draw_rect(Rect2(pos.x - 0.1 + side * 0.1, pos.y - 0.22, 0.2, 0.44), Color("9aa5b8"))
+	ci.draw_colored_polygon(PackedVector2Array([pos + Vector2(side * 0.2, 0), pos + Vector2(side * 0.42, -0.16), pos + Vector2(side * 0.42, 0.16)]), DARK.lightened(0.3))
+
+
+static func _arm(ci: CanvasItem, base: Vector2, holding: bool, col := ARM) -> void:
+	var elbow := base + Vector2(0.55, 0.35)
+	var hand := base + Vector2(0.85, -0.55)
+	ci.draw_line(base, elbow, col, 0.16)
+	ci.draw_line(elbow, hand, col, 0.13)
+	ci.draw_circle(elbow, 0.13, DARK)
+	ci.draw_line(hand, hand + Vector2(-0.2, -0.3), WHITE, 0.08)
+	ci.draw_line(hand, hand + Vector2(0.2, -0.3), WHITE, 0.08)
+	if holding:
+		ci.draw_rect(Rect2(hand + Vector2(-0.35, -0.95), Vector2(0.7, 0.7)), Color("7d6a5a"))
+		ci.draw_line(hand + Vector2(-0.35, -0.6), hand + Vector2(0.35, -0.6), Color("5a5f6b"), 0.08)
+
+
+static func _probe(ci: CanvasItem, y: float, main: Color) -> void:
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(-0.5, y), Vector2(0.5, y), Vector2(0.5, y - 0.35), Vector2(0.22, y - 0.6), Vector2(-0.22, y - 0.6), Vector2(-0.5, y - 0.35)]), Color("9aa5b8"))
+	ci.draw_rect(Rect2(-0.5, y - 0.2, 1.0, 0.1), main)
+	ci.draw_circle(Vector2(0, y - 0.36), 0.12, Color("ff6b6b"))
+	ci.draw_line(Vector2(0, y - 0.6), Vector2(0, y - 0.8), WHITE, 0.05)
+
+
+static func _leg(ci: CanvasItem, top: Vector2, side: float) -> void:
+	ci.draw_line(top, top + Vector2(side * 0.9, 1.4), DARK.lightened(0.2), 0.16)
+	ci.draw_line(top + Vector2(0, 0.7), top + Vector2(side * 0.55, 0.85), DARK.lightened(0.2), 0.1)
+	ci.draw_line(top + Vector2(side * 0.6, 1.4), top + Vector2(side * 1.2, 1.4), DARK.lightened(0.2), 0.16)
+
+
+static func _canopy(ci: CanvasItem, pos: Vector2, r: float, main: Color) -> void:
+	var pts := PackedVector2Array()
+	for k in 13:
+		var a := PI + PI * k / 12.0
+		pts.append(pos + Vector2(cos(a) * r, sin(a) * r * 0.7))
+	ci.draw_colored_polygon(pts, main)
+
+
+static func _flame(ci: CanvasItem, x: float, y: float, w: float, power: float) -> void:
+	var l := w * (2.0 + 2.5 * power) * randf_range(0.85, 1.15)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(x - w * 0.45, y), Vector2(x + w * 0.45, y), Vector2(x, y + l)]), Color("ff9a3d"))
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(x - w * 0.22, y), Vector2(x + w * 0.22, y), Vector2(x, y + l * 0.6)]), Color("fff1b8"))
+
+
+## Einzelnes Teil als Symbol, eingepasst in rect.
+static func icon(ci: CanvasItem, rect: Rect2, id: String, main: Color) -> void:
+	var c := rect.get_center()
+	var kind: String = Parts.part(id)["kind"]
+	match kind:
+		"booster":
+			var s := rect.size.y * 0.85 / 4.1
+			ci.draw_set_transform(c, 0.0, Vector2(s, s))
+			_booster(ci, Vector2(-0.6, 2.0), _tint(id, main))
+			_booster(ci, Vector2(0.6, 2.0), _tint(id, main))
+		"sidetank":
+			var s := rect.size.y * 0.85 / 3.1
+			ci.draw_set_transform(c, 0.0, Vector2(s, s))
+			_side_tank(ci, Vector2(-0.6, 1.55), _tint(id, main))
+			_side_tank(ci, Vector2(0.6, 1.55), _tint(id, main))
+		"rcs":
+			var s := rect.size.y * 0.8 / 1.6
+			ci.draw_set_transform(c, 0.0, Vector2(s, s))
+			ci.draw_rect(Rect2(-0.4, -0.7, 0.8, 1.4), WHITE)
+			_nozzle(ci, Vector2(-0.4, 0), -1.0)
+			_nozzle(ci, Vector2(0.4, 0), 1.0)
+		"shield":
+			var s := rect.size.x * 0.8 / 1.8
+			ci.draw_set_transform(c, 0.0, Vector2(s, s))
+			var pts := PackedVector2Array()
+			for k in 13:
+				var a := PI * k / 12.0
+				pts.append(Vector2(cos(a) * 0.9, sin(a) * 0.45 - 0.15))
+			ci.draw_colored_polygon(pts, Color("6b4a35"))
+			ci.draw_rect(Rect2(-0.9, -0.3, 1.8, 0.16), _tint(id, main))
+		"arm":
+			var s := rect.size.y * 0.8 / 1.8
+			ci.draw_set_transform(c, 0.0, Vector2(s, s))
+			ci.draw_rect(Rect2(-0.75, -0.7, 0.45, 1.4), WHITE)
+			_arm(ci, Vector2(-0.3, 0.2), false, _tint(id, ARM))
+		"legs":
+			var s := rect.size.y * 0.8 / 2.0
+			ci.draw_set_transform(c, 0.0, Vector2(s, s))
+			ci.draw_rect(Rect2(-0.25, -0.9, 0.5, 1.1), _tint(id, WHITE))
+			_leg(ci, Vector2(-0.25, -0.6), -1.0)
+			_leg(ci, Vector2(0.25, -0.6), 1.0)
+		"chute":
+			var s := rect.size.y * 0.8 / 2.0
+			ci.draw_set_transform(c, 0.0, Vector2(s, s))
+			for k in [-1.0, 0.0, 1.0]:
+				ci.draw_line(Vector2(0, 0.9), Vector2(k, -0.1), WHITE, 0.06)
+			_canopy(ci, Vector2(0, -0.1), 1.0, _tint(id, main))
+		_:
+			var segs := Parts.build_segments([id], {})
+			var p := Parts.part(id)
+			var s := minf(rect.size.y * 0.85 / maxf(p["h"], 0.8), rect.size.x * 0.8 / maxf(p["w"], 1.0))
+			rocket(ci, c, 0.0, minf(s, 24.0), segs, 0.0, 0.0, main)
+	ci.draw_set_transform(Vector2.ZERO)

@@ -1,0 +1,1142 @@
+extends RefCounted
+## Flugsimulation eines Spielers. Reine Logik ohne Grafik, damit sie testbar bleibt.
+##
+## Koordinaten sind relativ zum Himmelskörper, in dessen Einflussbereich die Rakete ist
+## (0 = Erde, 1 = Mond), y zeigt nach oben. Position und Geschwindigkeit liegen in
+## einzelnen 64-Bit-Floats, weil Vector2 nur 32 Bit hat und auf Mondentfernung ruckeln würde.
+
+const Parts = preload("res://scripts/parts.gd")
+
+const RADIUS: Array[float] = [100000.0, 25000.0]
+const MU: Array[float] = [9.81e10, 1.0125e9]
+const NAMES: Array[String] = ["Erde", "Mond"]
+const MOON_DIST := 1200000.0
+const MOON_SOI := 193000.0
+const MOON_OMEGA := -2.3827e-4      # rad/s, im Uhrzeigersinn
+const MOON_START := -3.3           # Startwinkel des Mondes
+const ATMO := 20000.0
+const HEAT_RATE := 0.42             # Aufheizung je Sekunde bei 1000 m/s in dichter Luft
+const NOSE_FACTOR := 0.35           # beim Steigen schneidet die Spitze durch die Luft
+const HEAT_COOL := 0.05             # Anteil der Hitze, der je Sekunde abgestrahlt wird
+const SHIELD_FACTOR := 0.3          # so viel Hitze kommt durch den Hitzeschild
+const RCS_RANGE := 5000.0            # weiter weg fressen die Bahnunterschiede das Düsengas auf
+const CHUTE_G := 3.0                # so stark bremst der Schirm beim Entfalten, wenn genug Höhe bleibt
+const SCALE_HEIGHT := 3500.0
+const SAS_NAMES: Array[String] = ["Halten", "Prograd", "Retrograd", "Senkrecht", "Ziel bremsen", "Zum Ziel", "Docken"]
+const SKIP_SECONDS := 4.0           # so lange dauert jedes Vorspulen in echter Zeit
+
+## Ziele auf Kreisbahnen um die Erde, im Uhrzeigersinn. r = Bahnradius.
+const TARGETS := {
+	"mond": {"name": "Mond", "r": MOON_DIST, "start": MOON_START},
+	"station": {"name": "Raumstation", "r": 160000.0, "start": 0.4},
+	"wrack": {"name": "Wrack", "r": 220000.0, "start": -1.2},
+	"notruf": {"name": "Notruf", "r": 190000.0, "start": 2.1},      # nur bei offenem Rettungsauftrag
+}
+const DOCK_DIST := 2000.0
+const DOCK_SPEED := 15.0
+const SALVAGE_MASS := 0.6
+const RESCUE_MASS := 0.1
+
+var levels: Dictionary
+var segs: Array
+
+var body := 0
+var x := 0.0
+var y := 100000.0
+var vx := 0.0
+var vy := 0.0
+var t := 0.0
+var ang := PI / 2.0
+var om := 0.0
+
+var throttle := 0.0
+var ignited := false
+var grounded := true
+var chute_open := 0.0
+var chute_armed := false
+var target := "mond"
+var targets: Array = ["mond", "station", "wrack"]
+var depot := false                  # eigene Station kann auftanken
+var passengers := 0                 # Gerettete an Bord
+var skip_left := 0.0                # noch vorzuspulende Flugzeit
+var skip_rate := 1.0
+var hold_warp := false
+var coasting := false               # im Zeitraffer: Triebwerk aus, Lage folgt der Automatik
+var finishing := false              # Rest des Fluges wird abgewickelt
+var on_step := Callable()           # wird nach jedem Schritt mit dt aufgerufen
+var sas := 0
+var turn_input := 0.0
+var throttle_input := 0.0
+
+var max_alt := 0.0
+var flags := {}
+var outcome := ""                   # "", "crash", "recovered", "moon", "abort"
+var impact_speed := 0.0
+var thrust_now := 0.0
+var stalled := false                # zickiges Triebwerk hat nicht gezündet
+var after_left := 0.0               # Restzeit des Nachbrenners
+var after_used := false
+var rcs_x := 0.0                    # Beschleunigung der Steuerdüsen
+var rcs_y := 0.0
+var max_g := 0.0                    # stärkste spürbare Beschleunigung, geglättet
+var felt_g := 0.0
+var start_mass := 0.0
+var time_10km := 0.0                # Flugzeit bis 10 km Höhe
+var used_chute := false
+var heat := 0.0                     # 1 = die Rakete verglüht
+var max_heat := 0.0
+var heat_proof := false             # nur für Tests und nach einem Zweiten Leben
+var burned := false
+var life_used := ""                 # Teil, dessen Zweites Leben verbraucht ist
+var heat_forecast := 0.0            # erwartete Spitzenhitze beim nächsten Eintritt
+var drag_g := 0.0
+var events: Array = []              # für Grafik und Ton: "stage", "boosters", "chute", "soi"
+var dropped: Array = []             # abgeworfene Stufen für die Grafik
+
+# Bahnvorhersage
+var event_list: Array = []          # [Name, Zeitpunkt]
+var closest_dist := INF
+var closest_speed := 0.0
+var closest_time := 0.0
+var nav_burn := false               # das Startfenster ist da, der Transfer läuft
+var dock_brake := false             # der Dockrechner bremst, bis das Tempo weg ist
+var nav_idle := 0                   # so viele Vorhersagen lang ohne Schub im laufenden Transfer
+var path_earth := PackedVector2Array()
+var path_moon := PackedVector2Array()
+var encounter: Array = []           # Mondposition beim Eintritt [x, y]
+var path_impact := false
+var path_moon_pe := INF
+
+
+func _init(stack: Array, lv: Dictionary) -> void:
+	levels = lv
+	segs = Parts.build_segments(stack, lv)
+	start_mass = Parts.total_mass(segs)
+
+
+static func moon_state(time: float) -> Array:
+	var a := MOON_START + MOON_OMEGA * time
+	var v := MOON_DIST * MOON_OMEGA
+	return [MOON_DIST * cos(a), MOON_DIST * sin(a), -v * sin(a), v * cos(a)]
+
+
+static func target_state(id: String, time: float) -> Array:
+	if id == "mond":
+		return moon_state(time)
+	var r: float = TARGETS[id]["r"]
+	var w := -sqrt(MU[0] / (r * r * r))
+	var a: float = TARGETS[id]["start"] + w * time
+	return [r * cos(a), r * sin(a), -r * w * sin(a), r * w * cos(a)]
+
+
+## Relativ zum Ziel: [dx, dy, dvx, dvy, Abstand, Tempo]. Leer, wenn nicht im Erdbereich.
+func target_relative(id: String) -> Array:
+	if body != 0:
+		return []
+	var s := target_state(id, t)
+	var dx: float = s[0] - x
+	var dy: float = s[1] - y
+	var dvx: float = vx - s[2]
+	var dvy: float = vy - s[3]
+	return [dx, dy, dvx, dvy, sqrt(dx * dx + dy * dy), sqrt(dvx * dvx + dvy * dvy)]
+
+
+## Sucht Nutzlast nach Grundtyp und gibt ihre Kennung zurück, "" wenn keine an Bord ist.
+func find_payload(base: String) -> String:
+	for seg in segs:
+		for id in seg["payload"]:
+			if Parts.base_of(id) == base:
+				return id
+	return ""
+
+
+func has_payload(base: String) -> bool:
+	return find_payload(base) != ""
+
+
+func remove_payload(base: String) -> String:
+	var id := find_payload(base)
+	for seg in segs:
+		if id in seg["payload"]:
+			seg["payload"].erase(id)
+			seg["ids"].erase(id)
+			seg["dry"] -= Parts.part(id)["mass"]
+			break
+	return id
+
+
+## Alle Teile, die noch an der Rakete sind.
+func parts_aboard() -> Array:
+	var out: Array = []
+	for seg in segs:
+		out.append_array(seg["ids"])
+	return out
+
+
+func radius() -> float:
+	return sqrt(x * x + y * y)
+
+
+func altitude() -> float:
+	return radius() - RADIUS[body]
+
+
+func speed() -> float:
+	return sqrt(vx * vx + vy * vy)
+
+
+func vertical_speed() -> float:
+	return (x * vx + y * vy) / radius()
+
+
+func up_angle() -> float:
+	return atan2(y, x)
+
+
+func earth_altitude() -> float:
+	if body == 0:
+		return altitude()
+	var m := moon_state(t)
+	var ex: float = x + m[0]
+	var ey: float = y + m[1]
+	return sqrt(ex * ex + ey * ey) - RADIUS[0]
+
+
+func air() -> float:
+	if body != 0:
+		return 0.0
+	var a := altitude()
+	return exp(-maxf(a, 0.0) / SCALE_HEIGHT) if a < ATMO else 0.0
+
+
+func local_gravity() -> float:
+	var r := radius()
+	return MU[body] / (r * r)
+
+
+func crewed() -> bool:
+	return Parts.base_of(segs[0]["cap_id"]) in ["kapsel", "kapsel_l"]
+
+
+func free_seats() -> int:
+	return int(Parts.part(segs[0]["cap_id"]).get("seats", 0)) - passengers
+
+
+func has_shield() -> bool:
+	for seg in segs:
+		if seg["shield"]:
+			return true
+	return false
+
+
+## Aufheizung je Sekunde durch die Luftreibung.
+static func heating(v: float, density: float, shield: bool, climbing := false) -> float:
+	return HEAT_RATE * sqrt(density) * pow(v / 1000.0, 5.0) * (SHIELD_FACTOR if shield else 1.0) * (NOSE_FACTOR if climbing else 1.0)
+
+
+func _heat_up(dt: float) -> void:
+	heat = (heat + (heating(speed(), air(), has_shield(), vertical_speed() > 0.0) * dt if body == 0 else 0.0)) * exp(-HEAT_COOL * dt)
+	max_heat = maxf(max_heat, heat)
+	if heat >= 1.0 and not heat_proof:
+		if _use_life():
+			heat_proof = true
+			return
+		burned = true
+		impact_speed = speed()
+		outcome = "crash"
+
+
+## Zweites Leben: rettet den Flug einmal, der Phönix immer. Zählt nur an der Erde.
+func _use_life() -> bool:
+	if body != 0:
+		return false
+	for id in parts_aboard():
+		var p := Parts.part(id)
+		if p.has("phoenix") or (p.has("life") and life_used == ""):
+			if not p.has("phoenix"):
+				life_used = id
+			events.append("life")
+			return true
+	return false
+
+
+func has_trait(trait_id: String) -> bool:
+	for id in parts_aboard():
+		if Parts.part(id).has(trait_id):
+			return true
+	return false
+
+
+func has_arm() -> bool:
+	for seg in segs:
+		if seg["arm"]:
+			return true
+	return false
+
+
+func can_refuel() -> bool:
+	var seg := bottom()
+	return depot and not flags.has("refuel") and not seg["engines"].is_empty() and seg["fuel"] < seg["fuel_max"] * 0.95
+
+
+## Strecke am Boden seit der Startrampe in Metern, nach rechts positiv.
+func ground_pos() -> float:
+	return wrapf(PI / 2.0 - up_angle(), -PI, PI) * RADIUS[body]
+
+
+## Auftragsbonus durch Glücksbringer an Bord.
+func luck() -> float:
+	var sum := 0.0
+	for id in parts_aboard():
+		sum += Parts.part(id).get("luck", 0.0)
+	return minf(sum, 0.5)
+
+
+## Einmal je Flug, wenn ein Triebwerk der laufenden Stufe diesen Trait hat.
+func has_afterburner() -> bool:
+	if after_used or not ignited or stalled:
+		return false
+	for id in bottom()["engines"]:
+		if Parts.part(id).has("after"):
+			return true
+	return false
+
+
+func fire_afterburner() -> bool:
+	if not has_afterburner() or Parts.seg_fuel(bottom()) <= 0.0:
+		return false
+	after_used = true
+	after_left = 10.0
+	throttle = 1.0
+	return true
+
+
+## Würfelt, ob ein zickiges Triebwerk beim Zünden streikt.
+func _try_ignite() -> void:
+	stalled = false
+	for id in bottom()["engines"]:
+		if randf() < Parts.part(id).get("cranky", 0.0):
+			stalled = true
+	if stalled:
+		events.append("stall")
+
+
+func bottom() -> Dictionary:
+	return segs[-1]
+
+
+## Verbleibendes Δv der laufenden und aller weiteren Stufen im Vakuum.
+func delta_v() -> float:
+	var total := 0.0
+	var rest: Array = segs.duplicate()
+	while not rest.is_empty():
+		var seg: Dictionary = rest[-1]
+		var out := Parts.engine_output(seg, levels, 0.0)
+		if out[1] > 0.0:
+			var m := Parts.total_mass(rest)
+			if seg["side_fuel"] > 0.0:
+				total += out[0] / out[1] * log(m / (m - seg["side_fuel"]))
+				m -= seg["side_fuel"] + seg["side_dry"]
+			if seg["fuel"] > 0.0:
+				total += out[0] / out[1] * log(m / (m - seg["fuel"]))
+		rest.pop_back()
+	return total
+
+
+## Bahnelemente: [Apoapsis-Höhe, Periapsis-Höhe, Exzentrizität]
+func orbit() -> Array:
+	var mu: float = MU[body]
+	var r := radius()
+	var eps := 0.5 * (vx * vx + vy * vy) - mu / r
+	var h := x * vy - y * vx
+	var e := sqrt(maxf(0.0, 1.0 + 2.0 * eps * h * h / (mu * mu)))
+	var pe := h * h / mu / (1.0 + e) - RADIUS[body]
+	var ap := INF
+	if eps < 0.0:
+		ap = -mu / (2.0 * eps) * (1.0 + e) - RADIUS[body]
+	return [ap, pe, e]
+
+
+## Leertaste/Enter: zünden, Stufe trennen, zuletzt Fallschirm.
+func next_stage() -> void:
+	if outcome != "":
+		return
+	stop_skip()
+	if not ignited:
+		ignited = true
+		throttle = 1.0
+		events.append("stage")
+		_try_ignite()
+		return
+	if stalled:
+		stalled = false
+		throttle = 1.0
+		events.append("stage")
+		return
+	if segs.size() > 1:
+		var seg: Dictionary = segs.pop_back()
+		var h := Parts.seg_height(seg)
+		dropped.append({"seg": seg, "x": x, "y": y, "vx": vx - cos(ang) * 3.0, "vy": vy - sin(ang) * 3.0, "ang": ang, "om": randf_range(-0.4, 0.4), "life": 20.0})
+		x += cos(ang) * h
+		y += sin(ang) * h
+		after_left = 0.0
+		events.append("stage")
+		_try_ignite()
+		return
+	if bottom()["chute"] and not chute_armed:
+		chute_armed = true
+		used_chute = true
+		throttle = 0.0
+		events.append("chute")
+
+
+func has_computer() -> bool:
+	return int(levels.get("computer", 0)) > 0
+
+
+func cycle_sas() -> void:
+	if not has_computer():
+		return
+	var near := false
+	if target != "mond":
+		var rel := target_relative(target)
+		near = not rel.is_empty() and rel[4] < 40000.0
+	if near and computer_level() >= 3:
+		var modes := [0, 1, 2, 3, 6]     # die Automatik ersetzt die beiden einzelnen Zielmodi
+		sas = modes[(modes.find(sas) + 1) % modes.size()]
+	else:
+		sas = (sas + 1) % (6 if near else 4)
+
+
+func computer_level() -> int:
+	return int(levels.get("computer", 0))
+
+
+## Beschleunigung der laufenden Stufe bei Vollgas im Vakuum.
+func _full_accel() -> float:
+	return Parts.engine_output(bottom(), levels, 0.0)[0] / Parts.total_mass(segs)
+
+
+## Wie viele m/s in Flugrichtung noch fehlen, bis die Bahn das Ziel erreicht. Negativ heißt bremsen.
+func transfer_dv() -> float:
+	var r := radius()
+	return sqrt(2.0 * MU[0] * (1.0 / r - 1.0 / (r + TARGETS[target]["r"]))) - speed()
+
+
+## Merkt sich, dass der Transfer begonnen hat: Danach zeigt window_time schon auf das nächste Fenster.
+func _track_transfer() -> void:
+	if computer_level() < 2 or body != 0 or in_atmosphere():
+		nav_burn = false
+		return
+	if nav_burn:
+		nav_idle = 0 if thrust_now > 0.0 else nav_idle + 1
+		var left := transfer_dv() * (1.0 if TARGETS[target]["r"] > radius() else -1.0)
+		if left < 1.0 or nav_idle > 120:
+			nav_burn = false
+	else:
+		var w := window_time()
+		if w < INF and w < absf(transfer_dv()) / maxf(_full_accel(), 0.5) * 0.5 + 3.0:
+			nav_burn = true
+			nav_idle = 0
+
+
+## Ansage des Transferrechners: [Text, Zusatz, dringend] oder [].
+func nav_plan() -> Array:
+	if computer_level() < 2 or outcome != "" or grounded:
+		return []
+	if body == 1:
+		return _moon_plan()
+	if in_atmosphere():
+		return []
+	var dv := transfer_dv()
+	var way := "in Flugrichtung" if dv > 0.0 else "gegen die Flugrichtung"
+	if nav_burn:
+		return ["JETZT VOLLGAS %s: noch %d m/s" % [way, int(absf(dv))], "Lage %s. Bei 0 den Schub aus." % ("Prograd" if dv > 0.0 else "Retrograd"), true]
+	var w := window_time()
+	if w == INF:
+		return []
+	w = maxf(0.0, w - absf(dv) / maxf(_full_accel(), 0.5) * 0.5)
+	return ["Startfenster %s in %d:%02d" % [TARGETS[target]["name"], int(w) / 60, int(w) % 60], "Dann %d m/s %s. Du hast noch %d m/s." % [int(absf(dv)), way, int(delta_v())], false]
+
+
+## Am Mond: wie stark am tiefsten Punkt gebremst werden muss, um im Orbit zu bleiben.
+func _moon_plan() -> Array:
+	var r := radius()
+	var energy := 0.5 * speed() * speed() - MU[1] / r
+	var low: float = orbit()[1] + RADIUS[1]
+	if energy < 0.0 and orbit()[0] < MOON_SOI * 0.5:
+		return []
+	if low < RADIUS[1]:
+		return ["Kurs trifft den Mond", "Zum Vorbeifliegen kurz Schub in Lage Senkrecht geben.", false] if altitude() > 30000.0 else []
+	var dv := sqrt(2.0 * (energy + MU[1] / low)) - sqrt(MU[1] / low)
+	var near := r < low * 1.05
+	return ["JETZT gegen die Flugrichtung bremsen" if near else "Mondorbit: am tiefsten Punkt %d m/s bremsen" % int(dv), "Lage Retrograd, bis die Bahn auf der Karte geschlossen ist.", near]
+
+
+## Was beim Docken gerade zu tun ist: [Phase, Sekunden bis zum Bremsen]. Leer, wenn das Ziel weit weg ist.
+## Phasen: fertig, bremsen, warten, hin
+func dock_phase() -> Array:
+	if computer_level() < 3 or target == "mond" or body != 0 or in_atmosphere():
+		return []
+	var rel := target_relative(target)
+	var d: float = rel[4]
+	var v: float = rel[5]
+	if d > 60000.0:
+		dock_brake = false
+		return []
+	if d < DOCK_DIST:
+		dock_brake = false
+		return ["bremsen" if v > DOCK_SPEED else "fertig", 0.0]
+	# Einmal angefangen, wird zu Ende gebremst: sonst springt die Ansage hin und her.
+	if dock_brake and v > 5.0:
+		return ["bremsen", 0.0]
+	dock_brake = false
+	var closing: float = (rel[0] * rel[2] + rel[1] * rel[3]) / d
+	var accel := maxf(_full_accel(), 0.5)
+	if v < 8.0 or closing > 0.9 * v and closing < approach_speed(d):
+		return ["hin", 0.0]
+	var miss := sqrt(maxf(0.0, 1.0 - closing * closing / (v * v))) * d
+	var wait := 0.0
+	if closing > 0.0 and miss < 1500.0:
+		wait = (d - 1200.0 - v * v / (2.0 * accel)) / v
+	elif closest_time - t > 20.0 and closest_dist < d:
+		wait = closest_time - t - v / accel * 0.5
+	elif closing > 0.0:
+		wait = d * closing / (v * v) - v / accel * 0.5
+	dock_brake = wait <= 1.0
+	return ["bremsen" if dock_brake else "warten", maxf(wait, 0.0)]
+
+
+## So schnell soll es aus dieser Entfernung zum Ziel gehen.
+static func approach_speed(d: float) -> float:
+	return clampf(d / 150.0, 12.0, 45.0)
+
+
+## Ansage des Dockrechners: [Text, Zusatz, dringend] oder [].
+func dock_plan() -> Array:
+	var p := dock_phase()
+	if p.is_empty():
+		return []
+	var rel := target_relative(target)
+	var info := "Abstand %.1f km, Tempo zum Ziel %d m/s" % [rel[4] / 1000.0, int(rel[5])]
+	if sas != 6:
+		info += ". Lagehilfe auf „Docken“ stellen"
+	match p[0]:
+		"fertig": return ["Angekommen: nah und langsam genug", info, false]
+		"bremsen": return ["JETZT BREMSEN: Vollgas bis unter 5 m/s", info, true]
+		"hin": return ["Wenig Schub zum Ziel, bis %d m/s" % int(approach_speed(rel[4])), info, true]
+	return ["Schub aus. Bremsen in %d:%02d" % [int(p[1]) / 60, int(p[1]) % 60], info, false]
+
+
+# --- Zeitraffer --------------------------------------------------------------
+
+func stop_skip() -> void:
+	skip_left = 0.0
+
+
+func in_atmosphere() -> bool:
+	return altitude() < (ATMO if body == 0 else 3000.0)
+
+
+func can_warp() -> bool:
+	return outcome == "" and not grounded and thrust_now <= 0.0 and not in_atmosphere()
+
+
+## Nichts mehr zu tun: Treibstoff leer oder Schirm draußen, und es geht zurück zur Erde.
+func hands_off() -> bool:
+	if outcome != "" or grounded or body != 0 or thrust_now > 0.0:
+		return false
+	if not chute_armed and (delta_v() > 1.0 or bottom()["booster_fuel"] > 0.0):
+		return false
+	return orbit()[1] < ATMO and not escaping()
+
+
+## Schneller als die Fluchtgeschwindigkeit der Erde: kommt ohne Schub nie zurück.
+func escaping() -> bool:
+	return body == 0 and 0.5 * (vx * vx + vy * vy) - MU[0] / sqrt(x * x + y * y) >= 0.0
+
+
+func finish() -> void:
+	if not hands_off():
+		return
+	# Nur Ballast abwerfen, den der Schirm nicht tragen kann: Spezialteile sollen heil ankommen.
+	while segs.size() > 1 and (Parts.total_mass(segs) > 3.0 * segs[0]["chute_size"] or not segs[0]["chute"]):
+		segs.pop_back()
+	if segs[0]["chute"]:
+		chute_armed = true
+		used_chute = true
+	throttle = 0.0
+	finishing = true
+
+
+## Nächster sinnvoller Haltepunkt: [Name, Sekunden bis dahin] oder [].
+func next_event() -> Array:
+	var best: Array = []
+	for e in event_list:
+		var dt: float = e[1] - t
+		if dt > 6.0 and (best.is_empty() or dt < best[1]):
+			best = [e[0], dt]
+	return best
+
+
+func skip_to_event() -> bool:
+	if not can_warp():
+		return false
+	predict()
+	var e := next_event()
+	if e.is_empty():
+		return false
+	throttle = 0.0
+	if computer_level() >= 2 and e[0].begins_with("Startfenster"):
+		sas = 1 if transfer_dv() > 0.0 else 2
+	elif computer_level() >= 3 and e[0] == "Annäherung":
+		sas = 6
+	skip_left = e[1]
+	skip_rate = maxf(4.0, skip_left / SKIP_SECONDS)
+	return true
+
+
+## Zeit bis zum Zündpunkt für einen Hohmann-Transfer zum Ziel, INF wenn nicht sinnvoll.
+func window_time() -> float:
+	if body != 0 or in_atmosphere():
+		return INF
+	var o := orbit()
+	if o[2] > 0.15 or x * vy - y * vx > 0.0 or o[1] < ATMO:
+		return INF
+	var r1: float = (o[0] + o[1]) * 0.5 + RADIUS[0]
+	var r2: float = TARGETS[target]["r"]
+	if absf(r2 - r1) < 6000.0:
+		return INF
+	var n1 := sqrt(MU[0] / (r1 * r1 * r1))
+	var n2 := sqrt(MU[0] / (r2 * r2 * r2))
+	var semi := (r1 + r2) * 0.5
+	var need := PI - n2 * PI * sqrt(semi * semi * semi / MU[0])
+	var s := target_state(target, t)
+	var lead: float = up_angle() - atan2(s[1], s[0])
+	var rate := n1 - n2
+	if rate > 0.0:
+		return fposmod(lead - need, TAU) / rate
+	return fposmod(need - lead, TAU) / -rate
+
+
+func update(real_dt: float) -> void:
+	if outcome != "":
+		return
+	if finishing:
+		_run_out()
+		return
+	throttle = clampf(throttle + throttle_input * 1.5 * real_dt, 0.0, 1.0)
+	if throttle_input > 0.0 or absf(turn_input) > 0.3:
+		stop_skip()
+	var total := real_dt
+	coasting = false
+	if (skip_left > 0.0 or hold_warp) and can_warp():
+		coasting = true
+		throttle = 0.0
+		var r := radius()
+		if skip_left > 0.0:
+			total = minf(skip_left, skip_rate * real_dt)
+			skip_left -= total
+			if skip_left < 0.001:
+				skip_left = 0.0
+		else:
+			total = real_dt * maxf(5.0, sqrt(r * r * r / MU[body]) * TAU / 15.0)
+	else:
+		skip_left = 0.0
+	var max_step := 1.0 / 60.0
+	if coasting:
+		var r := radius()
+		max_step = clampf(0.004 * sqrt(r * r * r / MU[body]), 0.25, 8.0)
+	var n := maxi(1, ceili(total / max_step - 0.001))
+	var dt := total / n
+	for i in n:
+		_step(dt)
+		if outcome != "":
+			break
+		if coasting and in_atmosphere():
+			stop_skip()
+			break
+	coasting = false
+
+
+## Rechnet den Rest eines entschiedenen Fluges zügig durch.
+func _run_out() -> void:
+	for i in 1200:
+		coasting = not in_atmosphere()
+		_step(0.5 if coasting else 1.0 / 60.0)
+		if outcome != "":
+			break
+	coasting = false
+
+
+func _step(dt: float) -> void:
+	t += dt
+	_rotate(dt)
+	var acc := _burn(dt)
+	var r := radius()
+	var mu: float = MU[body]
+	if grounded:
+		if acc <= mu / (r * r):
+			return
+		grounded = false
+	_rcs(dt)
+	var tx := cos(ang) * acc + rcs_x
+	var ty := sin(ang) * acc + rcs_y
+	# Kick-Drift-Kick: hält Orbits auch im Zeitraffer stabil.
+	var g := -mu / (r * r * r)
+	vx += (g * x + tx) * dt * 0.5
+	vy += (g * y + ty) * dt * 0.5
+	x += vx * dt
+	y += vy * dt
+	r = radius()
+	g = -mu / (r * r * r)
+	vx += (g * x + tx) * dt * 0.5
+	vy += (g * y + ty) * dt * 0.5
+	var before := speed()
+	_drag(dt)
+	if not coasting:
+		felt_g = lerpf(felt_g, maxf(acc, (before - speed()) / dt) / 9.81, minf(1.0, dt * 4.0))
+		max_g = maxf(max_g, felt_g)
+	_heat_up(dt)
+	_change_body()
+	max_alt = maxf(max_alt, earth_altitude())
+	if time_10km == 0.0 and max_alt >= 10000.0:
+		time_10km = t
+	if altitude() <= 0.0 and outcome == "":
+		_touch_down()
+	if thrust_now <= 0.0 and not in_atmosphere():
+		for seg in segs:
+			if seg["regen"] > 0.0:
+				seg["fuel"] = minf(seg["fuel_max"], seg["fuel"] + seg["regen"] * dt / 60.0)
+	_check_flags()
+	if on_step.is_valid():
+		on_step.call(dt)
+
+
+## Verbrennt Treibstoff und gibt die Schubbeschleunigung in m/s² zurück.
+func _burn(dt: float) -> float:
+	thrust_now = 0.0
+	if not ignited or coasting:
+		return 0.0
+	var seg := bottom()
+	var mass := Parts.total_mass(segs)
+	after_left = maxf(0.0, after_left - dt)
+	if throttle > 0.0 and not stalled and Parts.seg_fuel(seg) > 0.0:
+		var out := Parts.engine_output(seg, levels, air(), after_left > 0.0)
+		thrust_now += out[0] * throttle
+		var use: float = out[1] * throttle * dt
+		if seg["sides"] > 0:
+			seg["side_fuel"] -= use
+			if seg["side_fuel"] <= 0.0:
+				seg["fuel"] = maxf(0.0, seg["fuel"] + seg["side_fuel"])
+				_drop_sides(seg)
+		else:
+			seg["fuel"] = maxf(0.0, seg["fuel"] - use)
+	if seg["boosters"] > 0:
+		thrust_now += seg["booster_thrust"]
+		seg["booster_fuel"] -= seg["booster_flow"] * dt
+		if seg["booster_fuel"] <= 0.0:
+			seg["booster_fuel"] = 0.0
+			seg["boosters"] = 0
+			seg["booster_dry"] = 0.0
+			seg["booster_thrust"] = 0.0
+			seg["booster_flow"] = 0.0
+			seg["ids"] = seg["ids"].filter(func(id: String) -> bool: return Parts.part(id)["kind"] != "booster")
+			events.append("boosters")
+	return thrust_now / mass
+
+
+func _drop_sides(seg: Dictionary) -> void:
+	seg["side_fuel"] = 0.0
+	seg["side_dry"] = 0.0
+	seg["sides"] = 0
+	seg["ids"] = seg["ids"].filter(func(id: String) -> bool: return Parts.part(id)["kind"] != "sidetank")
+	events.append("sides")
+
+
+func _find_rcs() -> Dictionary:
+	for seg in segs:
+		if seg["gas"] > 0.0:
+			return seg
+	return {}
+
+
+## Steuerdüsen gleichen in den Ziel-Lagen das Tempo selbst an: "Ziel bremsen" auf null,
+## "Zum Ziel" auf langsame Annäherung.
+func _rcs(dt: float) -> void:
+	rcs_x = 0.0
+	rcs_y = 0.0
+	if sas < 4 or coasting or thrust_now > 0.0 or grounded or target == "mond" or in_atmosphere():
+		return
+	var seg := _find_rcs()
+	var rel := target_relative(target)
+	if seg.is_empty() or rel.is_empty() or rel[4] > RCS_RANGE:
+		return
+	var closing := clampf(rel[4] / 60.0, 2.0, 18.0 if rel[4] > 3000.0 else 11.0) if sas == 5 else 0.0
+	var ex: float = rel[0] / rel[4] * closing - rel[2]
+	var ey: float = rel[1] / rel[4] * closing - rel[3]
+	var e := sqrt(ex * ex + ey * ey)
+	if e < 1.0:
+		return
+	var a := minf(1.5, e / dt)
+	seg["gas"] = maxf(0.0, seg["gas"] - a * Parts.total_mass(segs) / 2500.0 * dt)
+	rcs_x = ex / e * a
+	rcs_y = ey / e * a
+
+
+func _rotate(dt: float) -> void:
+	if grounded:
+		om = 0.0
+		return
+	var aim := ang
+	var follow := true
+	if chute_open > 0.0:
+		aim = up_angle()
+	elif sas == 1 and speed() > 1.0:
+		aim = atan2(vy, vx)
+	elif sas == 2:
+		# Kurz vor dem Boden zieht die Senkrechte, damit die Rakete aufrecht aufsetzt.
+		var r := radius()
+		aim = atan2(-vy + y / r * 3.0, -vx + x / r * 3.0)
+	elif sas == 3:
+		aim = up_angle()
+	elif sas >= 4 and target != "mond" and body == 0:
+		var rel := target_relative(target)
+		var phase := dock_phase() if sas == 6 else []
+		if (sas == 4 or sas == 6 and (phase.is_empty() or phase[0] != "hin")) and rel[5] > 0.2:
+			aim = atan2(-rel[3], -rel[2])
+		elif sas >= 5:
+			aim = atan2(rel[1], rel[0])
+	elif body == 0 and in_atmosphere() and throttle <= 0.0 and vertical_speed() < 0.0 and (speed() > 400.0 or finishing):
+		# Beim schnellen Eintritt dreht die Luft das schwere Heck nach vorn. Darauf baut auch die Hitze-Vorhersage.
+		aim = atan2(-vy, -vx)
+	else:
+		follow = false
+	if coasting:
+		om = 0.0
+		if follow:
+			ang = aim
+		return
+	var accel := 2.5 / (1.0 + Parts.total_mass(segs) / 8.0) * (1.0 if _find_rcs().is_empty() else 2.5)
+	var want := 0.0
+	if turn_input != 0.0:
+		want = -turn_input * 1.1
+	elif follow:
+		want = clampf(angle_difference(ang, aim) * 1.5, -1.0, 1.0)
+	om = move_toward(om, want, accel * dt)
+	ang = wrapf(ang + om * dt, -PI, PI)
+
+
+## So stark (in g) darf der Schirm bremsen: sanft, aber hart genug, um rechtzeitig langsam zu sein.
+func _chute_limit(v: float, alt: float) -> float:
+	return maxf(CHUTE_G, 1.2 * (v * v / (2.0 * maxf(alt - 200.0, 1.0)) / 9.81 + 1.0))
+
+
+func _drag(dt: float) -> void:
+	var rho := air() * 1.2
+	if rho <= 0.0:
+		return
+	var v := speed()
+	if v < 0.001:
+		return
+	# Der Schirm entfaltet sich stufenweise: erst weiter, wenn die Bremsung erträglich ist.
+	if chute_armed and altitude() < 8000.0 and v < segs[0]["chute_speed"] and drag_g < _chute_limit(v, altitude()):
+		chute_open = minf(1.0, chute_open + dt / 3.0)
+	var flow := ang - atan2(vy, vx)
+	var side := sin(flow)
+	# Mit dem flachen Heck voran bremst die Luft deutlich stärker als mit der Spitze.
+	var tail := maxf(0.0, -cos(flow))
+	var cda: float = 0.4 * (1.0 + 4.0 * side * side) + 1.2 * tail * tail + 0.15 * bottom()["sides"] + 400.0 * segs[0]["chute_size"] * chute_open * chute_open
+	var k := 0.5 * rho * cda / (Parts.total_mass(segs) * 1000.0)
+	var f := 1.0 / (1.0 + k * v * dt)
+	drag_g = v * (1.0 - f) / dt / 9.81
+	vx *= f
+	vy *= f
+
+
+func _change_body() -> void:
+	var m := moon_state(t)
+	if body == 0:
+		var dx: float = x - m[0]
+		var dy: float = y - m[1]
+		if dx * dx + dy * dy < MOON_SOI * MOON_SOI:
+			body = 1
+			x = dx
+			y = dy
+			vx -= m[2]
+			vy -= m[3]
+			flags["soi"] = true
+			_after_body_change()
+	elif x * x + y * y > MOON_SOI * MOON_SOI * 1.01:
+		body = 0
+		x += m[0]
+		y += m[1]
+		vx += m[2]
+		vy += m[3]
+		_after_body_change()
+
+
+func _after_body_change() -> void:
+	stop_skip()
+	dropped.clear()
+	events.append("soi")
+
+
+func _touch_down() -> void:
+	impact_speed = speed()
+	var tilt := absf(angle_difference(up_angle(), ang))
+	var legs: bool = bottom()["legs"]
+	var limit: float = bottom()["leg_limit"] if legs else 6.0
+	var max_tilt := deg_to_rad(25.0 if legs else 12.0)
+	if chute_open > 0.5:
+		limit = maxf(limit, 13.0)
+		max_tilt = PI
+	var r := radius()
+	x *= RADIUS[body] / r
+	y *= RADIUS[body] / r
+	if (impact_speed > limit or tilt > max_tilt) and not _use_life():
+		outcome = "crash"
+		return
+	vx = 0.0
+	vy = 0.0
+	om = 0.0
+	ang = up_angle()
+	grounded = true
+	if body == 1:
+		outcome = "moon"
+	elif max_alt > 50.0:
+		outcome = "recovered"
+
+
+## Gibt es an diesem Ziel noch etwas zu tun?
+func _wants(id: String) -> bool:
+	match id:
+		"station": return (has_payload("fracht") and not flags.has("dock_station")) or can_refuel()
+		"wrack": return not flags.has("dock_wrack") or (has_arm() and not flags.has("pick_wrack"))
+	return not flags.has("dock_" + id)
+
+
+func _dock(id: String) -> void:
+	stop_skip()
+	match id:
+		"station":
+			if has_payload("fracht") and not flags.has("dock_station"):
+				flags["dock_station"] = true
+				remove_payload("fracht")
+				events.append("dock_station")
+			if can_refuel():
+				flags["refuel"] = true
+				var seg := bottom()
+				seg["fuel"] = seg["fuel_max"]
+				seg["gas"] = seg["gas_max"]
+				events.append("refuel")
+		"wrack":
+			flags["dock_wrack"] = true
+			if has_arm():
+				flags["pick_wrack"] = true
+				segs[0]["cargo"] = 1
+				segs[0]["dry"] += SALVAGE_MASS
+				events.append("pick_wrack")
+			else:
+				events.append("dock_wrack")
+		"notruf":
+			flags["dock_notruf"] = true
+			if free_seats() > 0:
+				flags["pick_notruf"] = true
+				passengers += 1
+				segs[0]["dry"] += RESCUE_MASS
+				events.append("pick_notruf")
+			else:
+				events.append("no_seat")
+
+
+func _check_flags() -> void:
+	if grounded or thrust_now > 0.0 or outcome != "":
+		return
+	if body == 0:
+		for id in targets:
+			if id == "mond" or not _wants(id):
+				continue
+			var rel := target_relative(id)
+			if rel[4] < DOCK_DIST and rel[5] < DOCK_SPEED:
+				_dock(id)
+	var o := orbit()
+	if body == 0 and o[1] > ATMO and o[0] < MOON_DIST:
+		flags["orbit"] = true
+	elif body == 1 and o[1] > 0.0 and o[0] < MOON_SOI - RADIUS[1]:
+		flags["morbit"] = true
+
+
+## Schätzt, wo die Rakete ohne weiteren Schub aufkommt (Bodenstrecke wie ground_pos).
+func landing_forecast() -> float:
+	if body != 0 or grounded:
+		return ground_pos()
+	return _fall(x, y, vx, vy, heat)[0]
+
+
+## Rechnet einen Fall durch die Luft voraus: [Bodenstrecke, Spitzenhitze].
+func _fall(px: float, py: float, ux: float, uy: float, hot: float) -> Array:
+	var peak := hot
+	var shield := has_shield()
+	var mass := Parts.total_mass(segs) * 1000.0
+	var chute: bool = segs[0]["chute"]
+	var open := chute_open
+	var pull := 0.0
+	for i in 1500:
+		var r := sqrt(px * px + py * py)
+		var alt := r - RADIUS[0]
+		if alt <= 0.0:
+			break
+		var dt := 0.1 if alt < 9000.0 else 0.5
+		var g := -MU[0] / (r * r * r)
+		ux += g * px * dt
+		uy += g * py * dt
+		var v := sqrt(ux * ux + uy * uy)
+		if alt < ATMO:
+			var falling := px * ux + py * uy < 0.0
+			if chute and falling and alt < 8000.0 and v < segs[0]["chute_speed"] and pull < _chute_limit(v, alt):
+				open = minf(1.0, open + dt / 3.0)
+			var cda: float = (1.6 if falling else 0.4) + 400.0 * segs[0]["chute_size"] * open * open
+			hot = (hot + heating(v, exp(-alt / SCALE_HEIGHT), shield, not falling) * dt) * exp(-HEAT_COOL * dt)
+			peak = maxf(peak, hot)
+			var f := 1.0 / (1.0 + 0.6 * exp(-alt / SCALE_HEIGHT) * cda / mass * v * dt)
+			pull = v * (1.0 - f) / dt / 9.81
+			ux *= f
+			uy *= f
+		px += ux * dt
+		py += uy * dt
+	return [wrapf(PI / 2.0 - atan2(py, px), -PI, PI) * RADIUS[0], peak]
+
+
+## Rechnet die antriebslose Bahn voraus, inklusive Eintritt in den Mondbereich.
+func predict() -> void:
+	path_earth = PackedVector2Array()
+	path_moon = PackedVector2Array()
+	encounter = []
+	path_impact = false
+	path_moon_pe = INF
+	event_list = []
+	closest_dist = INF
+	_track_transfer()
+	heat_forecast = _fall(x, y, vx, vy, heat)[1] if in_atmosphere() and not grounded and vertical_speed() < 0.0 else 0.0
+	if grounded:
+		return
+	if has_computer():
+		var w := window_time()
+		if w < INF:
+			var half := absf(transfer_dv()) / maxf(_full_accel(), 0.5) * 0.5 if computer_level() >= 2 else 0.0
+			event_list.append(["Startfenster " + TARGETS[target]["name"], t + w - half - 4.0])
+	var track := target != "mond"
+	var was_high := not in_atmosphere()
+	var landing_marked := body == 1 and altitude() < 15000.0
+	var b := body
+	var px := x
+	var py := y
+	var ux := vx
+	var uy := vy
+	var time := t
+	var turned := 0.0
+	var climb_before := x * vx + y * vy
+	var last := atan2(py, px)
+	if b == 1:
+		path_moon.append(Vector2(px, py))
+	else:
+		path_earth.append(Vector2(px, py))
+	for i in 700:
+		var mu: float = MU[b]
+		var r := sqrt(px * px + py * py)
+		var dt := 0.03 * sqrt(r * r * r / mu)
+		var g := -mu / (r * r * r)
+		ux += g * px * dt * 0.5
+		uy += g * py * dt * 0.5
+		px += ux * dt
+		py += uy * dt
+		r = sqrt(px * px + py * py)
+		g = -mu / (r * r * r)
+		ux += g * px * dt * 0.5
+		uy += g * py * dt * 0.5
+		time += dt
+		var climb_now := px * ux + py * uy
+		if i > 0 and climb_before > 0.0 and climb_now <= 0.0:
+			event_list.append(["Apoapsis", time - dt * climb_now / minf(climb_now - climb_before, -0.001)])
+		elif i > 0 and climb_before < 0.0 and climb_now >= 0.0:
+			event_list.append(["Periapsis", time - dt * climb_now / maxf(climb_now - climb_before, 0.001)])
+		climb_before = climb_now
+		if b == 0:
+			var high := r > RADIUS[0] + ATMO
+			if was_high and not high:
+				event_list.append(["Atmosphäre", time - dt])
+				if heat_forecast == 0.0:
+					heat_forecast = _fall(px, py, ux, uy, 0.0)[1]
+			was_high = high
+			if track:
+				_track_target(px, py, ux, uy, time, dt)
+		elif not landing_marked and r < RADIUS[1] + 15000.0:
+			landing_marked = true
+			event_list.append(["Landeanflug", time])
+		if b == 1:
+			path_moon.append(Vector2(px, py))
+			path_moon_pe = minf(path_moon_pe, r - RADIUS[1])
+			if r > MOON_SOI * 1.01:
+				event_list.append(["Mondbereich verlassen", time + 2.0])
+				_add_closest()
+				return
+		else:
+			path_earth.append(Vector2(px, py))
+			if r > MOON_DIST * 2.5:
+				_add_closest()
+				return
+		if r < RADIUS[b]:
+			path_impact = true
+			_add_closest()
+			return
+		var a := atan2(py, px)
+		turned += absf(angle_difference(last, a))
+		last = a
+		if turned > TAU:
+			_add_closest()
+			return
+		if b == 0:
+			var m := moon_state(time)
+			var dx: float = px - m[0]
+			var dy: float = py - m[1]
+			if dx * dx + dy * dy < MOON_SOI * MOON_SOI:
+				encounter = [m[0], m[1]]
+				event_list.append(["Mondbereich", time + 2.0])
+				track = false
+				b = 1
+				px = dx
+				py = dy
+				ux -= m[2]
+				uy -= m[3]
+				turned = 0.0
+				last = atan2(py, px)
+				climb_before = px * ux + py * uy
+				path_moon.append(Vector2(px, py))
+	_add_closest()
+
+
+## Merkt sich die engste Annäherung an das Ziel, linear zwischen zwei Schritten verfeinert.
+func _track_target(px: float, py: float, ux: float, uy: float, time: float, dt: float) -> void:
+	var s := target_state(target, time)
+	var dx: float = px - s[0]
+	var dy: float = py - s[1]
+	var dvx: float = ux - s[2]
+	var dvy: float = uy - s[3]
+	var v2 := dvx * dvx + dvy * dvy
+	var back := clampf((dx * dvx + dy * dvy) / maxf(v2, 0.0001), 0.0, dt)
+	dx -= dvx * back
+	dy -= dvy * back
+	var d := sqrt(dx * dx + dy * dy)
+	if d < closest_dist:
+		closest_dist = d
+		closest_speed = sqrt(v2)
+		closest_time = time - back
+
+
+func _add_closest() -> void:
+	if closest_dist > 60000.0:
+		return
+	var out := Parts.engine_output(bottom(), levels, 0.0)
+	var accel: float = maxf(out[0] / Parts.total_mass(segs), 1.0)
+	event_list.append(["Annäherung", closest_time - closest_speed / accel * 0.5 - 6.0])

@@ -1,0 +1,299 @@
+extends RefCounted
+## Teilekatalog, Forschung und Meilensteine.
+## Einheiten: Tonnen, Kilonewton, Meter, Sekunden. ve = Ausströmgeschwindigkeit in m/s.
+
+const PARTS := {
+	"kapsel": {"name": "Kapsel", "kind": "capsule", "mass": 0.8, "h": 1.6, "w": 1.2},
+	"kapsel_l": {"name": "Große Kapsel", "kind": "capsule", "mass": 1.6, "h": 2.2, "w": 1.7, "seats": 2},
+	"sonde": {"name": "Sonde", "kind": "capsule", "mass": 0.3, "h": 0.8, "w": 1.0},
+	"tank_s": {"name": "Tank S", "kind": "tank", "mass": 0.07, "fuel": 0.5, "h": 1.0, "w": 1.2},
+	"tank_m": {"name": "Tank M", "kind": "tank", "mass": 0.18, "fuel": 1.5, "h": 2.6, "w": 1.2},
+	"tank_l": {"name": "Tank L", "kind": "tank", "mass": 0.42, "fuel": 4.0, "h": 4.4, "w": 1.7},
+	"tank_xl": {"name": "Tank XL", "kind": "tank", "mass": 0.95, "fuel": 10.0, "h": 6.4, "w": 2.2},
+	"seitentank": {"name": "Seitentank-Paar", "kind": "sidetank", "mass": 0.16, "fuel": 2.0, "h": 0.0, "w": 0.6},
+	"wespe": {"name": "Triebwerk Wespe", "kind": "engine", "mass": 0.1, "thrust": 12.0, "ve": 1900.0, "atm_loss": 0.4, "h": 0.6, "w": 0.55},
+	"funke": {"name": "Triebwerk Funke", "kind": "engine", "mass": 0.25, "thrust": 40.0, "ve": 1300.0, "atm_loss": 0.1, "h": 0.8, "w": 0.7},
+	"merkur": {"name": "Triebwerk Merkur", "kind": "engine", "mass": 0.8, "thrust": 120.0, "ve": 1700.0, "atm_loss": 0.1, "h": 1.3, "w": 1.1},
+	"luna": {"name": "Triebwerk Luna (Vakuum)", "kind": "engine", "mass": 0.3, "thrust": 30.0, "ve": 2300.0, "atm_loss": 0.6, "h": 1.1, "w": 1.0},
+	"titan": {"name": "Triebwerk Titan", "kind": "engine", "mass": 2.0, "thrust": 350.0, "ve": 1800.0, "atm_loss": 0.1, "h": 1.8, "w": 1.6},
+	"trenner": {"name": "Stufentrenner", "kind": "decoupler", "mass": 0.05, "h": 0.3, "w": 1.3},
+	"booster": {"name": "Booster-Paar", "kind": "booster", "mass": 0.4, "fuel": 2.0, "thrust": 120.0, "ve": 1200.0, "h": 0.0, "w": 0.6},
+	"beine": {"name": "Landebeine", "kind": "legs", "mass": 0.15, "h": 0.0, "w": 0.0},
+	"schirm": {"name": "Fallschirm", "kind": "chute", "mass": 0.08, "h": 0.0, "w": 0.0},
+	"duesen": {"name": "Steuerdüsen", "kind": "rcs", "mass": 0.06, "gas": 0.12, "h": 0.0, "w": 0.0},
+	"hitzeschild": {"name": "Hitzeschild", "kind": "shield", "mass": 0.15, "h": 0.0, "w": 0.0},
+	"greifarm": {"name": "Greifarm", "kind": "arm", "mass": 0.25, "h": 0.0, "w": 0.0},
+	"messgeraet": {"name": "Messgerät", "kind": "payload", "mass": 0.1, "h": 0.4, "w": 1.1},
+	"satellit": {"name": "Satellit", "kind": "payload", "mass": 0.3, "h": 1.0, "w": 1.1},
+	"fracht": {"name": "Fracht", "kind": "payload", "mass": 0.5, "h": 1.1, "w": 1.2},
+}
+
+const INFO := {
+	"kapsel": "Mit Besatzung: nötig für Rückkehraufträge, Touristen und den Sieg.",
+	"kapsel_l": "Zwei freie Plätze: nötig für Rettungen, Touristen zahlen 50 % mehr.",
+	"hitzeschild": "Lässt nur 30 % der Hitze durch. Nötig für die Rückkehr vom Mond, gut bei schweren Rückflügen.",
+	"greifarm": "Holt Bergungsgut vom Wrack (120 km). Heil zur Erde bringen, gern auch mit einer Sonde.",
+	"sonde": "Leicht, aber unbemannt: keine Rückkehraufträge, keine Touristen, kein Sieg.",
+	"tank_xl": "Riesentank, am besten mit Titan.",
+	"seitentank": "Wird zuerst geleert und fällt dann ab. Etwas mehr Luftwiderstand.",
+	"wespe": "Winzig und sparsam: ideal, um Satelliten zu platzieren.",
+	"duesen": "Dreht schneller. Mit Flugcomputer unter 5 km Abstand: bremst und nähert sich dem Ziel selbst.",
+	"tank_s": "Kleiner Tank für die ersten Hüpfer.",
+	"tank_m": "Solider Tank für Oberstufen.",
+	"tank_l": "Großer Tank für die erste Stufe.",
+	"funke": "Leicht und schwach. Mehrere nebeneinander gehen auch.",
+	"merkur": "Kräftig: gut für die erste Stufe.",
+	"luna": "Sparsam im Vakuum, schwach in der Luft: für Oberstufen.",
+	"titan": "Enormer Schub für schwere Raketen.",
+	"trenner": "Alles darunter wird abgeworfen, wenn du die Stufe trennst.",
+	"booster": "Seitliche Starthilfe für 20 s, fällt leer ab.",
+	"beine": "Landung bis 12 m/s statt 6 m/s. Gehört an die oberste Stufe.",
+	"schirm": "Bremst dich in der Erdatmosphäre. Öffnet unter 250 m/s.",
+	"messgeraet": "Misst unterwegs automatisch: bringt Wissen und erfüllt Messaufträge.",
+	"satellit": "Im stabilen Orbit aussetzen: bringt jede Woche Geld. Drei auf ähnlicher Höhe bilden ein Netz.",
+	"fracht": "Zur Raumstation bringen (unter 2 km und 15 m/s). Jede Lieferung baut deine Station aus.",
+}
+
+const PALETTE := [
+	["Tanks", ["tank_s", "tank_m", "tank_l", "tank_xl", "seitentank"]],
+	["Triebwerke und Düsen", ["funke", "wespe", "merkur", "luna", "titan", "duesen"]],
+	["Aufbau", ["trenner", "booster", "beine", "schirm", "hitzeschild", "greifarm"]],
+	["Kopf und Nutzlast", ["kapsel", "kapsel_l", "sonde", "messgeraet", "satellit", "fracht"]],
+]
+
+const START_PARTS := ["kapsel", "tank_s", "funke", "messgeraet"]
+const PAD_LIMIT: Array[float] = [2.0, 5.0, 12.0, 30.0]
+
+## Forschung: "part" schaltet ein Teil frei, sonst ist es ein Upgrade.
+## costs: je Stufe [Geld, Wissen].
+const RESEARCH := [
+	{"id": "schirm", "name": "Fallschirm", "part": true, "costs": [[80, 0]], "desc": "Für Rückkehraufträge: sanft zurück zur Erde."},
+	{"id": "rampe", "name": "Startrampe", "costs": [[150, 0], [2000, 25], [8000, 70]], "desc": "Erlaubt schwerere Raketen: 5 t, 12 t, 30 t."},
+	{"id": "tank_m", "name": "Tank M", "part": true, "costs": [[200, 0]], "desc": "1,5 t Treibstoff."},
+	{"id": "crew", "name": "Bodencrew", "costs": [[250, 0], [700, 10], [1800, 20]], "desc": "2, 4 oder 7 Zusatzstarts je Woche: ein zweiter Start am selben Tag."},
+	{"id": "schub", "name": "Schub", "costs": [[150, 0], [270, 4], [490, 8], [880, 12], [1600, 16]], "desc": "+8 % Schub je Stufe."},
+	{"id": "leichtbau", "name": "Leichtbau", "costs": [[150, 0], [270, 4], [490, 8], [880, 12], [1600, 16]], "desc": "-8 % Leergewicht der Tanks je Stufe."},
+	{"id": "effizienz", "name": "Effizienz", "costs": [[200, 0], [360, 5], [650, 10], [1200, 15], [2100, 20]], "desc": "+5 % Ausströmgeschwindigkeit je Stufe (mehr Δv)."},
+	{"id": "sponsoren", "name": "Sponsoren", "costs": [[250, 0], [500, 0], [1000, 0], [2000, 0]], "desc": "+10 % Geld aus Aufträgen je Stufe."},
+	{"id": "booster", "name": "Booster-Paar", "part": true, "costs": [[300, 0]], "desc": "Feststoffbooster: viel Schub für den Start."},
+	{"id": "trenner", "name": "Stufentrenner", "part": true, "costs": [[400, 10]], "desc": "Leere Stufen abwerfen: der Schlüssel zum Orbit."},
+	{"id": "computer", "name": "Flugcomputer", "costs": [[500, 15], [900, 25], [1500, 40]], "desc": "1: Lagehilfe und Startfenster. 2: sagt, wann und wie viel du zu Mond und Station zünden musst. 3: Hilfe beim Docken."},
+	{"id": "satellit", "name": "Satellit", "part": true, "costs": [[700, 10]], "desc": "Nutzlast: Satelliten bringen jede Woche Geld."},
+	{"id": "sonde", "name": "Sonde", "part": true, "costs": [[350, 5]], "desc": "Unbemannter Kopf: 0,3 t statt 0,8 t, aber nicht für Rückkehraufträge."},
+	{"id": "wespe", "name": "Triebwerk Wespe", "part": true, "costs": [[900, 15]], "desc": "Winziges, sparsames Triebwerk für kleine Oberstufen."},
+	{"id": "duesen", "name": "Steuerdüsen", "part": true, "costs": [[650, 15]], "desc": "Dreht schneller. Mit Flugcomputer übernimmt es die letzten 5 km zur Station."},
+	{"id": "seitentank", "name": "Seitentanks", "part": true, "costs": [[3800, 55]], "desc": "Zusatztanks, die leer abfallen: mehr Δv ohne neue Stufe."},
+	{"id": "merkur", "name": "Triebwerk Merkur", "part": true, "costs": [[800, 15]], "desc": "120 kN, starkes Triebwerk für die erste Stufe."},
+	{"id": "fracht", "name": "Fracht", "part": true, "costs": [[900, 20]], "desc": "Nutzlast: Nachschub für die Raumstation."},
+	{"id": "kapsel_l", "name": "Große Kapsel", "part": true, "costs": [[1800, 30]], "desc": "Zwei freie Plätze: für Rettungen, und Touristen zahlen 50 % mehr. Wiegt 1,6 t."},
+	{"id": "hitzeschild", "name": "Hitzeschild", "part": true, "costs": [[1200, 25]], "desc": "Hält 70 % der Wiedereintrittshitze ab. Vom Mond kommt man sonst kaum heil zurück."},
+	{"id": "greifarm", "name": "Greifarm", "part": true, "costs": [[2000, 35]], "desc": "Holt Bergungsgut vom Wrack. Bringt einmal je Woche ein seltenes Spezialteil."},
+	{"id": "tank_l", "name": "Tank L", "part": true, "costs": [[3800, 45]], "desc": "4 t Treibstoff."},
+	{"id": "beine", "name": "Landebeine", "part": true, "costs": [[10000, 110]], "desc": "Landung bis 12 m/s statt 6 m/s."},
+	{"id": "luna", "name": "Triebwerk Luna", "part": true, "costs": [[8500, 120]], "desc": "Sehr sparsam im Vakuum, schwach in der Luft."},
+	{"id": "tank_xl", "name": "Tank XL", "part": true, "costs": [[5000, 60]], "desc": "10 t Treibstoff für schwere Raketen."},
+	{"id": "titan", "name": "Triebwerk Titan", "part": true, "costs": [[8500, 80]], "desc": "350 kN für richtig große Raketen."},
+]
+
+## Persönliche Meilensteine: bekommt jeder Spieler, unabhängig vom Rivalen.
+const MILESTONES := [
+	{"id": "h1", "name": "1 km Höhe", "alt": 1000.0, "money": 60},
+	{"id": "h5", "name": "5 km Höhe", "alt": 5000.0, "money": 100},
+	{"id": "h10", "name": "10 km Höhe", "alt": 10000.0, "money": 150},
+	{"id": "space", "name": "Weltraum (20 km)", "alt": 20000.0, "money": 250},
+	{"id": "h100", "name": "100 km Höhe", "alt": 100000.0, "money": 350},
+	{"id": "orbit", "name": "Stabiler Erdorbit", "money": 500},
+	{"id": "soi", "name": "Mond erreicht", "money": 700},
+	{"id": "morbit", "name": "Mondorbit", "money": 700},
+]
+
+## Persönliche Entdeckungen mit dem Messgerät: einmal Wissen je Zone.
+const ZONES := [
+	{"id": "z_low", "name": "Untere Atmosphäre", "body": 0, "lo": 1000.0, "hi": 8000.0, "wissen": 5},
+	{"id": "z_high", "name": "Obere Atmosphäre", "body": 0, "lo": 10000.0, "hi": 20000.0, "wissen": 10},
+	{"id": "z_space", "name": "Erdnaher Weltraum", "body": 0, "lo": 20000.0, "hi": 100000.0, "wissen": 15},
+	{"id": "z_deep", "name": "Tiefer Weltraum", "body": 0, "lo": 250000.0, "hi": 1.0e9, "wissen": 20},
+	{"id": "z_moon", "name": "Mondnähe", "body": 1, "lo": 0.0, "hi": 100000.0, "wissen": 40},
+]
+
+
+## Ausbau der eigenen Station: jede gelieferte Fracht schaltet das nächste Modul frei.
+const MODULES := [
+	{"name": "Labor", "desc": "+10 Wissen je Woche"},
+	{"name": "Tankdepot", "desc": "beim Andocken wird die laufende Stufe vollgetankt"},
+	{"name": "Weltraumhotel", "desc": "+300 € je Woche"},
+	{"name": "Sternwarte", "desc": "+14 Wissen je Woche"},
+]
+const DEPOT_LEVEL := 2
+
+
+static var special := {}            # Spezialteile vom Schwarzmarkt: uid -> Teiledaten
+
+
+static func part(id: String) -> Dictionary:
+	return special[id] if special.has(id) else PARTS[id]
+
+
+## Grundtyp, bei Spezialteilen also das Teil, auf dem sie beruhen.
+static func base_of(id: String) -> String:
+	return part(id).get("base", id)
+
+
+static func new_segment() -> Dictionary:
+	return {
+		"capsule": false, "cap_id": "", "side_fuel": 0.0, "side_max": 0.0, "side_dry": 0.0, "sides": 0, "regen": 0.0, "shield": false, "arm": false, "cargo": 0, "rcs": 0, "gas": 0.0, "gas_max": 0.0, "tanks": [], "engines": [], "legs": false, "chute": false,
+		"leg_limit": 12.0, "chute_speed": 250.0, "chute_size": 1.0, "ids": [],
+		"decoupler": false, "boosters": 0, "booster_fuel": 0.0, "booster_dry": 0.0, "booster_thrust": 0.0, "booster_flow": 0.0,
+		"fuel": 0.0, "fuel_max": 0.0, "dry": 0.0, "payload": [],
+	}
+
+
+## Teilt den Stapel (oben nach unten) an den Stufentrennern in Stufen.
+static func build_segments(stack: Array, levels: Dictionary) -> Array:
+	var tank_factor: float = 1.0 - 0.08 * float(levels.get("leichtbau", 0))
+	var segs: Array = []
+	var cur := new_segment()
+	for id in stack:
+		var p := part(id)
+		if p["kind"] != "decoupler":
+			cur["ids"].append(id)
+		match p["kind"]:
+			"capsule":
+				cur["capsule"] = true
+				cur["cap_id"] = id
+				cur["dry"] += p["mass"]
+			"tank":
+				cur["tanks"].append(id)
+				cur["dry"] += p["mass"] * tank_factor
+				cur["fuel"] += p["fuel"]
+				cur["fuel_max"] += p["fuel"]
+				cur["regen"] += p.get("regen", 0.0)
+			"engine":
+				cur["engines"].append(id)
+				cur["dry"] += p["mass"]
+			"booster":
+				cur["boosters"] += 1
+				cur["booster_fuel"] += p["fuel"]
+				cur["booster_dry"] += p["mass"]
+				cur["booster_thrust"] += p["thrust"]
+				cur["booster_flow"] += p["thrust"] / p["ve"]
+			"legs":
+				cur["legs"] = true
+				cur["leg_limit"] = maxf(cur["leg_limit"], 12.0 + p.get("tough", 0.0))
+				cur["dry"] += p["mass"]
+			"chute":
+				cur["chute"] = true
+				cur["chute_speed"] = maxf(cur["chute_speed"], 250.0 + p.get("fast", 0.0))
+				cur["chute_size"] = maxf(cur["chute_size"], 1.0 + p.get("soft", 0.0))
+				cur["dry"] += p["mass"]
+			"sidetank":
+				cur["sides"] += 1
+				cur["side_dry"] += p["mass"] * tank_factor
+				cur["side_fuel"] += p["fuel"]
+				cur["side_max"] += p["fuel"]
+			"rcs":
+				cur["rcs"] += 1
+				cur["dry"] += p["mass"]
+				cur["gas"] += p["gas"]
+				cur["gas_max"] += p["gas"]
+			"shield":
+				cur["shield"] = true
+				cur["dry"] += p["mass"]
+			"arm":
+				cur["arm"] = true
+				cur["dry"] += p["mass"]
+			"payload":
+				cur["payload"].append(id)
+				cur["dry"] += p["mass"]
+			"decoupler":
+				segs.append(cur)
+				cur = new_segment()
+				cur["decoupler"] = true
+				cur["dry"] += p["mass"]
+	segs.append(cur)
+	return segs
+
+
+static func seg_mass(seg: Dictionary) -> float:
+	return seg["dry"] + seg["fuel"] + seg["side_fuel"] + seg["side_dry"] + seg["gas"] + seg["booster_fuel"] + seg["booster_dry"]
+
+
+## Treibstoff für die Haupttriebwerke, samt Seitentanks.
+static func seg_fuel(seg: Dictionary) -> float:
+	return seg["fuel"] + seg["side_fuel"]
+
+
+static func total_mass(segs: Array) -> float:
+	var m := 0.0
+	for s in segs:
+		m += seg_mass(s)
+	return m
+
+
+static func seg_height(seg: Dictionary) -> float:
+	var h := 0.0
+	if seg["capsule"]:
+		h += part(seg["cap_id"])["h"]
+	if seg["decoupler"]:
+		h += PARTS["trenner"]["h"]
+	for id in seg["tanks"] + seg["payload"]:
+		h += part(id)["h"]
+	var eh := 0.0
+	for id in seg["engines"]:
+		eh = maxf(eh, part(id)["h"])
+	return h + eh
+
+
+static func total_height(segs: Array) -> float:
+	var h := 0.0
+	for s in segs:
+		h += seg_height(s)
+	return h
+
+
+## Schub (kN) und Treibstofffluss (t/s) der Haupttriebwerke bei Vollgas.
+static func engine_output(seg: Dictionary, levels: Dictionary, air: float, boost := false) -> Array:
+	var thrust_factor: float = 1.0 + 0.08 * float(levels.get("schub", 0))
+	var ve_factor: float = 1.0 + 0.05 * float(levels.get("effizienz", 0))
+	var force := 0.0
+	var flow := 0.0
+	for id in seg["engines"]:
+		var p := part(id)
+		var f: float = p["thrust"] * thrust_factor
+		if levels.get("montag", 0) > 0:
+			f *= 1.0 - p.get("monday", 0.0)
+		if boost:
+			f *= 1.0 + p.get("after", 0.0)
+		flow += f / (p["ve"] * ve_factor)
+		force += f * (1.0 - p["atm_loss"] * air)
+	return [force, flow]
+
+
+## Kennzahlen je Stufe, von unten (zündet zuerst) nach oben.
+static func stage_stats(stack: Array, levels: Dictionary) -> Array:
+	var segs := build_segments(stack, levels)
+	var out: Array = []
+	while not segs.is_empty():
+		var seg: Dictionary = segs[-1]
+		var m0 := total_mass(segs)
+		var ground := out.is_empty()
+		var eng := engine_output(seg, levels, 1.0 if ground else 0.0)
+		var vac := engine_output(seg, levels, 0.0)
+		var force: float = eng[0]
+		var dv := 0.0
+		# Seitentanks laufen zuerst leer und fallen dann ab.
+		if vac[1] > 0.0 and seg["side_fuel"] > 0.0:
+			dv += vac[0] / vac[1] * log(m0 / (m0 - seg["side_fuel"]))
+			m0 -= seg["side_fuel"] + seg["side_dry"]
+		var burned: float = seg["fuel"] if vac[1] > 0.0 else 0.0
+		var impulse: float = burned * (vac[0] / vac[1]) if vac[1] > 0.0 else 0.0
+		if seg["boosters"] > 0:
+			force += seg["booster_thrust"]
+			burned += seg["booster_fuel"]
+			impulse += seg["booster_fuel"] * seg["booster_thrust"] / seg["booster_flow"]
+		if burned > 0.0:
+			dv += impulse / burned * log(m0 / (m0 - burned))
+		var start_mass := total_mass(segs)
+		out.append({"mass": start_mass, "dv": dv, "twr": force / (start_mass * 9.81)})
+		segs.pop_back()
+	return out
