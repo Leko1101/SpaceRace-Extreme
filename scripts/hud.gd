@@ -135,6 +135,8 @@ func _draw_strip(ship: Ship) -> void:
 ## Zustand eines Auftrags für die Anzeige. Der Haken aus mission.gd heißt nur, dass die Flugbedingung erfüllt ist:
 ## Bei Rückkehraufträgen fehlt dann noch die Landung, und ohne Kapsel sind sie gar nicht zu schaffen.
 func _state(c: Dictionary, p: Array) -> String:
+	if "braucht" in p[0]:
+		return "fehlt"
 	if not p[1]:
 		return "offen"
 	return "landen" if c.get("ret", false) else "fertig"
