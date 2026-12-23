@@ -5,7 +5,7 @@
 [ -n "$1" ] || { sed -n 2,4p "$0"; exit 1; }
 mkdir -p "$1" && ziel=$(realpath "$1") || exit 1
 groesse=${2:-1280x720}
-for gruppe in ${GRUPPEN:-bildschirme start all heim mond fluege}; do
+for gruppe in ${GRUPPEN:-bildschirme hangar start all heim mond fluege}; do
 	(
 		daten=$(mktemp -d)
 		XDG_DATA_HOME=$daten SHOTS=$ziel timeout 240 godot --audio-driver Dummy --resolution "$groesse" --position 0,0 --path . -s tests/fotos.gd -- "$gruppe" $3 2>&1 \

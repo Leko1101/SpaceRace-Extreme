@@ -1,7 +1,7 @@
 extends "res://tests/ui.gd"
 ## Fotografiert alle wichtigen Bildschirme und Flugzustände nach $SHOTS, bei jedem Lauf mit derselben Kampagne.
 ## Aufruf über tests/fotos.sh. Einzeln: SHOTS=/ordner godot --path . -s tests/fotos.gd -- <gruppe> [ohnepad]
-## Gruppen: bildschirme, start, all, heim, mond, fluege, bildzeit
+## Gruppen: bildschirme, hangar, start, all, heim, mond, fluege, bildzeit
 const Campaign = preload("res://scripts/campaign.gd")
 const Parts = preload("res://scripts/parts.gd")
 const TWO_STAGES := ["kapsel", "schirm", "messgeraet", "tank_m", "funke", "trenner", "tank_l", "merkur"]
@@ -75,6 +75,57 @@ func bildschirme() -> void:
 	put(s[0], 0, 0.0, 100001.0, 0.0, -40.0); put(s[1], 0, 0.0, 100001.0, 0.0, -2.0); s[1].max_alt = 23000.0
 	await wait(3.0); await shot("b7_abrechnung")
 	main.camp.winner = 1; await wait(3.0); await shot("b8_sieg")
+
+## Alle Reiter in frühen, mittleren und späten Kampagnen, samt Randfällen. Je Bild zwei Zustände.
+func hangar() -> void:
+	var h := [main.views[0].hangar, main.views[1].hangar]
+	var M = load("res://scripts/market.gd")
+	await fresh()
+	h[1].set_tab(1); await wait(0.1); await shot("k01_woche1_werkstatt_labor")
+	h[0].set_tab(2); h[1].set_tab(3); await wait(0.1); await shot("k02_woche1_auftraege_markt")
+	h[0].set_tab(4); h[1].set_tab(0); h[1].on_launch = false; h[1].row = 1; h[1].col = 3; await wait(0.1); await shot("k03_schmiede_leer_gesperrtes_teil")
+	# Startprobleme
+	var camp = main.camp
+	h[0].set_tab(0); stacks(["kapsel", "tank_s", "tank_s", "tank_s", "funke"], ["kapsel", "messgeraet"]); await wait(0.1); await shot("k04_zu_schwer_ohne_triebwerk")
+	stacks(["kapsel", "tank_m", "merkur"], ["sonde", "tank_s", "funke"]); await wait(0.1); await shot("k05_nicht_erforscht")
+	camp.progs[0].levels = {"rampe": 1, "tank_m": 1}; camp.progs[1].levels = {"sonde": 1}
+	stacks(["kapsel", "tank_m", "tank_m", "funke"], ["sonde", "tank_s", "funke"]); h[0].on_launch = false; await tap("p0_start"); await wait(0.1); await shot("k06_zu_wenig_schub_kleinste")
+	# Mittlere Kampagne
+	await fresh(3); camp = main.camp
+	for i in 2: camp.progs[i].money = 900; camp.progs[i].wissen = 18; camp.progs[i].flights = 9; camp.progs[i].best_alt = 23000.0
+	camp.progs[0].levels = {"rampe": 1, "tank_m": 1, "schirm": 1, "trenner": 1, "schub": 2, "crew": 1}; camp.progs[1].levels = {"rampe": 1, "tank_m": 1, "effizienz": 1, "merkur": 1, "schub": 3}
+	stacks(["kapsel", "schirm", "messgeraet", "tank_m", "funke", "trenner", "tank_m", "funke", "funke"], ["kapsel", "tank_m", "merkur"])
+	h[0].on_launch = false; h[0].in_palette = false; h[0].slot = 5; h[0].grabbed = true; h[1].set_tab(1); h[1].lab_cursor = 10; await wait(0.1); await shot("k07_mitte_werkstatt_labor")
+	h[0].set_tab(2); h[1].set_tab(3); await wait(0.1); await shot("k08_mitte_auftraege_markt")
+	# Späte Kampagne
+	await fresh(6); camp = main.camp
+	for i in 2:
+		rich(camp.progs[i]); camp.progs[i].money = 12450; camp.progs[i].flights = 38; camp.progs[i].best_alt = 381000.0; camp.progs[i].supplies = 1
+	for r in load("res://scripts/parts.gd").RESEARCH: camp.progs[1].levels[r["id"]] = r["costs"].size()
+	for id in ["s_weather", "s_space", "s_orbit", "s_station", "s_wreck", "s_sat", "s_flyby"]: camp.find(id)["done"] = [2, 3]
+	for key in M.UNIQUES: camp._give_item(0, M.make_unique(key))
+	camp.duel["scores"] = [3761.0, 812.0]; camp.clocks[0] += 3.0; camp.clocks[1] += 1.0
+	stacks(["q_phoenix", "schirm", "hitzeschild", "q_goldfinger", "q_auge", "q_schwamm", "q_komet", "trenner", "tank_l", "q_riese"], ["kapsel_l", "schirm", "beine", "satellit", "tank_xl", "luna", "trenner", "tank_xl", "tank_xl", "titan", "trenner", "tank_xl", "titan", "titan", "booster", "seitentank"])
+	h[0].on_launch = false; h[0].row = 4; h[0].col = 2; await wait(0.1); await shot("k09_spaet_spezialteile_groesste")
+	h[0].set_tab(1); h[0].lab_cursor = 10; h[1].set_tab(1); await wait(0.1); await shot("k10_spaet_labor_alles_erforscht")
+	camp.progs[0].pins = ["s_net"]; camp.change_bet(0, "s_rescue", 1); camp.change_bet(0, "s_rescue", 1)
+	h[0].set_tab(2); h[1].set_tab(2)
+	for i in 2: h[i].board_cursor = maxi(0, h[i].board().find(camp.find(["s_rescue", "moon"][i])))
+	await wait(0.1); await shot("k11_spaet_auftraege_wette_mond")
+	camp.offers = M.offers_for(6, 4, "phoenix"); h[0].set_tab(3); h[1].set_tab(3)
+	await tap("p1_down"); await tap("p1_right"); camp.spied[1] = {"1": 0}; Input.action_press("p1_ok"); await wait(0.1); await shot("k12_spaet_markt_gebot"); Input.action_release("p1_ok")
+	var rng := RandomNumberGenerator.new(); rng.seed = 8
+	for k in 9: camp._give_item(1, M.make_item("u%d" % k, ["merkur", "tank_m", "booster", "tank_l", "schirm", "beine", "satellit", "titan", "seitentank"][k], [1, 1, 1, 2, 1, 2, 3, 3, 2][k], rng))
+	h[0].set_tab(4); h[1].set_tab(4); h[1].picks = ["u0", "u1", "u2"]; h[1].forge_cursor = 7; await wait(0.1); await shot("k13_schmiede_voll")
+	# Meldungen, Haltebalken, Sturm, Woche vorbei
+	h[0].set_tab(1); h[1].set_tab(0); camp.progs[0].money = 0; await tap("p0_ok"); await tap("p0_ok")
+	main.views[1].toast("Spieler 1 hat den Meilenstein Einmal rum und zurück. Diese Woche gibt es für dich noch den vollen Bonus!"); await wait(0.1); await shot("k14_meldungen")
+	await wait(6.5); camp.events[int(camp.clocks[0])] = "sturm"; h[0].set_tab(0); stacks(["kapsel", "tank_m", "merkur"], ["kapsel", "tank_m", "merkur"])
+	await tap("p0_start"); await process_frame; Input.action_press("p1_day"); await wait(0.45); await shot("k15_sturm_tag_warten"); Input.action_release("p1_day")
+	await wait(6.0); camp.skip_week(0); Input.action_press("p1_abort"); await wait(0.8); await shot("k16_simulator_woche_beenden"); Input.action_release("p1_abort")
+
+func stacks(a: Array, b: Array) -> void:
+	for i in 2: main.camp.progs[i].stack = [a, b][i].duplicate(); main.views[i].hangar.slot = 1
 
 func start() -> void:
 	await fresh()
@@ -218,6 +269,17 @@ func moon_flight(s, open: Array) -> void:
 ## Mittlere Bildzeit mit beiden Spielern in der Luft, ohne VSync.
 func bildzeit() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	await fresh(6)
+	var M = load("res://scripts/market.gd")
+	for i in 2:
+		rich(main.camp.progs[i]); main.camp.progs[i].stack = TWO_STAGES.duplicate()
+		for key in M.UNIQUES: main.camp._give_item(i, M.make_unique(key))
+	for t in 5:
+		for v in main.views: v.hangar.set_tab(t); v.hangar.on_launch = false
+		await wait(0.5)
+		var t0 := Time.get_ticks_usec(); var n := 0
+		while Time.get_ticks_usec() - t0 < 4000000: await process_frame; n += 1
+		print("Bildzeit %s: %.3f ms" % [main.views[0].hangar.TABS[t], (Time.get_ticks_usec() - t0) / 1000.0 / n])
 	await fresh(3)
 	var s = await launch(TWO_STAGES, TWO_STAGES)
 	for case in ["Start", "All", "Karte"]:
