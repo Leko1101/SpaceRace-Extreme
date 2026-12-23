@@ -1,5 +1,5 @@
 extends Control
-## Flugansicht: Nahansicht mit Zoom, bewegliche Karte und Instrumente.
+## Flugansicht: Nahansicht mit Zoom und bewegliche Karte. Die Instrumente zeichnet hud.gd.
 
 const Parts = preload("res://scripts/parts.gd")
 const Ship = preload("res://scripts/ship.gd")
@@ -10,21 +10,30 @@ const Telemetry = preload("res://scripts/telemetry.gd")
 const Art = preload("res://scripts/art.gd")
 const Style = preload("res://scripts/style.gd")
 const Widgets = preload("res://scripts/widgets.gd")
+const Hud = preload("res://scripts/hud.gd")
 
 const TEXT := Style.TEXT
-const DIM := Style.DIM
 const GOOD := Style.GOOD
 const BAD := Style.BAD
 const GOLD := Style.GOLD
 const TARGET := Style.TARGET
 
+const SPACE_TYPES := ["space", "orbit", "sat", "net", "dock", "rescue", "salvage", "soi", "land"]
+
 var view
-var nav_box := 0.0                 # 1 = der Bordcomputer zeigt gerade eine Ansage
+var hud := Hud.new()
 var show_map := false
 var zoom := 1.0                     # Nahansicht, bleibt zwischen Flügen erhalten
+var cam_scale := 0.0                # Pixel je Meter, folgt weich dem Ziel aus _aim(). 0 = sofort übernehmen
+var cam_y := 0.0                    # Bildhöhe der Raketenmitte
+var framed := false                 # Docken: Rakete und Ziel bleiben zusammen im Bild
+var landing := false                # Landeanflug: Rakete und Boden bleiben zusammen im Bild
+var landing_zoom := 1.0             # eigener Zoom während Landeanflug, Fallschirm und Docken
 var map_zoom := 1.0
 var map_pan := Vector2.ZERO         # in Metern
 var map_scale := 0.001
+var map_top := MAP_TOP              # Oberkante der Karte, weicht Meldungen aus
+var map_low := 620.0                # bis hier darf die Karte reichen, darunter liegen Ansagen
 var skips := 0
 var end_timer := 0.0
 var abort_hold := 0.0
@@ -36,6 +45,8 @@ var stars: Array = []
 
 
 func _ready() -> void:
+	hud.flight = self
+	hud.view = view
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	for i in 160:
@@ -51,6 +62,10 @@ func begin() -> void:
 	end_timer = 0.0
 	abort_hold = 0.0
 	predict_timer = 0.0
+	cam_scale = 0.0
+	landing = false
+	landing_zoom = 1.0
+	hud.begin()
 
 
 func _process(delta: float) -> void:
@@ -60,6 +75,8 @@ func _process(delta: float) -> void:
 		_fly(delta)
 	if visible:
 		_update_particles(delta)
+		_move_camera(delta)
+		hud.step(delta)
 		queue_redraw()
 
 
@@ -102,6 +119,8 @@ func _fly(delta: float) -> void:
 			view.toast("Zum Vorspulen erst den Schub auf 0 stellen")
 		elif ship.in_atmosphere():
 			view.toast("Vorspulen geht erst im Weltraum")
+	if view.pressed("help"):
+		hud.toggle_help()
 	if view.pressed("map"):
 		show_map = not show_map
 		map_pan = Vector2.ZERO
@@ -160,7 +179,7 @@ func _fly(delta: float) -> void:
 	if predict_timer <= 0.0:
 		predict_timer = 0.25
 		ship.predict()
-		if ship.body == 0 and ship.altitude() < 80000.0 and _spot_targets().size() > 0:
+		if ship.body == 0 and ship.altitude() < 80000.0 and spot_targets().size() > 0:
 			forecast = ship.landing_forecast()
 			view.mission.landing = forecast
 	if ship.outcome == "crash":
@@ -170,7 +189,7 @@ func _fly(delta: float) -> void:
 
 
 ## Bodenziele aus Aufträgen und Duell: [Position, Farbe]
-func _spot_targets() -> Array:
+func spot_targets() -> Array:
 	var out: Array = []
 	if view.simulation:
 		return out
@@ -190,7 +209,15 @@ func _camera_input(delta: float) -> void:
 		map_pan += pan * delta * 420.0 / map_scale
 	else:
 		z -= Controls.axis(view.player, "pan_up", "pan_down")
-		zoom = clampf(zoom * exp(z * 1.8 * delta), 0.02, 4.0)
+		_zoom_by(exp(z * 1.8 * delta))
+
+
+## Eigener Zoom. Im Landeanflug, am Schirm und beim Docken verändert er nur diesen Abschnitt, danach gilt wieder der alte.
+func _zoom_by(f: float) -> void:
+	if landing or framed or view.ship.chute_open > 0.0:
+		landing_zoom = clampf(landing_zoom * f, 0.1, 10.0)
+	else:
+		zoom = clampf(zoom * f, 0.02, 4.0)
 
 
 ## Maus für Spieler 1: Rad zoomt, Ziehen verschiebt die Karte.
@@ -204,7 +231,7 @@ func _gui_input(event: InputEvent) -> void:
 		if show_map:
 			map_zoom = clampf(map_zoom * f, 0.3, 400.0)
 		else:
-			zoom = clampf(zoom * f, 0.02, 4.0)
+			_zoom_by(f)
 	elif event is InputEventMouseMotion and event.button_mask & (MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT) and show_map:
 		map_pan += Vector2(-event.relative.x, event.relative.y) / map_scale
 
@@ -276,8 +303,7 @@ func _draw() -> void:
 		_draw_map()
 	else:
 		_draw_close()
-	_draw_hud()
-	view.draw_toasts(self, size.y - (92 if nav_box == 0.0 else 164))
+	hud.draw()
 
 
 func _draw_stars(rot: float) -> void:
@@ -291,10 +317,87 @@ func close_scale(height: float) -> float:
 	return clampf(200.0 / maxf(height, 1.0), 9.0, 42.0) * zoom
 
 
+const FREE_TOP := 200.0             # darüber liegen die Felder der Anzeige
+const DOCK_VIEW := 100.0             # Meter, ab hier kommt das Ziel mit ins Bild
+const DOCK_SIZE := {"station": 18.0, "wrack": 8.0, "notruf": 4.0}  # halbe Größe in Metern
+const FREE_BOTTOM := 100.0          # so viel Platz brauchen Ansagen am unteren Rand
+
+
+## Wohin die Kamera will: [Pixel je Meter, Bildhöhe der Raketenmitte].
+## Am Fallschirm passt der ganze Schirm ins Bild, unter 450 m im Sinkflug zunehmend auch der Boden.
+func _aim(ship: Ship) -> Array:
+	var half := Parts.total_height(ship.segs) * 0.5
+	var free := close_scale(half * 2.0)
+	var y := size.y * 0.5 + 30.0
+	var alt := maxf(ship.altitude(), 0.0)
+	var vs := ship.vertical_speed()
+	if ship.outcome == "":
+		landing = not ship.grounded and ship.max_alt > 50.0 and alt < 450.0 and (vs < -1.0 or landing and vs < 4.0)
+	var chute := ship.chute_open > 0.0
+	if not landing and not chute:
+		var gap := _dock_gap(ship)
+		if framed != (gap.length() < DOCK_VIEW):
+			framed = not framed
+			landing_zoom = 1.0
+		if not framed:
+			landing_zoom = 1.0
+			return [free, y]
+		return [_dock_scale(gap, free, y, half) * landing_zoom, y]
+	framed = false
+	var above := half
+	if chute:
+		above += Art.chute_height(ship.segs[0])
+	var room := size.y - FREE_TOP - FREE_BOTTOM
+	var s := minf(free, room / (above + half))
+	if chute:
+		s = minf(s, (size.x * 0.5 - Hud.TOAST_WIDTH - 16.0) / Art.chute_radius(ship.segs[0], 1.0))
+	var at := maxf(y, FREE_TOP + above * s)
+	if landing:
+		var below := alt + half
+		var near := minf(s, room / (above + below))
+		var ground := clampf(y, FREE_TOP + above * near, maxf(FREE_TOP + above * near, size.y - FREE_BOTTOM - below * near))
+		var k := smoothstep(450.0, 220.0, alt)
+		s = exp(lerpf(log(s), log(near), k))
+		at = lerpf(at, ground, k)
+	return [s * landing_zoom, at]
+
+
+## Weg von der Raketenmitte zum Ziel in Metern, x nach rechts, y nach unten. INF, wenn keins in Frage kommt.
+func _dock_gap(ship: Ship) -> Vector2:
+	if ship.outcome != "" or not hud.docking(ship):
+		return Vector2.INF
+	var rel := ship.target_relative(ship.target)
+	var up := ship.up_angle()
+	var half := Parts.total_height(ship.segs) * 0.5
+	return _to_screen(rel[0], rel[1], cos(ship.ang) * half, sin(ship.ang) * half, cos(up), sin(up), 1.0, Vector2.ZERO)
+
+
+## Größter Maßstab, bei dem Rakete und Ziel zwischen den Feldern Platz haben. Blendet mit der Nähe ein.
+func _dock_scale(gap: Vector2, free: float, y: float, half: float) -> float:
+	var reach: float = DOCK_SIZE[view.ship.target]
+	var below := maxf(gap.y + reach, half)
+	var above := maxf(reach - gap.y, half)
+	var fit := minf((size.x * 0.5 - 16.0) / (absf(gap.x) + reach), minf((hud.bottom_y - y - 8.0) / below, (y - clampf(hud.toast_y + 8.0, FREE_TOP, y - 120.0)) / above))
+	return exp(lerpf(log(free), log(minf(free, fit)), smoothstep(DOCK_VIEW, DOCK_VIEW * 0.6, gap.length())))
+
+
+func _move_camera(delta: float) -> void:
+	var goal := _aim(view.ship)
+	map_low = lerpf(map_low, hud.bottom_y, 1.0 - exp(-6.0 * delta))
+	map_top = lerpf(map_top, maxf(MAP_TOP, hud.toast_y + 8.0), 1.0 - exp(-6.0 * delta))
+	if cam_scale <= 0.0:
+		cam_scale = goal[0]
+		cam_y = goal[1]
+		return
+	var k := 1.0 - exp(-6.0 * delta)
+	cam_scale = exp(lerpf(log(cam_scale), log(goal[0]), k))
+	cam_y = lerpf(cam_y, goal[1], k)
+
+
 ## Nahansicht: "oben" ist immer weg vom Himmelskörper.
 func _draw_close() -> void:
 	var ship: Ship = view.ship
-	var c := size / 2.0 + Vector2(0, 30)
+	var c := Vector2(size.x * 0.5, cam_y)
 	var up := ship.up_angle()
 	var ux := cos(up)
 	var uy := sin(up)
@@ -306,7 +409,7 @@ func _draw_close() -> void:
 		_draw_stars(up)
 
 	var height := Parts.total_height(ship.segs)
-	var s := close_scale(height)
+	var s := cam_scale
 	var camx := ship.x + cos(ship.ang) * height * 0.5
 	var camy := ship.y + sin(ship.ang) * height * 0.5
 	var camr := sqrt(camx * camx + camy * camy)
@@ -352,11 +455,16 @@ func _draw_close() -> void:
 
 	if ship.outcome != "crash":
 		var flame := maxf(0.3, ship.throttle) if ship.thrust_now > 0.0 else 0.0
-		Art.rocket(self, c, -angle_difference(up, ship.ang), s, ship.segs, flame, ship.chute_open, view.color)
+		var rot := -angle_difference(up, ship.ang)
+		# Umriss: dunkel vor hellem Himmel, hell im All
+		Art.outline(self, c, rot, s, ship.segs, ship.chute_open, Style.BACK.lerp(Style.DIM, 1.0 - smoothstep(0.1, 0.4, air)))
+		Art.rocket(self, c, rot, s, ship.segs, flame, ship.chute_open, view.color)
 		if ship.air() > 0.0 and ship.outcome == "":
 			_draw_plasma(ship, c, up, maxf(height * s * 0.5, 8.0))
-		if height * s < 14.0:
-			draw_arc(c, 14.0, 0, TAU, 24, view.color, 1.5)
+		if height * s < 24.0 and ship.chute_open <= 0.0:
+			Widgets.player_sign(self, c, 20.0, view.player, false)
+		else:
+			Widgets.player_sign(self, c + Vector2.from_angle(rot + PI) * (Art.half_width(ship.segs) * s + 20.0), 7.0, view.player)
 	if ship.outcome == "moon":
 		var fx := c.x + 5.0 * s
 		draw_line(Vector2(fx, top), Vector2(fx, top - 4.0 * s), Color.WHITE, 2.0)
@@ -366,7 +474,12 @@ func _draw_close() -> void:
 		_arrow(c, -angle_difference(up, atan2(ship.vy, ship.vx)) - PI / 2.0, 150.0, GOOD, "")
 	if ship.outcome == "" and ship.target != "mond" and ship.body == 0:
 		var rel := ship.target_relative(ship.target)
-		if rel[4] < 300000.0 and not ship.grounded:
+		if framed:
+			# Ziel im Bild: Abstand direkt darunter statt Pfeil
+			var at := _to_screen(ship.x + rel[0], ship.y + rel[1], camx, camy, ux, uy, s, c)
+			var label: String = view.dist(rel[4])
+			Widgets.plate(self, at + Vector2(-Widgets.text_width(label, Style.SMALL) * 0.5 - 6.0, DOCK_SIZE[ship.target] * 0.4 * s + 4.0), label, TARGET)
+		elif rel[4] < 300000.0 and not ship.grounded:
 			_arrow(c, -angle_difference(up, atan2(rel[1], rel[0])) - PI / 2.0, 185.0, TARGET, view.dist(rel[4]))
 
 
@@ -392,7 +505,8 @@ func _arrow(c: Vector2, a: float, r: float, col: Color, label: String) -> void:
 	draw_line(tip - dir * 24.0, tip, col, 2.0)
 	draw_colored_polygon(PackedVector2Array([tip + dir * 9.0, tip + dir.orthogonal() * 6.0, tip - dir.orthogonal() * 6.0]), col)
 	if label != "":
-		view.text(self, tip + dir * 26.0 + Vector2(-30, 5), label, 14, col, HORIZONTAL_ALIGNMENT_CENTER, 60)
+		var w := Widgets.text_width(label, Style.SMALL) + 12.0
+		Widgets.plate(self, tip + dir * (16.0 + w * 0.5) - Vector2(w * 0.5, 11), label, col)
 
 
 func _draw_target_craft(id: String, pos: Vector2, s: float) -> void:
@@ -413,7 +527,7 @@ func _draw_target_craft(id: String, pos: Vector2, s: float) -> void:
 	else:
 		draw_rect(Rect2(pos + Vector2(-3, -1.5) * k, Vector2(6, 3) * k), Style.SCRAP)
 		draw_line(pos + Vector2(3, 0) * k, pos + Vector2(7, -3) * k, Style.SCRAP_DARK, maxf(0.6 * k, 1.0))
-	draw_arc(pos, maxf(20.0 * k, 12.0), 0, TAU, 32, Color(TARGET, 0.6), 1.5)
+	draw_arc(pos, maxf(20.0 * k, 12.0), 0, TAU, 128, Color(TARGET, 0.6), 1.5)
 
 
 func _draw_clouds(arc_pos: float, alt: float, s: float, c: Vector2) -> void:
@@ -469,32 +583,24 @@ func _draw_ground(arc_pos: float, half: float, top: float, s: float, cx: float, 
 			draw_line(Vector2(pad - 4.9 * s, top - k * 2.0 * s), Vector2(pad - 3.8 * s, top - (k + 1) * 2.0 * s), Color("8f3a2d"), maxf(0.15 * s, 1.0))
 
 
-## Zielflaggen am Boden, dazu Pfeile an den Rand, wenn sie außerhalb des Bildes liegen.
+## Zielflaggen am Boden. Richtung und Abstand stehen in der Anzeige.
 func _draw_spots(c: Vector2, top: float, arc_pos: float, s: float) -> void:
-	var ship: Ship = view.ship
-	var y := 126.0 + 18.0 * (_tracked().size() + 1) + 10.0
-	for t in _spot_targets():
-		var gap: float = t[0] - arc_pos
-		var gx := c.x + gap * s
+	for t in spot_targets():
+		var gx: float = c.x + (t[0] - arc_pos) * s
 		if gx > 0.0 and gx < size.x and top < size.y:
+			draw_line(Vector2(gx, top), Vector2(gx, top - 90.0), Style.BACK, 5.0)
+			draw_rect(Rect2(gx - 1, top - 91.0, 36, 22), Style.BACK)
 			draw_line(Vector2(gx, top), Vector2(gx, top - 90.0), t[1], 3.0)
 			draw_rect(Rect2(gx, top - 90.0, 34, 20), t[1])
-		if ship.outcome == "":
-			var right := gap > 0.0
-			var ex := size.x - 16.0 if right else 16.0
-			var dx := -12.0 if right else 12.0
-			draw_colored_polygon(PackedVector2Array([Vector2(ex, y), Vector2(ex + dx, y - 9), Vector2(ex + dx, y + 9)]), t[1])
-			var label := "Ziel %s" % view.dist(absf(gap))
-			if not ship.grounded:
-				label += "   Landung %s daneben" % view.dist(absf(forecast - t[0]))
-			view.text(self, Vector2(34, y + 5), label, 14, t[1], HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT, size.x - 68)
-		y += 26.0
 
 
 func _to_screen(px: float, py: float, camx: float, camy: float, ux: float, uy: float, s: float, c: Vector2) -> Vector2:
 	var dx := px - camx
 	var dy := py - camy
 	return c + Vector2(dx * uy - dy * ux, -(dx * ux + dy * uy)) * s
+
+
+const MAP_TOP := 160.0              # Platz für die Felder der Anzeige
 
 
 ## Karte. Beim Hineinzoomen wandert der Mittelpunkt vom Himmelskörper zur Rakete.
@@ -511,12 +617,13 @@ func _draw_map() -> void:
 		elif reach > Ship.MOON_DIST * 0.4:
 			reach = maxf(reach, Ship.MOON_DIST * 1.05)
 	reach = minf(reach, Ship.MOON_DIST * 1.3)
-	var want := minf(size.x, size.y - 160.0) * 0.46 / reach * map_zoom
+	var room := map_low - map_top
+	var want := minf(size.x, room) * 0.46 / reach * map_zoom
 	map_scale = exp(lerpf(log(map_scale), log(want), 0.2))
 	var s := map_scale
 	var follow := smoothstep(1.3, 4.0, map_zoom)
 	var focus := Vector2(ship.x, ship.y) * follow + map_pan
-	var c := size / 2.0 + Vector2(0, 20) + Vector2(-focus.x, focus.y) * s
+	var c := Vector2(size.x * 0.5, map_top + room * 0.5) + Vector2(-focus.x, focus.y) * s
 
 	if ship.body == 0:
 		_circle(c, (Ship.RADIUS[0] + Ship.ATMO) * s, Color(0.36, 0.66, 0.91, 0.2))
@@ -537,16 +644,16 @@ func _draw_map() -> void:
 			var tp := c + Vector2(st[0], -st[1]) * s
 			draw_rect(Rect2(tp - Vector2(4, 4), Vector2(8, 8)), Color(TARGET, 1.0 if chosen else 0.5))
 			if chosen or map_zoom > 1.5:
-				view.text(self, tp + Vector2(8, 4), Ship.TARGETS[id]["name"], 12, Color(TARGET, 0.9))
-		_path(ship.path_earth, c, s, view.color)
+				Widgets.plate(self, tp + Vector2(10, -11), Ship.TARGETS[id]["name"], TARGET)
+		_path(ship.path_earth, c, s, view.color, true)
 		var window := ship.window_time() if ship.computer_level() >= 2 else INF
 		if window < INF:
 			var o := ship.orbit()
 			var r1: float = (o[0] + o[1]) * 0.5 + Ship.RADIUS[0]
 			var a := atan2(ship.y, ship.x) - sqrt(Ship.MU[0] / (r1 * r1 * r1)) * window
 			var bp := c + Vector2(cos(a), -sin(a)) * r1 * s
-			draw_arc(bp, 7.0, 0, TAU, 24, GOLD, 2.5)
-			view.text(self, bp + Vector2(11, 5), "hier zünden", 12, GOLD)
+			draw_arc(bp, 7.0, 0, TAU, 24, TEXT, 2.5)
+			Widgets.plate(self, bp + Vector2(12, -11), "hier zünden")
 		if not ship.encounter.is_empty():
 			var ep := c + Vector2(ship.encounter[0], -ship.encounter[1]) * s
 			_circle(ep, maxf(Ship.RADIUS[1] * s, 3.0), Color(1, 1, 1, 0.35))
@@ -555,20 +662,12 @@ func _draw_map() -> void:
 	else:
 		_circle(c, Ship.RADIUS[1] * s, Style.MOON)
 		_draw_contract_rings(c, s)
-		_path(ship.path_moon, c, s, view.color)
+		_path(ship.path_moon, c, s, view.color, true)
 
 	var pos := c + Vector2(ship.x, -ship.y) * s
 	var dir := Vector2(cos(ship.ang), -sin(ship.ang))
-	draw_colored_polygon(PackedVector2Array([pos + dir * 12.0, pos - dir * 7.0 + dir.orthogonal() * 7.0, pos - dir * 7.0 - dir.orthogonal() * 7.0]), Color.WHITE)
-
-	var info := ""
-	if not ship.encounter.is_empty():
-		info = "Mondbegegnung! " + ("Kurs: Aufschlag" if ship.path_impact else "Vorbeiflug in %s" % view.dist(ship.path_moon_pe))
-	elif ship.target != "mond" and ship.closest_dist < 60000.0:
-		info = "Nächste Annäherung: %s mit %d m/s" % [view.dist(ship.closest_dist), int(ship.closest_speed)]
-	if info != "":
-		view.text(self, Vector2(0, 128), info, 16, GOOD, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	view.text(self, Vector2(0, 148), "Ziel: %s (%s)   Zoom: %s   Bewegen: %s" % [Ship.TARGETS[ship.target]["name"], view.labels()["target"], view.labels()["zoom"], view.labels()["pan"]], 12, DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	draw_line(pos, pos + dir * 20.0, TEXT, 2.5)
+	Widgets.player_sign(self, pos, 8.0, view.player, true, TEXT)
 
 
 ## Zielbahnen angehefteter Satellitenaufträge.
@@ -621,152 +720,29 @@ func _ring(pos: Vector2, r: float, col: Color) -> void:
 	draw_arc(pos, r, a - span, a + span, 48, col, 1.0)
 
 
-func _path(path: PackedVector2Array, origin: Vector2, s: float, col: Color) -> void:
+## own = eigene Bahn: trägt in der Mitte das Zeichen des Spielers.
+func _path(path: PackedVector2Array, origin: Vector2, s: float, col: Color, own := false) -> void:
 	if path.size() < 2:
 		return
 	var pts := PackedVector2Array()
 	for p in path:
 		pts.append(origin + Vector2(p.x, -p.y) * s)
 	draw_polyline(pts, col, 2.0)
+	if own and pts.size() > 8:
+		Widgets.player_sign(self, pts[int(pts.size() / 2.0)], 5.0, view.player)
 
 
-# --- Instrumente ------------------------------------------------------------------
-
-func _draw_hud() -> void:
-	var ship: Ship = view.ship
-	var l: Dictionary = view.labels()
-	draw_rect(Rect2(0, 0, size.x, 104), Color(0.03, 0.05, 0.09, 0.78))
-	draw_rect(Rect2(0, 102, size.x, 2), view.color)
-	var o := ship.orbit()
-	var vs := ship.vertical_speed()
-	view.text(self, Vector2(14, 26), "Höhe  " + view.dist(maxf(0.0, ship.altitude())), 19)
-	view.text(self, Vector2(14, 50), "Tempo  %d m/s" % int(ship.speed()), 17)
-	view.text(self, Vector2(14, 72), "Steigen  %+.1f m/s" % vs, 15, BAD if vs < -6.0 and ship.altitude() < 3000.0 else DIM)
-	var clock: String = "Simulator" if view.simulation else Campaign.date_text(view.mission.clock(ship))
-	view.text(self, Vector2(14, 93), clock, 14, GOLD)
-	var x1 := size.x * 0.35
-	view.text(self, Vector2(x1, 26), "Apoapsis  " + view.dist(o[0]), 15)
-	view.text(self, Vector2(x1, 48), "Periapsis  " + view.dist(o[1]), 15, GOOD if o[1] > (Ship.ATMO if ship.body == 0 else 0.0) else TEXT)
-	view.text(self, Vector2(x1, 70), "Δv übrig  %d m/s" % int(ship.delta_v()), 15)
-	view.text(self, Vector2(x1, 93), "Lage: " + Ship.SAS_NAMES[ship.sas], 14, DIM)
-	var x2 := size.x * 0.68
-	var bw := size.x - x2 - 14.0
-	var seg := ship.bottom()
-	var fuel: float = Parts.seg_fuel(seg) / maxf(seg["fuel_max"] + (seg["side_max"] if seg["sides"] > 0 else 0.0), 0.001)
-	_bar(Rect2(x2, 12, bw, 18), fuel, GOOD if fuel > 0.25 else BAD, "Treibstoff")
-	_bar(Rect2(x2, 36, bw, 18), ship.throttle, Color("ff9a3d"), "Schub %d %%" % int(ship.throttle * 100.0))
-	view.text(self, Vector2(x2, 74), "Stufen: %d" % ship.segs.size(), 14)
-	var gas := 0.0
-	var gas_max := 0.0
-	for g in ship.segs:
-		gas += g["gas"]
-		gas_max += g["gas_max"]
-	if gas_max > 0.0:
-		_bar(Rect2(x2 + 80, 61, bw - 80, 16), gas / gas_max, Color("9ec5ff"), "Düsen")
-	_draw_brake(ship, Rect2(x2, 80, bw, 18), vs)
-
-	if ship.has_afterburner() and ship.thrust_now > 0.0:
-		view.text(self, Vector2(0, size.y - 78), "Nachbrenner bereit: bei Vollgas %s nochmal drücken" % ("W" if view.player == 0 else ("RT" if Controls.has_pad() else "Hoch")), 14, Color("ff9a3d"), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	elif ship.after_left > 0.0:
-		_bar(Rect2(size.x * 0.3, size.y - 96, size.x * 0.4, 18), ship.after_left / 10.0, Color("ff6a2d"), "NACHBRENNER")
-	_draw_heat(ship)
-	# Aufträge
-	var y := 172.0 if show_map else 126.0
-	if not view.simulation:
-		for c in _tracked():
-			var p: Array = view.mission.progress_text(c, ship)
-			view.text(self, Vector2(14, y), ("✓ " if p[1] else "• ") + p[0], 13, GOOD if p[1] else Color(TEXT, 0.85))
-			y += 18.0
-		view.text(self, Vector2(14, y), "Duell: " + _duel_line(ship), 13, Style.DUEL)
-
-	var plan := ship.dock_plan()
-	if plan.is_empty():
-		plan = ship.nav_plan()
-	nav_box = 0.0
-	if not plan.is_empty() and ship.skip_left <= 0.0 and not ship.finishing:
-		nav_box = 1.0
-		var box := Rect2(size.x * 0.5 - 230, size.y - 146, 460, 46)
-		draw_rect(box, Color(0.03, 0.05, 0.09, 0.85))
-		draw_rect(box, GOLD if plan[2] else TARGET, false, 2.0 if plan[2] else 1.0)
-		view.text(self, box.position + Vector2(0, 20), plan[0], 17, GOLD if plan[2] else TEXT, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
-		view.text(self, box.position + Vector2(0, 38), plan[1], 13, DIM, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
-
-	if not ship.ignited:
-		view.text(self, Vector2(0, size.y - 96), "%s: ZÜNDEN" % l["ok"], 30, GOLD, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	draw_rect(Rect2(0, size.y - 76, size.x, 76), Color(0.03, 0.05, 0.09, 0.7))
-	var hint := ""
-	if ship.finishing:
-		hint = "Flug wird abgeschlossen ..."
-	elif ship.skip_left > 0.0:
-		hint = "Vorspulen ..."
-	elif ship.hands_off():
-		hint = "%s: Flug abschließen" % l["skip"] + (" (Vorsicht, Hitze!)" if ship.heat_forecast >= 0.95 and not ship.heat_proof else "")
-	elif ship.escaping() and ship.delta_v() < 1.0 and ship.next_event().is_empty():
-		hint = "Verlässt die Erde für immer: %s halten zum Beenden" % l["abort"]
-	elif ship.can_warp():
-		var e := ship.next_event()
-		if not e.is_empty():
-			hint = "%s: vorspulen zu %s (in %d:%02d)" % [l["skip"], e[0], int(e[1]) / 60, int(e[1]) % 60]
-	var weather: Dictionary = view.camp.find("s_weather")
-	if hint == "" and not view.simulation and view.camp.is_open(weather, view.player) and ship.max_alt < 2000.0 and ship.outcome == "":
-		hint = "Erster Auftrag: Vollgas, nicht lenken. Ab 2 km gibt es Wetterdaten"
-	view.text(self, Vector2(0, size.y - 55), hint, 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	view.text(self, Vector2(12, size.y - 31), "%s: Schub  %s: Drehen  %s: Stufe/Schirm  %s: Karte  %s: Zoom" % [l["thr"], l["turn"], l["ok"], l["map"], l["zoom"]], 13, DIM, HORIZONTAL_ALIGNMENT_LEFT, size.x - 24)
-	view.text(self, Vector2(12, size.y - 11), "%s: Lagehilfe  %s: Ziel  %s: Satellit  %s halten: Zeitraffer  %s halten: beenden" % [l["sas"], l["target"], l["payload"], l["hold"], l["abort"]], 13, DIM, HORIZONTAL_ALIGNMENT_LEFT, size.x - 24)
-	if abort_hold > 0.0:
-		_bar(Rect2(size.x * 0.3, size.y * 0.6, size.x * 0.4, 20), abort_hold, BAD, "Flug beenden")
-
-
-## Hitzebalken und Warnung vor dem nächsten Eintritt.
-func _draw_heat(ship: Ship) -> void:
-	var y := size.y * 0.67
-	if ship.heat > 0.05 and ship.outcome == "":
-		_bar(Rect2(size.x * 0.3, y, size.x * 0.4, 20), ship.heat, BAD if ship.heat > 0.7 else Color("ff9a3d"), "Hitze %d %%" % int(ship.heat * 100.0))
-	var f := ship.heat_forecast
-	if f < 0.5 or ship.heat_proof or ship.outcome != "" or ship.thrust_now > 0.0 and ship.vertical_speed() > 0.0:
-		return
-	var warning := "Wiedereintritt: etwa %d %% Hitze" % (roundi(f * 10.0) * 10)
-	if f >= 0.95:
-		warning += ". Vorher bremsen" + (" oder Ballast abwerfen!" if ship.segs.size() > 1 else "!")
-	view.text(self, Vector2(0, y - 10), warning, 16, BAD if f >= 0.95 else GOLD, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-
-
-func _duel_line(ship: Ship) -> String:
-	var d: Dictionary = view.camp.duel
-	var rival: String = Campaign.duel_score(d, d["scores"][1 - view.player])
-	var now := ""
-	match d["kind"]:
-		"light": now = "Höhe %s" % view.dist(ship.max_alt) if ship.start_mass <= d["limit"] + 0.0001 else "zu schwer (max. %.1f t)" % d["limit"]
-		"soft": now = "ohne Schirm sanft landen" if not ship.used_chute else "Schirm benutzt"
-		"sprint": now = "%.1f s bis 10 km" % (ship.time_10km if ship.time_10km > 0.0 else ship.t)
-		"spot": now = "Ziel " + Campaign.place(d["pos"])
-	return "%s   Rivale: %s" % [now, rival]
-
-
-## Angeheftete Aufträge, sonst die ersten passenden vom Brett.
-func _tracked() -> Array:
+## Angeheftete Aufträge, sonst die ersten passenden vom Brett. Im All zuerst die, die man dort erfüllt.
+func tracked() -> Array:
 	var open: Array = view.camp.open_contracts(view.player)
 	var pinned := open.filter(func(c: Dictionary) -> bool: return c["id"] in view.prog.pins)
 	if not pinned.is_empty():
 		return pinned
 	open = open.filter(func(c: Dictionary) -> bool: return c["id"] != "moon")
-	open.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["expires"] > b["expires"] if a["expires"] != b["expires"] else a["money"] < b["money"])
+	var space: bool = not view.ship.in_atmosphere() or view.ship.body == 1
+	open.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var away: bool = a["type"] in SPACE_TYPES
+		if space and away != (b["type"] in SPACE_TYPES):
+			return away
+		return a["expires"] > b["expires"] if a["expires"] != b["expires"] else a["money"] < b["money"])
 	return open.slice(0, 4)
-
-
-## Bremsanzeige: wie viel der Resthöhe der Bremsweg bei Vollgas braucht.
-func _draw_brake(ship: Ship, r: Rect2, vs: float) -> void:
-	if vs > -3.0 or ship.altitude() > (3000.0 if ship.body == 0 else 30000.0) or ship.chute_open > 0.0 or ship.delta_v() < 1.0:
-		return
-	var out := Parts.engine_output(ship.bottom(), ship.levels, ship.air())
-	var a: float = out[0] / Parts.total_mass(ship.segs) - ship.local_gravity()
-	if a <= 0.1:
-		return
-	var need := ship.speed() * ship.speed() / (2.0 * a) / maxf(ship.altitude(), 1.0)
-	_bar(r, need, BAD if need > 0.75 else (GOLD if need > 0.5 else GOOD), "JETZT BREMSEN" if need > 0.75 else "Bremsweg %d %%" % int(need * 100.0))
-
-
-func _bar(r: Rect2, value: float, col: Color, label: String) -> void:
-	draw_rect(r, Color(1, 1, 1, 0.12))
-	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(value, 0.0, 1.0), r.size.y)), Color(col, 0.75))
-	view.text(self, r.position + Vector2(6, r.size.y - 4.5), label, 13)

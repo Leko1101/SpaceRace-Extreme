@@ -68,7 +68,8 @@ func bildschirme() -> void:
 	# Sturm: der eigene Tag ist gesperrt
 	main.camp.events[0] = "sturm"; main.camp.events[1] = "messe"
 	main.views[0].hangar.set_tab(0); await tap("p0_start"); await wait(0.1); await shot("b5_sturm"); main.camp.events.erase(0)
-	main.camp.skip_week(0); main.camp.skip_week(1); await wait(2.5); await shot("b6_wochenbericht")
+	main.camp.skip_week(0); main.views[0].launch(); await wait(0.1); await tap("p0_ok"); await wait(1.5); await shot("c8_simulator")
+	await hold("p0_abort", 1.2); main.camp.skip_week(1); await wait(2.5); await shot("b6_wochenbericht")
 	await fresh()
 	var s = await launch(["kapsel", "tank_s", "funke"], TWO_STAGES)
 	put(s[0], 0, 0.0, 100001.0, 0.0, -40.0); put(s[1], 0, 0.0, 100001.0, 0.0, -2.0); s[1].max_alt = 23000.0
@@ -92,7 +93,7 @@ func start() -> void:
 	Input.action_press("p0_abort"); await wait(0.5); await shot("c6_flug_beenden"); Input.action_release("p0_abort")
 	# Schwerer Flug mit den längsten Texten
 	for id in ["s_rescue", "s_salvage", "s_zero", "s_station"]:
-		if not main.camp.find(id).is_empty() and not id in main.camp.progs[1].pins: main.camp.progs[1].pins.append(id)
+		if not main.camp.find(id).is_empty(): main.camp.find(id)["req"] = []; main.camp.progs[1].pins.append(id)
 	await wait(0.3); await shot("c7_viele_auftraege")
 
 func all() -> void:

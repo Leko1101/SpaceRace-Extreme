@@ -49,7 +49,8 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 |---|---|
 | `main.gd` | Split screen, state machine (`titel, spiel, bericht, auswahl, sieg, pause`), save and load |
 | `player_view.gd` | One screen half, switches between `hangar`, `flug` and `ergebnis`, starts and settles flights |
-| `hangar.gd` / `flight.gd` | Workshop, lab, contracts, market and forge tabs / flight view, map and HUD |
+| `hangar.gd` / `flight.gd` | Workshop, lab, contracts, market and forge tabs / flight view, map and camera |
+| `hud.gd` | Flight display: instruments, contracts, messages, key help per flight phase. Draws on `flight`, after the world |
 | `draft.gd` / `menu.gd` | Monday contract draft and sealed tender / title and pause menu |
 | `ship.gd` | Flight simulation: orbits, staging, heat, docking, autopilot, trajectory prediction |
 | `mission.gd` | Checks contract conditions during a flight |

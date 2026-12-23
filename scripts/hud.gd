@@ -1,0 +1,421 @@
+extends RefCounted
+## Instrumente der Flugansicht. Alles liegt auf Feldern am Rand, die Mitte bleibt für die Rakete frei.
+## Oben: große Werte, darunter Aufträge (links) und Bahn (rechts). Unten: Ansagen, Warnungen und Tastenhilfe.
+
+const Parts = preload("res://scripts/parts.gd")
+const Ship = preload("res://scripts/ship.gd")
+const Campaign = preload("res://scripts/campaign.gd")
+const Controls = preload("res://scripts/controls.gd")
+const Style = preload("res://scripts/style.gd")
+const W = preload("res://scripts/widgets.gd")
+
+const STRIP := 80.0                 # Höhe der Leiste mit den großen Werten
+const HELP_TIME := 7.0              # so lange bleibt die Tastenhilfe nach einem Phasenwechsel stehen
+const TOAST_WIDTH := 200.0
+const G := Style.GAP
+
+## Tastenhilfe je Flugphase: [Taste in Controls.LABELS, Text]
+const HELP := {
+	"rampe": [["ok", "Zünden"], ["thr", "Schub"], ["turn", "Drehen"], ["zoom", "Zoom"]],
+	"aufstieg": [["turn", "Drehen"], ["thr", "Schub"], ["ok", "Stufe, Schirm"], ["map", "Karte"]],
+	"all": [["map", "Karte"], ["skip", "Vorspulen"], ["hold", "halten: Zeitraffer"], ["target", "Ziel"], ["sas", "Lagehilfe"]],
+	"docken": [["sas", "Lagehilfe"], ["thr", "Schub"], ["turn", "Drehen"], ["target", "Ziel"], ["zoom", "Zoom"]],
+	"abstieg": [["ok", "Stufe, Schirm"], ["turn", "Drehen"], ["thr", "Schub"]],
+	"mond": [["thr", "Bremsen"], ["turn", "Drehen"], ["sas", "Lagehilfe"], ["zoom", "Zoom"]],
+	"karte": [["map", "zurück"], ["target", "Ziel"], ["zoom", "Zoom"], ["pan", "Verschieben"]],
+	"alle": [["ok", "Stufe, Schirm"], ["thr", "Schub"], ["turn", "Drehen"], ["sas", "Lagehilfe"], ["target", "Ziel"], ["map", "Karte"], ["zoom", "Zoom"], ["skip", "Vorspulen"], ["hold", "halten: Zeitraffer"], ["payload", "Satellit"], ["abort", "halten: Flug beenden"]],
+}
+
+var flight                          # flight.gd (ohne Typ wegen gegenseitigem Laden)
+var view
+var phase := "rampe"
+var seen := {}                      # Phasen, deren Tasten in diesem Flug schon gezeigt wurden
+var help_left := 0.0
+var help_all := false
+var toast_y := 0.0                  # Unterkante der Meldungen, die Karte beginnt darunter
+var left_y := 0.0                   # hier geht es unter den Feldern links und rechts weiter
+var right_y := 0.0
+var bottom_y := 0.0                 # oberste belegte Zeile unten
+var row_end := 0.0                  # rechte Grenze der untersten Zeile, dort steht der Hinweis auf die Hilfe
+
+
+func begin() -> void:
+	phase = "rampe"
+	seen = {}
+	help_left = 0.0
+	help_all = false
+
+
+func step(delta: float) -> void:
+	help_left = maxf(0.0, help_left - delta)
+	var now := _phase(view.ship)
+	if now != phase:
+		phase = now
+		if not seen.has(now):
+			seen[now] = true
+			help_left = HELP_TIME
+			help_all = false
+
+
+## Holt die ganze Tastenhilfe zurück oder blendet sie wieder aus.
+func toggle_help() -> void:
+	help_all = help_left <= 0.0 or not help_all
+	help_left = HELP_TIME * 2.0 if help_all else 0.0
+
+
+func _phase(ship: Ship) -> String:
+	if not ship.ignited:
+		return "rampe"
+	if flight.show_map:
+		return "karte"
+	if ship.body == 1:
+		return "mond"
+	if docking(ship):
+		return "docken"
+	if not ship.in_atmosphere():
+		return "all"
+	return "aufstieg" if ship.vertical_speed() >= 0.0 or ship.thrust_now > 0.0 else "abstieg"
+
+
+## Nah genug an Station, Wrack oder Notruf, dass die Mitte ganz frei bleiben soll.
+func docking(ship: Ship) -> bool:
+	if ship.body != 0 or ship.target == "mond" or ship.in_atmosphere():
+		return false
+	return ship.target_relative(ship.target)[4] < 20000.0
+
+
+# --- Zeichnen --------------------------------------------------------------------------------
+
+func draw() -> void:
+	var ship: Ship = view.ship
+	var small: bool = flight.show_map or docking(ship)
+	_draw_strip(ship)
+	left_y = STRIP + 2.0 + G
+	right_y = left_y
+	if not view.simulation:
+		_draw_contracts(ship, small)
+	if flight.show_map:
+		_draw_course(ship)
+	_draw_orbit(ship)
+	if ship.body == 0 and ship.altitude() < 60000.0 and not flight.show_map and ship.outcome == "":
+		_draw_spots(ship)
+	_draw_toasts(small)
+	_draw_bottom(ship)
+
+
+func _value(x: float, label: String, value: String, col := Style.TEXT) -> void:
+	W.text(flight, Vector2(x, 20), label, Style.SMALL, Style.DIM)
+	W.text(flight, Vector2(x, 47), value, Style.LARGE, col)
+
+
+## Die drei wichtigsten Werte groß, dazu Spieler, Uhr, Schub und Stufen.
+func _draw_strip(ship: Ship) -> void:
+	var width: float = flight.size.x
+	flight.draw_rect(Rect2(0, 0, width, STRIP), Style.FIELD)
+	flight.draw_rect(Rect2(0, STRIP, width, 2), view.color)
+	W.player_sign(flight, Vector2(20, 16), 8.0, view.player)
+	W.text(flight, Vector2(36, 22), "Spieler %d" % (view.player + 1), Style.MEDIUM, view.color)
+	W.text(flight, Vector2(12, 45), "Simulator" if view.simulation else Campaign.date_text(view.mission.clock(ship)), Style.SMALL)
+	W.text(flight, Vector2(12, 67), "%d Stufe%s" % [ship.segs.size(), "" if ship.segs.size() == 1 else "n"], Style.SMALL, Style.DIM)
+	var x0 := 136.0
+	var col := (width - x0 - 12.0) / 3.0
+	var vs := ship.vertical_speed()
+	var falling := vs < -6.0 and ship.altitude() < 3000.0 and ship.chute_open < 0.5
+	_value(x0, "Höhe", view.dist(maxf(0.0, ship.altitude())))
+	W.text(flight, Vector2(x0, 67), "%s %.1f m/s" % ["sinkt" if vs < -0.05 else "steigt", absf(vs)], Style.SMALL, Style.BAD if falling else Style.DIM)
+	_value(x0 + col, "Tempo", "%d m/s" % int(ship.speed()))
+	W.text(flight, Vector2(x0 + col, 67), "Schub", Style.SMALL, Style.DIM)
+	W.bar(flight, Rect2(x0 + col + 48, 58, col - 64, 10), ship.throttle, Style.TEXT)
+	var seg := ship.bottom()
+	var fuel: float = Parts.seg_fuel(seg) / maxf(seg["fuel_max"] + (seg["side_max"] if seg["sides"] > 0 else 0.0), 0.001)
+	_value(x0 + 2.0 * col, "Treibstoff", "%d %%" % ceili(fuel * 100.0), Style.TEXT if fuel > 0.25 else Style.BAD)
+	W.bar(flight, Rect2(x0 + 2.0 * col, 58, col, 10), fuel, Style.GOOD if fuel > 0.25 else Style.BAD)
+
+
+## Zustand eines Auftrags für die Anzeige. Der Haken aus mission.gd heißt nur, dass die Flugbedingung erfüllt ist:
+## Bei Rückkehraufträgen fehlt dann noch die Landung, und ohne Kapsel sind sie gar nicht zu schaffen.
+func _state(c: Dictionary, p: Array) -> String:
+	if not p[1]:
+		return "offen"
+	return "landen" if c.get("ret", false) else "fertig"
+
+
+## Der Auftrag, der gerade zählt, ausführlich. Der Rest nur mit Zeichen und Namen.
+func _draw_contracts(ship: Ship, small: bool) -> void:
+	var list: Array = []
+	for c in flight.tracked():
+		var p: Array = view.mission.progress_text(c, ship)
+		var what: String = p[0].trim_prefix(c["name"]).lstrip(" :")
+		list.append([c["name"], what if what != "" else Campaign.describe(c), _state(c, p)])
+	var first := 0
+	for want in ["fehlt", "fertig", "landen", "offen"]:
+		for i in range(list.size() - 1, -1, -1):
+			if list[i][2] == want:
+				first = i
+	var width: float = flight.size.x * 0.5 - G * 1.5
+	var r := Rect2(G, left_y, width, 28)
+	if not small:
+		r.size.y = (26.0 if list.is_empty() else (48.0 if list.size() == 1 else 68.0)) + (20.0 if not list.is_empty() else 0.0)
+	elif list.is_empty():
+		return
+	W.field(flight, r)
+	left_y = r.end.y + G
+	var y := r.position.y
+	if not list.is_empty():
+		var main: Array = list[first]
+		var tone: Color = {"fehlt": Style.BAD, "offen": Style.TEXT}.get(main[2], Style.GOOD)
+		W.mark(flight, Vector2(r.position.x + 14, y + 14), main[2])
+		if small:
+			var w := W.text_width(main[0], Style.SMALL)
+			W.text(flight, Vector2(r.position.x + 28, y + 19), main[0], Style.SMALL, tone)
+			W.text(flight, Vector2(r.position.x + 36 + w, y + 19), W.fit(main[1], Style.SMALL, width - w - 44), Style.SMALL, Style.DIM)
+			return
+		W.text(flight, Vector2(r.position.x + 28, y + 20), W.fit(main[0], Style.MEDIUM, width - 36), Style.MEDIUM, tone)
+		W.text(flight, Vector2(r.position.x + 28, y + 39), W.fit(main[1], Style.SMALL, width - 36), Style.SMALL)
+		y += 48.0
+		if list.size() > 1:
+			list.remove_at(first)
+			_draw_rest(list, Vector2(r.position.x + 14, y + 6), r.end.x - G)
+			y += 20.0
+	W.text(flight, Vector2(r.position.x + 8, y + 12 + (5 if list.is_empty() else 0)), W.fit("Duell: " + _duel_line(ship), Style.SMALL, width - 16), Style.SMALL, Style.DUEL)
+
+
+## Weitere Aufträge in einer Zeile. Was nicht hineinpasst, wird nur gezählt.
+func _draw_rest(list: Array, at: Vector2, end: float) -> void:
+	for i in list.size():
+		var w := W.text_width(list[i][0], Style.SMALL)
+		var room := end - at.x - (0.0 if i == list.size() - 1 else 32.0)
+		if w + 12.0 > room:
+			W.text(flight, at + Vector2(-6, 5), "+%d" % (list.size() - i), Style.SMALL, Style.DIM)
+			return
+		W.mark(flight, at, list[i][2])
+		W.text(flight, at + Vector2(12, 5), list[i][0], Style.SMALL, Style.DIM)
+		at.x += w + 32.0
+
+
+func _duel_line(ship: Ship) -> String:
+	var d: Dictionary = view.camp.duel
+	var now := ""
+	match d["kind"]:
+		"light": now = "Höhe %s" % view.dist(ship.max_alt) if ship.start_mass <= d["limit"] + 0.0001 else "zu schwer (max. %.1f t)" % d["limit"]
+		"soft": now = "sanft ohne Schirm" if not ship.used_chute else "Schirm benutzt"
+		"sprint": now = "%.1f s bis 10 km" % (ship.time_10km if ship.time_10km > 0.0 else ship.t)
+		"spot": now = "Ziel " + Campaign.place(d["pos"]).trim_suffix(" der Rampe")
+	var rival: float = d["scores"][1 - view.player]
+	return now + (", Rivale %s" % Campaign.duel_score(d, rival) if rival >= 0.0 else "")
+
+
+## In der Karte: was der Kurs am Ziel ergibt.
+func _draw_course(ship: Ship) -> void:
+	var info := ""
+	if not ship.encounter.is_empty():
+		info = "Mondbegegnung: " + ("Kurs trifft den Mond" if ship.path_impact else "Vorbeiflug in %s" % view.dist(ship.path_moon_pe))
+	elif ship.target != "mond" and ship.closest_dist < 60000.0:
+		info = "Annäherung auf %s mit %d m/s" % [view.dist(ship.closest_dist), int(ship.closest_speed)]
+	if info == "":
+		return
+	var r := Rect2(G, left_y, flight.size.x * 0.5 - G * 1.5, 28)
+	W.field(flight, r)
+	W.text(flight, r.position + Vector2(8, 19), W.fit(info, Style.SMALL, r.size.x - 16), Style.SMALL, Style.GOOD)
+	left_y = r.end.y + G
+
+
+## Bahnwerte, jeder erst dann, wenn er etwas nützt.
+func _draw_orbit(ship: Ship) -> void:
+	if ship.grounded:
+		return
+	var space := not ship.in_atmosphere() or ship.body == 1
+	var o := ship.orbit()
+	var rows: Array = [["Δv übrig", "%d m/s" % int(ship.delta_v()), Style.TEXT]]
+	if o[0] > 1000.0 or flight.show_map:
+		rows.append(["Apoapsis", view.dist(o[0]), Style.TEXT])
+	if space or o[0] > Ship.ATMO or flight.show_map:
+		rows.append(["Periapsis", view.dist(o[1]), Style.GOOD if o[1] > (Ship.ATMO if ship.body == 0 else 0.0) else Style.TEXT])
+	if ship.has_computer():
+		rows.append(["Lage", Ship.SAS_NAMES[ship.sas], Style.TEXT])
+	if flight.show_map or (space and ship.body == 0 and ship.target != "mond"):
+		rows.append(["Ziel", Ship.TARGETS[ship.target]["name"], Style.TARGET])
+	var gas := 0.0
+	var gas_max := 0.0
+	for g in ship.segs:
+		gas += g["gas"]
+		gas_max += g["gas_max"]
+	if gas_max > 0.0 and space:
+		rows.append(["Düsen", "%d %%" % ceili(gas / gas_max * 100.0), Style.TEXT])
+	var width: float = flight.size.x * 0.5 - G * 1.5
+	var r := Rect2(flight.size.x * 0.5 + G * 0.5, right_y, width, 8.0 + 20.0 * ceili(rows.size() / 2.0))
+	W.field(flight, r)
+	right_y = r.end.y + G
+	var cell := (width - 32.0) * 0.5
+	for i in rows.size():
+		var at := r.position + Vector2(8.0 + (i % 2) * (cell + 16.0), 19.0 + 20.0 * int(i / 2.0))
+		W.text(flight, at, rows[i][0], Style.SMALL, Style.DIM)
+		W.text(flight, at, rows[i][1], Style.SMALL, rows[i][2], HORIZONTAL_ALIGNMENT_RIGHT, cell)
+
+
+## Richtung und Abstand zu den Landezielen, je nach Seite am linken oder rechten Rand.
+func _draw_spots(ship: Ship) -> void:
+	for t in flight.spot_targets():
+		var gap: float = t[0] - ship.ground_pos()
+		var right := gap > 0.0
+		var line := "" if ship.grounded else "Landung %s daneben" % view.dist(absf(flight.forecast - t[0]))
+		var width := maxf(W.text_width(line, Style.SMALL), 90.0) + 40.0
+		var h := 28.0 if line == "" else 46.0
+		var r := Rect2(flight.size.x - G - width if right else G, right_y if right else left_y, width, h)
+		W.field(flight, r)
+		var tip := Vector2(r.end.x - 8.0 if right else r.position.x + 8.0, r.get_center().y)
+		var back := -12.0 if right else 12.0
+		flight.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(back, -8), tip + Vector2(back, 8)]), t[1])
+		var x := r.position.x + (8.0 if right else 28.0)
+		W.text(flight, Vector2(x, r.position.y + 19), "Ziel %s" % view.dist(absf(gap)), Style.SMALL, t[1])
+		W.text(flight, Vector2(x, r.position.y + 37), line, Style.SMALL)
+		if right:
+			right_y = r.end.y + G
+		else:
+			left_y = r.end.y + G
+
+
+## Meldungen links unter den Aufträgen, die neueste oben. Gleiche Meldungen werden zusammengefasst.
+## In Karte und beim Andocken breiter und flacher, damit sie über Planet und Ziel bleiben.
+func _draw_toasts(small: bool) -> void:
+	var y := left_y
+	var width: float = flight.size.x * 0.5 - G * 1.5 if small else TOAST_WIDTH
+	var end: float = left_y + (40.0 if flight.show_map else 60.0) if small else flight.size.y * 0.55
+	var shown := {}
+	for t in view.toasts:
+		shown[t[0]] = shown.get(t[0], 0) + 1
+	var done := {}
+	for i in range(view.toasts.size() - 1, -1, -1):
+		var t: Array = view.toasts[i]
+		if done.has(t[0]) or y > end:
+			continue
+		done[t[0]] = true
+		y += W.toast(flight, Vector2(G, y), width, t[0] + (" (%d×)" % shown[t[0]] if shown[t[0]] > 1 else ""), view.color, clampf(t[1], 0.0, 1.0)) + 4.0
+	toast_y = y
+
+
+# --- Unterer Rand: von unten nach oben gestapelt ------------------------------------------------
+
+func _row(h: float, width: float, edge := Color(1, 1, 1, 0.08), line := 1.0) -> Rect2:
+	var r := Rect2(maxf(minf((flight.size.x - width) * 0.5, row_end - width), G), bottom_y - h, width, h)
+	row_end = flight.size.x - G
+	W.field(flight, r, edge, line)
+	bottom_y = r.position.y - 6.0
+	return r
+
+
+## Beschrifteter Balken. label steht neben der Füllung, damit es immer lesbar ist.
+func _gauge(label: String, part: float, col: Color, loud := false) -> void:
+	var r := _row(30.0, minf(flight.size.x - 2.0 * G, 400.0), col if loud else Color(1, 1, 1, 0.08), 2.0 if loud else 1.0)
+	W.text(flight, r.position + Vector2(10, 21), label, Style.MEDIUM if loud else Style.SMALL, col if loud else Style.TEXT)
+	W.bar(flight, Rect2(r.position + Vector2(172, 9), Vector2(r.size.x - 184, 12)), part, col)
+
+
+## Aufforderung mit Tastensymbol davor.
+func _prompt(k: String, s: String, px: int, h: float) -> void:
+	var kw := W.key_width(k) + 10.0 if k != "" else 0.0
+	var tw := W.text_width(s, px)
+	var r := _row(h, kw + tw + 32.0)
+	if k != "":
+		W.key(flight, r.position + Vector2(16, (h - 22.0) * 0.5), k)
+	W.text(flight, r.position + Vector2(16 + kw, h * 0.5 + px * 0.36), s, px)
+
+
+func _draw_bottom(ship: Ship) -> void:
+	bottom_y = flight.size.y - G
+	row_end = flight.size.x - G
+	var l: Dictionary = view.labels()
+	_draw_help(ship, l)
+	var hint := _hint(ship, l)
+	if hint[1] != "":
+		_prompt(hint[0], hint[1], Style.MEDIUM, 32.0)
+
+	var plan := ship.dock_plan()
+	if plan.is_empty():
+		plan = ship.nav_plan()
+	if not plan.is_empty() and ship.skip_left <= 0.0 and not ship.finishing:
+		var need := maxf(W.text_width(plan[0], Style.MEDIUM), W.text_width(plan[1], Style.SMALL)) + 32.0
+		var r := _row(50.0, minf(need, flight.size.x - 2.0 * G), Style.TEXT if plan[2] else Color(Style.TARGET, 0.8), 2.0 if plan[2] else 1.0)
+		W.text(flight, r.position + Vector2(0, 21), plan[0], Style.MEDIUM, Style.TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		W.text(flight, r.position + Vector2(0, 41), plan[1], Style.SMALL, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	if ship.has_afterburner() and ship.thrust_now > 0.0:
+		_prompt("W" if view.player == 0 else ("RT" if Controls.has_pad() else "Hoch"), "nochmal bei Vollgas: Nachbrenner", Style.SMALL, 30.0)
+	elif ship.after_left > 0.0:
+		_gauge("Nachbrenner", ship.after_left / 10.0, Style.TEXT)
+	_draw_brake(ship)
+	_draw_heat(ship)
+	if flight.abort_hold > 0.0:
+		_gauge("Flug beenden", flight.abort_hold, Style.BAD)
+	if not ship.ignited:
+		_prompt(l["ok"], "ZÜNDEN", Style.LARGE, 48.0)
+
+
+## Tastenhilfe der Phase, sonst nur der Hinweis, wie man sie zurückholt.
+func _draw_help(ship: Ship, l: Dictionary) -> void:
+	if ship.ignited and help_left <= 0.0:
+		var w := W.key_width(l["help"]) + W.text_width("Hilfe", Style.SMALL) + 22.0
+		var r := Rect2(flight.size.x - G - w, flight.size.y - G - 30.0, w, 30)
+		row_end = r.position.x - 6.0
+		W.field(flight, r)
+		W.keys(flight, r.position + Vector2(8, 4), [[l["help"], "Hilfe"]], [Vector2.ZERO])
+		return
+	var entries: Array = HELP["alle" if help_all else phase].filter(func(e: Array) -> bool:
+		return help_all or e[0] != "sas" or ship.has_computer())
+	entries = entries.map(func(e: Array) -> Array: return [l[e[0]], e[1]])
+	var width: float = flight.size.x - 2.0 * G
+	var layout := W.keys_layout(entries, width - 16.0)
+	var alpha := 1.0 if not ship.ignited else clampf(help_left / 0.5, 0.0, 1.0)
+	var h: float = layout[-1] * 28.0 + 8.0
+	var r := Rect2(G, flight.size.y - G - h, width, h)
+	flight.draw_rect(r, Color(Style.FIELD, Style.FIELD.a * alpha))
+	W.keys(flight, r.position + Vector2(8, 7), entries, layout, alpha)
+	bottom_y = r.position.y - 6.0
+
+
+## Was gerade zu tun ist: [Taste oder "", Text]
+func _hint(ship: Ship, l: Dictionary) -> Array:
+	if ship.finishing:
+		return ["", "Flug wird abgeschlossen ..."]
+	if ship.skip_left > 0.0:
+		return ["", "Vorspulen ..."]
+	if ship.hands_off():
+		return [l["skip"], "Flug abschließen" + (" (Vorsicht, Hitze!)" if ship.heat_forecast >= 0.95 and not ship.heat_proof else "")]
+	if ship.escaping() and ship.delta_v() < 1.0 and ship.next_event().is_empty():
+		return [l["abort"], "halten: beenden, die Erde ist außer Reichweite"]
+	if ship.can_warp():
+		var e := ship.next_event()
+		if not e.is_empty():
+			return [l["skip"], "vorspulen zu %s (%d:%02d)" % [e[0], int(e[1]) / 60, int(e[1]) % 60]]
+	var weather: Dictionary = view.camp.find("s_weather")
+	if not view.simulation and view.camp.is_open(weather, view.player) and ship.max_alt < 2000.0 and ship.outcome == "":
+		return ["", "Vollgas, nicht lenken: ab 2 km gibt es Wetterdaten"]
+	return ["", ""]
+
+
+## Hitzebalken und Warnung vor dem nächsten Eintritt.
+func _draw_heat(ship: Ship) -> void:
+	if ship.heat > 0.05 and ship.outcome == "":
+		_gauge("Hitze %d %%" % int(ship.heat * 100.0), ship.heat, Style.BAD if ship.heat > 0.7 else Style.TEXT, ship.heat > 0.7)
+	var f := ship.heat_forecast
+	if f < 0.5 or ship.heat_proof or ship.outcome != "" or ship.thrust_now > 0.0 and ship.vertical_speed() > 0.0:
+		return
+	var warning := "Wiedereintritt: etwa %d %% Hitze" % (roundi(f * 10.0) * 10)
+	if f >= 0.95:
+		warning += ". Vorher bremsen" + (" oder Ballast abwerfen!" if ship.segs.size() > 1 else "!")
+	var r := _row(28.0, W.text_width(warning, Style.SMALL) + 24.0)
+	W.text(flight, r.position + Vector2(12, 19), warning, Style.SMALL, Style.BAD if f >= 0.95 else Style.TEXT)
+
+
+## Bremsanzeige: wie viel der Resthöhe der Bremsweg bei Vollgas braucht.
+func _draw_brake(ship: Ship) -> void:
+	if ship.vertical_speed() > -3.0 or ship.altitude() > (3000.0 if ship.body == 0 else 30000.0) or ship.chute_open > 0.0 or ship.delta_v() < 1.0 or ship.outcome != "":
+		return
+	var out := Parts.engine_output(ship.bottom(), ship.levels, ship.air())
+	var a: float = out[0] / Parts.total_mass(ship.segs) - ship.local_gravity()
+	if a <= 0.1:
+		return
+	var need := ship.speed() * ship.speed() / (2.0 * a) / maxf(ship.altitude(), 1.0)
+	if need > 0.75:
+		_gauge("JETZT BREMSEN", need, Style.BAD, true)
+	else:
+		_gauge("Bremsweg %d %%" % int(need * 100.0), need, Style.TEXT if need > 0.5 else Style.GOOD)
