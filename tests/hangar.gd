@@ -1,0 +1,213 @@
+extends SceneTree
+## Prüft die Bedienung des Hangars: jede Klickfläche, Tastenwege, Textlängen, geheime Gebote. Endet mit 1 bei Fehlern.
+## Aufruf: XDG_DATA_HOME=$(mktemp -d) godot --path . -s tests/hangar.gd   (braucht einen Bildschirm, etwa 2 min; mit "-- texte" nur die Textlängen)
+const Campaign = preload("res://scripts/campaign.gd")
+const Parts = preload("res://scripts/parts.gd")
+const M = preload("res://scripts/market.gd")
+const C = preload("res://scripts/controls.gd")
+const W = preload("res://scripts/widgets.gd")
+var main
+var errors := 0
+var checks := 0
+
+func _initialize() -> void: run()
+func ok(cond: bool, what: String) -> void:
+	checks += 1
+	if not cond:
+		errors += 1
+		if errors < 40: print("FEHLER: ", what)
+func frame(n := 1) -> void:
+	for i in n: await process_frame
+func drawn() -> void:
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+func tap(a: String) -> void:
+	await process_frame
+	Input.action_press(a); await process_frame
+	Input.action_release(a); await process_frame
+
+func click(h: Control, at: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = button; e.pressed = down
+		e.position = root.get_final_transform() * h.get_global_transform() * at
+		root.push_input(e)
+
+## Was sich an diesem Spieler durch einen Klick ändern kann.
+func state(h) -> String:
+	var p = h.view.prog
+	return var_to_str([h.tab, h.row, h.col, h.slot, h.in_palette, h.lab_cursor, h.board_cursor, h.market_cursor, h.forge_cursor, h.picks, p.slot, p.stack, p.levels, p.money, p.pins, p.items.keys(), main.camp.bets[0], h.view.mode])
+
+func rich(p) -> void:
+	p.money = 90000; p.wissen = 900
+	for id in ["rampe", "tank_m", "tank_l", "merkur", "trenner", "schirm", "booster", "computer", "satellit", "sonde"]: p.levels[id] = 1
+
+func setup(kind: int) -> void:
+	main.camp = Campaign.new(5 + kind)
+	var camp = main.camp
+	if kind > 0:
+		camp.week = kind * 3; camp.clocks = [(camp.week - 1) * 7.0, (camp.week - 1) * 7.0] as Array[float]; camp._plan_week()
+	for v in main.views: v.camp = camp; v.reset(); v.messages.list.clear()
+	while camp.picker() >= 0: camp.pick(camp.picker(), camp.weekly(-1)[0]["id"])
+	camp.draft["stage"] = "fertig"
+	var rng := RandomNumberGenerator.new(); rng.seed = 8
+	if kind > 0:
+		for i in 2: rich(camp.progs[i])
+		for id in ["s_weather", "s_space", "s_orbit"]: camp.find(id)["done"] = [1, 1]
+	if kind > 1:
+		for r in Parts.RESEARCH: camp.progs[1].levels[r["id"]] = r["costs"].size()
+		for id in ["s_station", "s_wreck", "s_sat", "s_flyby"]: camp.find(id)["done"] = [2, 3]
+		for k in 9: camp._give_item(0, M.make_item("u%d" % k, ["merkur", "tank_m", "booster", "tank_l", "schirm", "beine", "satellit", "titan", "seitentank"][k], 1 + k % 3, rng))
+	main._close_menu(); main._start()
+	await frame(4)
+
+func run() -> void:
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await frame(5)
+	var only: PackedStringArray = OS.get_cmdline_user_args()
+	if only.has("texte"):
+		await setup(2); texts(); print("%d Fehler" % errors); quit(1 if errors > 0 else 0); return
+	for px in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		root.size = px; await frame(6)
+		for kind in 3:
+			for tab in 5: await clicks(kind, tab, px)
+	root.size = Vector2i(1280, 720); await frame(6)
+	print("Klicks geprüft, Fenster ", root.size, ", bisher ", checks, " Prüfungen, ", errors, " Fehler")
+	for kind in 3: await ways(kind)
+	print("Wege geprüft, ", errors, " Fehler")
+	texts()
+	print("Texte gemessen, ", errors, " Fehler")
+	await secret()
+	print("Gebote geprüft, ", errors, " Fehler")
+	await monkeys()
+	print("%d Prüfungen, %d Fehler" % [checks, errors])
+	quit(1 if errors > 0 else 0)
+
+## Jede Fläche einmal links und, wenn belegt, rechts anklicken. Die Wirkung muss dieselbe sein wie der direkte Aufruf.
+func clicks(kind: int, tab: int, px: Vector2i) -> void:
+	await setup(kind)
+	var h = main.views[0].hangar
+	h.set_tab(tab); await drawn()
+	var count: int = h.hits.size()
+	for i in count:
+		for button in ([1, 2] if h.hits[i].size() > 2 else [1]):
+			var results: Array = []
+			for direct in [true, false]:
+				await setup(kind); h.set_tab(tab); await drawn()
+				var r: Rect2 = h.hits[i][0]
+				var name := "%s Stand %d Reiter %d Fläche %d Taste %d" % [px, kind, tab, i, button]
+				if direct:
+					ok(Rect2(Vector2.ZERO, h.size).encloses(r), name + " liegt außerhalb " + str(r))
+					var on_top := -1
+					for k in h.hits.size():
+						if h.hits[k][0].has_point(r.get_center()): on_top = k
+					ok(on_top == i, name + " ist verdeckt")
+					h.on_launch = false; h.hits[i][button].call()
+				else: click(h, r.get_center(), button)
+				await frame(1)
+				results.append(state(h) + str(main.views[0].messages.list.map(func(m): return m["text"])))
+			ok(results[0] == results[1], "%s Stand %d Reiter %d Fläche %d: Klick wirkt anders" % [px, kind, tab, i])
+
+## Mit Tasten ist jedes Element erreichbar, für beide Spieler.
+func ways(kind: int) -> void:
+	await setup(kind)
+	for p in 2:
+		var h = main.views[p].hangar
+		var n := "Stand %d Spieler %d " % [kind, p + 1]
+		# Labor: alle Forschungen über die vier Richtungen, jede kommt genau einmal im Bild vor
+		h.set_tab(1); await drawn()
+		var shown: Array = []
+		for column in h.lab_layout():
+			var last := 0.0
+			for line in column["lines"]:
+				ok(line[0][1].position.y >= last, n + "Labor: Reihenfolge"); last = line[0][1].position.y
+				for e in line: shown.append(e[0])
+			ok(last < h._bottom() - 90.0, n + "Labor: Liste läuft in die Beschreibung")
+		shown.sort(); ok(shown == range(Parts.RESEARCH.size()), n + "Labor zeigt nicht alles")
+		var seen := {0: true}; var todo := [0]
+		while not todo.is_empty():
+			var at: int = todo.pop_back()
+			for d in [[0, 1], [0, -1], [1, 0], [-1, 0]]:
+				var to: int = h.lab_move(at, d[0], d[1])
+				if not seen.has(to): seen[to] = true; todo.append(to)
+		ok(seen.size() == Parts.RESEARCH.size(), n + "Labor: nur %d erreichbar" % seen.size())
+		# Aufträge, Markt, Schmiede: hoch und runter läuft einmal reihum
+		for t in [[2, "board_cursor", h.board().size()], [3, "market_cursor", main.camp.offers.size()], [4, "forge_cursor", h.view.prog.items.size()]]:
+			h.set_tab(t[0]); h.set(t[1], 0); seen = {}
+			for k in t[2]:
+				await tap("p%d_down" % p); seen[h.get(t[1])] = true
+			ok(seen.size() == t[2] and (t[2] == 0 or h.get(t[1]) == 0), n + t[1])
+		# Werkstatt: vom Startknopf durch die Auswahl und den Stapel und zurück
+		h.set_tab(0); h.on_launch = true
+		await tap("p%d_up" % p); ok(not h.on_launch and h.in_palette, n + "hoch vom Startknopf")
+		var tiles := {}
+		for ry in range(h.palette_rows().size() - 1, -1, -1):
+			for cx in h.palette_rows()[ry][1].size():
+				tiles[[h.row, h.col]] = true
+				if cx < h.palette_rows()[ry][1].size() - 1: await tap("p%d_right" % p)
+			while h.col > 0: await tap("p%d_left" % p)
+			if ry > 0: await tap("p%d_up" % p)
+		ok(tiles.size() == h.palette_rows().reduce(func(a, r): return a + r[1].size(), 0), n + "Teileauswahl %d" % tiles.size())
+		await tap("p%d_left" % p); ok(not h.in_palette, n + "nach links in den Stapel")
+		for k in 20: await tap("p%d_down" % p)
+		ok(h.on_launch, n + "aus dem Stapel zum Startknopf")
+		for t in 5: h.set_tab(t); await tap("p%d_tab_next" % p); ok(h.tab == (t + 1) % 5, n + "Reiter")
+
+## Die längsten Texte passen in ihre Felder.
+func texts() -> void:
+	var h = main.views[0].hangar
+	var full: float = h.size.x - 24.0
+	for r in Parts.RESEARCH: ok(W.para_lines(r["desc"], full - 98.0) <= 2, "Forschung zu lang: " + r["id"])
+	for id in Parts.INFO: ok(W.para_lines(Parts.INFO[id], h.size.x - 12.0 - 272.0) <= 3, "Beschreibung zu lang: " + id)
+	for id in Parts.PARTS: ok(W.text_width(h.short_name(id), 14) <= 58.0, "Kurzname zu lang: " + id)
+	var rng := RandomNumberGenerator.new(); rng.seed = 3
+	var worst := [0, 0, 0]
+	for k in 4000:
+		var item: Dictionary = M.make_item("t", M.BASE_PRICE.keys()[k % M.BASE_PRICE.size()], 1 + k % 3, rng)
+		for f in [[0, h.size.x - 284.0, 3, ""], [1, full - 84.0, 2, ""], [2, full - 24.0, 2, "Belohnung: %s (%s): " % [item["name"], M.TIERS[item["tier"]]]]]:
+			if W.para_lines(h.trait_text(item, f[1], f[2], f[3]), f[1]) > f[2]: print("zu lang: ", h.trait_text(item, f[1], f[2], f[3]))
+			worst[f[0]] = maxi(worst[f[0]], W.para_lines(h.trait_text(item, f[1], f[2], f[3]), f[1]))
+	print("Zeilen für Eigenschaften in Werkstatt, Schmiede, Auftrag: ", worst); ok(worst[0] <= 3 and worst[1] <= 2 and worst[2] <= 2, "Eigenschaften zu lang")
+	for week in range(1, 12):
+		var camp = Campaign.new(week * 7); camp.week = week; camp._plan_week()
+		for c in camp.contracts: ok(W.para_lines(Campaign.describe(c), full - 24.0) <= 2, "Auftrag zu lang: " + c["id"] + " " + Campaign.describe(c))
+	# Tastenhilfe höchstens zwei Zeilen, mit jeder Beschriftung
+	var old: int = C.pad
+	for pad in [-1, 0]:
+		C.pad = pad
+		for v in main.views:
+			for t in 5:
+				for mode in 4:
+					v.hangar.tab = t; v.hangar.on_launch = mode == 0; v.hangar.in_palette = mode == 1; v.hangar.grabbed = mode == 3
+					ok(W.keys_layout(v.hangar.help_entries(), full)[-1] <= 2, "Tastenhilfe zu lang: Spieler %d Reiter %d Modus %d" % [v.player + 1, t, mode])
+	C.pad = old
+
+## Mit und ohne eigenes Gebot muss jeder Bildpunkt gleich sein. Das Labor zeigt freies Geld und ist hier ausgenommen, wie bisher.
+func secret() -> void:
+	await setup(2)
+	main.camp.progs[0].money = 5000
+	for t in [0, 2, 3, 4]:
+		for v in main.views: v.hangar.set_tab(t); v.messages.list.clear()
+		main.camp.offers[0]["bids"] = [0, 0]; await drawn(); var a := root.get_texture().get_image()
+		main.camp.offers[0]["bids"] = [main.camp.offers[0]["min"], main.camp.offers[0]["min"]]; await drawn(); var b := root.get_texture().get_image()
+		ok(a.get_data() == b.get_data(), "Reiter %d verrät ein Gebot" % t)
+	main.camp.offers[0]["bids"] = [0, 0]
+	for v in main.views: v.hangar.set_tab(3); v.messages.list.clear()
+	await tap("p0_right"); await tap("p0_left"); await tap("p0_left"); ok(main.views[0].messages.list.is_empty(), "Bieten erzeugt eine Meldung")
+
+## Beide Spieler drücken gleichzeitig wild durcheinander.
+func monkeys() -> void:
+	await setup(2)
+	seed(4)
+	var keys := ["up", "down", "left", "right", "ok", "tab_next", "tab_prev", "remove", "dup", "slot_next", "slot_prev"]
+	for k in 1500:
+		var now: Array = [0, 1].map(func(p): return "p%d_%s" % [p, keys[randi() % keys.size()]])
+		for a in now: Input.action_press(a)
+		await process_frame
+		for a in now: Input.action_release(a)
+		await process_frame
+		for v in main.views:
+			var h = v.hangar
+			if v.mode != "hangar": v.set_mode("hangar"); v.ship = null
+			ok(h.slot >= 0 and h.slot < v.prog.stack.size() + 1 and h.lab_cursor >= 0 and h.lab_cursor < Parts.RESEARCH.size() and v.messages.list.filter(func(m): return m["rank"] == 0).size() <= 1, "Zustand nach %s" % [now])
