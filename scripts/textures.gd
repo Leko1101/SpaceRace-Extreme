@@ -135,10 +135,10 @@ static func _crater_tone(x: float, y: float) -> float:
 	if r >= 1.25:
 		return 0.0
 	var side := (x * 0.8 + y * 0.6) / maxf(r, 0.001)
-	if r > 1.0:
-		return 0.22 * (1.25 - r) / 0.25 * (0.4 - side * 0.6)
-	var wall := smoothstep(0.45, 0.95, r)
-	return lerpf(-0.13, side * (0.4 if side < 0.0 else 0.3) - 0.02, wall)
+	var rim := 0.22 * minf(1.0, (1.25 - r) / 0.25) * (0.4 - side * 0.6)
+	var bowl := lerpf(-0.13, side * (0.4 if side < 0.0 else 0.3) - 0.02, smoothstep(0.45, 0.92, r))
+	# weicher Übergang an der Kante, sonst sieht man bei großen Kratern Stufen
+	return lerpf(bowl, rim, smoothstep(0.88, 1.06, r))
 
 
 static func _sheet_image() -> Image:

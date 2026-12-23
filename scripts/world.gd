@@ -516,7 +516,7 @@ func _cells(size: float) -> Array:
 
 ## Krater am Landeboden in fünf Größen. Welche man sieht, zeigt beim Anflug die Höhe an.
 func _draw_craters(size: float, top: float, s: float, tier: int) -> void:
-	var a := smoothstep(26.0, 70.0, size * s) * (1.0 - smoothstep(600.0, 1200.0, size * s)) * _calm(s)
+	var a := smoothstep(26.0, 70.0, size * s) * (1.0 - smoothstep(380.0, 750.0, size * s)) * _calm(s)
 	if a <= 0.01:
 		return
 	var grid := _cells(size)
