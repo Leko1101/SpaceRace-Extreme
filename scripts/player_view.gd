@@ -48,6 +48,7 @@ var edits := 0
 var hangar: Hangar
 var flight: Flight
 var result := Result.new()
+var ash: Control
 
 var prog: Progress:
 	get:
@@ -70,6 +71,13 @@ func _ready() -> void:
 	add_child(flight.panel)
 	flight.panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	result.view = self
+	# eigene Lage, weil sich verkohlte Teile nur als Ganzes abdunkeln lassen
+	ash = Control.new()
+	ash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ash.modulate = Style.CHAR
+	ash.draw.connect(func() -> void: result.draw_ash(ash))
+	add_child(ash)
+	ash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	set_mode("hangar")
 
 
@@ -83,6 +91,8 @@ func set_mode(m: String) -> void:
 	hangar.visible = mode == "hangar"
 	flight.visible = mode == "flug"
 	flight.panel.visible = flight.visible
+	ash.visible = mode == "ergebnis" and ship != null and ship.outcome == "crash" and ship.burned
+	ash.queue_redraw()
 	sound("click")
 
 
@@ -181,7 +191,7 @@ func finish_flight() -> void:
 		elif days == 0:
 			day_line = "Zusatzstart: Es ist noch %s, du darfst heute nochmal starten." % Campaign.day_name(camp.clocks[player])
 		else:
-			day_line = "%s vergangen. Jetzt ist %s, noch %d Starts diese Woche." % ["Ein Tag ist" if days == 1 else "%d Tage sind" % days, Campaign.day_name(camp.clocks[player]), camp.starts_left(player)]
+			day_line = "%s vergangen. Jetzt ist %s, noch %d Start%s diese Woche." % ["Ein Tag ist" if days == 1 else "%d Tage sind" % days, Campaign.day_name(camp.clocks[player]), camp.starts_left(player), "" if camp.starts_left(player) == 1 else "s"]
 	Telemetry.note("flight_end", player, {"sim": simulation, "outcome": ship.outcome, "alt": int(ship.max_alt), "speed": snappedf(ship.impact_speed, 0.1), "flight_secs": int(ship.t), "real_secs": snappedf(flight_real_time, 0.1), "dv_left": int(ship.delta_v()), "flags": ship.flags.keys(), "contracts": mission.done, "skips": flight.skips, "heat": snappedf(ship.max_heat, 0.01), "burned": ship.burned, "money": prog.money, "wissen": prog.wissen, "body": ship.body})
 	saved_state.emit()
 	set_mode("ergebnis")

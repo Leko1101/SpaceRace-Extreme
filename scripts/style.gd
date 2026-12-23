@@ -37,6 +37,7 @@ const METAL := Color("c9ced8")
 const SCRAP := Color("7d6a5a")
 const SCRAP_DARK := Color("5a5f6b")
 const FLAME := Color("ff9a3d")
+const CHAR := Color("75675f")               # dunkelt verkohlte Teile ab
 
 # Boden der Erde, im Flug und auf der Karte gleich
 const GRASS := Color("4c8a45")

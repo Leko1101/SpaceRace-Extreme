@@ -9,7 +9,7 @@ var sounds := {}
 
 
 func _ready() -> void:
-	var rumble := _make(1.0, func(_i: int, _t: float) -> float: return randf_range(-1.0, 1.0), 0.12)
+	var rumble := _make(1.0, func(_i: int, _t: float) -> float: return randf_range(-1.0, 1.0), 0.12, 0.0)
 	rumble.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	rumble.loop_begin = 0
 	rumble.loop_end = RATE
@@ -37,8 +37,8 @@ func _exit_tree() -> void:
 		p.stop()
 
 
-## smooth < 1 dämpft hohe Töne.
-func _make(length: float, wave: Callable, smooth: float) -> AudioStreamWAV:
+## smooth < 1 dämpft hohe Töne. Die letzten fade Sekunden klingen aus, sonst knackt das Ende.
+func _make(length: float, wave: Callable, smooth: float, fade := 0.02) -> AudioStreamWAV:
 	var n := int(length * RATE)
 	var data := PackedByteArray()
 	data.resize(n * 2)
@@ -46,7 +46,8 @@ func _make(length: float, wave: Callable, smooth: float) -> AudioStreamWAV:
 	for i in n:
 		var raw: float = wave.call(i, float(i) / RATE)
 		v += (raw - v) * smooth
-		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32000.0))
+		var out := minf((n - 1 - i) / (fade * RATE), 1.0) if fade > 0.0 else 1.0
+		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * out * 32000.0))
 	var s := AudioStreamWAV.new()
 	s.format = AudioStreamWAV.FORMAT_16_BITS
 	s.mix_rate = RATE

@@ -143,7 +143,7 @@ func _emit(ship: Ship, delta: float) -> void:
 	var tone := Color(0.9, 0.91, 0.94).darkened(0.25 * flight.world.storm)
 	for k in n:
 		var q := (k + rng.randf()) / n
-		var p := _puff(lerpf(fx, ship.x, q), lerpf(fy, ship.y, q), -cos(ship.ang) * 7.0 + rng.randf_range(-1.6, 1.6), -sin(ship.ang) * 7.0 + rng.randf_range(-1.6, 1.6), rng.randf_range(1.8, 2.8), wide * 1.2, rng.randf_range(1.3, 2.2) + minf(ship.speed() * 0.02, 9.0), Color(tone, 0.6 * pow(air, 0.25) * lerpf(0.6, 1.0, power)))
+		var p := _puff(lerpf(fx, ship.x, q), lerpf(fy, ship.y, q), -cos(ship.ang) * 7.0 + rng.randf_range(-1.6, 1.6), -sin(ship.ang) * 7.0 + rng.randf_range(-1.6, 1.6), rng.randf_range(1.8, 2.8), wide * 1.2, rng.randf_range(1.3, 2.2) + minf(ship.speed() * 0.012, 3.5), Color(tone, 0.6 * pow(air, 0.25) * lerpf(0.6, 1.0, power)))
 		p.drag = 1.4
 		p.rise = 0.8
 	if low < 14.0 and down > 0.6:
@@ -241,8 +241,12 @@ func _move_puffs(ship: Ship, delta: float) -> void:
 	var mu: float = Ship.MU[ship.body]
 	var far: float = 1500.0 / maxf(flight.cam_scale, 0.01)
 	var keep: Array[Puff] = []
+	# Nach einer Explosion in der Luft verfliegt die Spur schnell, sonst deckt sie Feuer und Trümmer zu
+	var gone := blast >= 0.0 and ship.burned
 	for p in puffs:
-		p.life -= delta
+		p.life -= delta * (3.0 if gone and not p.fire else 1.0)
+		if gone and not p.fire:
+			p.grow *= exp(-6.0 * delta)
 		if p.life <= 0.0 or absf(p.x - ship.x) + absf(p.y - ship.y) > far:
 			continue
 		var r := sqrt(p.x * p.x + p.y * p.y)

@@ -6,6 +6,7 @@ const Art = preload("res://scripts/art.gd")
 const Style = preload("res://scripts/style.gd")
 const Symbols = preload("res://scripts/symbols.gd")
 const Messages = preload("res://scripts/messages.gd")
+const Tex = preload("res://scripts/textures.gd")
 const W = preload("res://scripts/widgets.gd")
 
 const LEFT := 184.0                 # Breite der linken Spalte mit Rakete und Meldungen
@@ -14,6 +15,8 @@ const BOTTOM := 128.0               # unten: Tage und Knöpfe
 const EDGE := 20.0
 
 var view                            # player_view.gd (ohne Typ wegen gegenseitigem Laden)
+var rows: Array = []                # gezeichnete Beträge [Geld, Wissen, y] je Zeile, für den Test
+var total := [0, 0]                 # gezeichnete Summe
 
 
 ## Zerlegt "+80 €  +5 Wissen" in [Geld, Wissen]. Leer, wenn die Zeile keinen Betrag nennt.
@@ -30,6 +33,7 @@ static func amounts(s: String) -> Array:
 
 
 func draw() -> void:
+	rows.clear()
 	var size: Vector2 = view.size
 	view.draw_rect(Rect2(Vector2.ZERO, size), Style.BACK)
 	_draw_head(size)
@@ -88,6 +92,15 @@ func _draw_rocket(r: Rect2) -> void:
 	var tall := Parts.total_height(segs)
 	var foot := (minf(r.end.y, r.position.y + 190.0) if ship.outcome == "crash" else r.end.y) - 14.0
 	var mid := r.get_center().x
+	if ship.outcome == "crash" and ship.burned:
+		# in der Luft verglüht: keine Wiese, nur Glut hinter den verkohlten Teilen aus draw_ash()
+		for p in _remains():
+			var glow: float = p[2] * 1.5
+			view.draw_texture_rect_region(Tex.sheet(), Rect2(p[0] - Vector2(glow, glow), Vector2(glow, glow) * 2.0), Tex.DOT, Color(Style.FLAME, 0.3))
+			for k in 3:
+				var h := absi(hash([p[3], k, p[0]]))
+				view.draw_circle(p[0] + Vector2.from_angle(h % 628 / 100.0) * p[2] * (0.9 + (h >> 10) % 60 / 100.0), 1.0 + (h >> 18) % 3 * 0.5, Color(Style.FLAME, 0.8))
+		return
 	if ship.outcome in ["recovered", "moon", "crash"]:
 		var ground := Style.MOON_GROUND if ship.body == 1 else Style.GRASS.darkened(0.15)
 		view.draw_rect(Rect2(r.position.x, foot, r.size.x, 5), ground)
@@ -99,6 +112,29 @@ func _draw_rocket(r: Rect2) -> void:
 	Art.rocket(view, Vector2(mid, foot - tall * 0.5 * s), 0.0, s, segs, 0.0, 0.0, view.color)
 	if ship.outcome == "abort":
 		view.draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y)), Color(Style.BACK, 0.45))
+
+
+## Verkohlte Teile, die auseinandertreiben: [Ort, Drehung, Maßstab, Teil]. Hängt nur an der Rakete, zittert nicht.
+func _remains() -> Array:
+	var out: Array = []
+	var ids: Array = view.flown.filter(func(id: String) -> bool: return Parts.part(id)["kind"] != "rcs")
+	# feste Höhe über den Meldungen, damit nichts springt, wenn eine Meldung geht
+	var r := Rect2(EDGE + 14.0, TOP + 8.0, LEFT - EDGE - 28.0, 140.0)
+	var wide := 2 if ids.size() <= 6 else 3
+	var down := maxi(ceili(float(ids.size()) / wide), 1)
+	for i in ids.size():
+		var h := absi(hash([ids[i], i]))
+		var at := r.position + Vector2(r.size.x * ((i % wide + 0.5 + 0.2 * ((h >> 8) % 100 / 100.0 - 0.5)) / wide), r.size.y * (i / wide + 0.5 + 0.3 * ((h >> 16) % 100 / 100.0 - 0.5)) / down)
+		var high: float = maxf(Parts.part(ids[i]).get("h", 1.0), 1.2)
+		out.append([at, h % 628 / 100.0, minf(minf(r.size.y / down * 1.05, r.size.x / wide) / high, 17.0), ids[i]])
+	return out
+
+
+func draw_ash(ci: CanvasItem) -> void:
+	if view.flown.is_empty():
+		return
+	for p in _remains():
+		Art.piece(ci, p[0], p[1], p[2], p[3], view.color)
 
 
 ## Ein Haufen aus den echten Teilen, die großen unten. Die Anordnung hängt nur an der Rakete, sie zittert nicht.
@@ -131,6 +167,8 @@ func _draw_lines(r: Rect2) -> void:
 		var s: String = lines[i][1]
 		var sum := amounts(s)
 		var left := r.end.x
+		if not sum.is_empty():
+			rows.append([sum[0], sum[1], y])
 		if sum.is_empty():
 			var col := Style.BAD if s == "verloren" or s.begins_with("Rivale") else (Style.GOLD if s.begins_with("vorl") else (Style.TEXT if s.begins_with("Zweites") else Style.GOOD))
 			left -= W.text_width(s, px)
@@ -145,6 +183,7 @@ func _draw_lines(r: Rect2) -> void:
 			small -= 1
 		W.text(view, Vector2(r.position.x, y), lines[i][0], small)
 	var end := r.position.y + lines.size() * gap
+	total = view.earned.duplicate()
 	view.draw_rect(Rect2(r.position.x - 6.0, end + 5.0, r.size.x + 12.0, 2), Style.DIM)
 	W.text(view, Vector2(r.position.x, end + 31.0), "Gutgeschrieben", Style.MEDIUM)
 	if view.earned[1] != 0:

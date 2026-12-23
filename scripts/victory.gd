@@ -15,6 +15,7 @@ const READY := 2.5                  # frühestens ab hier geht es mit der Taste 
 const EVERY := 1.3                  # Abstand der Raketen am Himmel
 const GLOW := 2.6                   # so lange leuchtet eine
 const SPARKS := 34
+const TITLE := "SPIELER %d GEWINNT!"
 
 var main                            # main.gd (ohne Typ wegen gegenseitigem Laden)
 var time := 0.0
@@ -42,7 +43,7 @@ func _numbers(camp: Campaign) -> Array:
 		var levels := 0
 		for r in Parts.RESEARCH:
 			levels += p.level(r["id"])
-		var values := ["%d" % p.flights, main.views[i].dist(p.best_alt), "%d €" % p.earned, "%d von %d" % [goals.filter(func(c: Dictionary) -> bool: return int(c["done"][i]) > 0).size(), goals.size()], "%d" % p.sats, "%d von %d" % [mini(p.supplies, Parts.MODULES.size()), Parts.MODULES.size()], "%d Stufen" % levels]
+		var values := ["%d" % p.flights, main.views[i].dist(p.best_alt), "%d €" % p.earned, "%d von %d" % [goals.filter(func(c: Dictionary) -> bool: return int(c["done"][i]) > 0).size(), goals.size()], "%d" % p.sats, "%d von %d" % [mini(p.supplies, Parts.MODULES.size()), Parts.MODULES.size()], "%d Stufe%s" % [levels, "" if levels == 1 else "n"]]
 		for k in out.size():
 			out[k].append(values[k])
 	return out
@@ -99,20 +100,30 @@ func draw() -> void:
 	if shown > 0.5:
 		Art.rocket(ci, at, 0.12, scale, rocket, 0.3, 0.0, col)
 	# Name, Zeichen und Grund
-	var title := "SPIELER %d GEWINNT!" % (who + 1)
+	var title := TITLE % (who + 1)
 	var w := W.text_width(title, 56)
 	W.player_sign(ci, Vector2((s.x - w) * 0.5 - 18.0, 62.0), 22.0, who)
 	W.text(ci, Vector2((s.x - w) * 0.5 + 24.0, 82.0), title, 56, Color(col, shown))
-	W.text(ci, Vector2(0, 122), "Erste Mondlandung in Woche %d nach %d Minuten Spielzeit" % [main.camp.week, int(main.play_time / 60.0)], 22, Color(Style.TEXT, shown), HORIZONTAL_ALIGNMENT_CENTER, s.x)
+	W.text(ci, Vector2(0, 122), "Erste Mondlandung in Woche %d nach %d Minute%s Spielzeit" % [main.camp.week, int(main.play_time / 60.0), "" if int(main.play_time / 60.0) == 1 else "n"], 22, Color(Style.TEXT, shown), HORIZONTAL_ALIGNMENT_CENTER, s.x)
 	_draw_numbers(ci, s)
 	if time > lead + READY:
 		Report.keys(ci, s.y - 44.0, "Neues Spiel")
 
 
+func _table(s: Vector2, i: int) -> Rect2:
+	return Rect2(48.0 if i == 0 else s.x - 48.0 - 320.0, 250.0, 320.0, 58.0 + rows.size() * 41.0)
+
+
+## Diese Flächen bleiben frei von Funken: Überschrift, die Zeile darunter und beide Zahlentafeln.
+func quiet(s: Vector2) -> Array[Rect2]:
+	var wide := W.text_width(TITLE % 1, 56) + 90.0
+	return [Rect2((s.x - wide) * 0.5, 26.0, wide, 104.0), _table(s, 0), _table(s, 1)]
+
+
 ## Je Spieler eine Spalte links und rechts vom Mond, dieselbe Zeile steht auf gleicher Höhe.
 func _draw_numbers(ci: Control, s: Vector2) -> void:
 	for i in 2:
-		var r := Rect2(48.0 if i == 0 else s.x - 48.0 - 320.0, 250.0, 320.0, 58.0 + rows.size() * 41.0)
+		var r := _table(s, i)
 		ci.draw_rect(r, Style.FIELD)
 		ci.draw_rect(r, Color(Style.PLAYERS[i], 0.9 if i == main.camp.winner else 0.4), false, 2.0)
 		W.player_sign(ci, r.position + Vector2(24, 27), 10.0, i)
@@ -133,12 +144,13 @@ func _draw_fireworks(ci: Control, t: float, who: int) -> void:
 	var sheet := Tex.sheet()
 	var a := Tex.DOT.position / sheet.get_size()
 	var b := Tex.DOT.end / sheet.get_size()
+	var free := quiet(ci.size)
 	for n in range(maxi(0, floori((t - GLOW) / EVERY)), floori(t / EVERY) + 1):
 		var age := t - n * EVERY
 		if age < 0.0 or age > GLOW:
 			continue
 		var h := absi(hash(Vector2i(n, 91)))
-		var from := Vector2(ci.size.x * ((0.07 if n % 4 in [0, 3] else 0.69) + 0.24 * (h % 100) / 100.0), 130.0 + (h >> 8) % 90)
+		var from := Vector2(ci.size.x * ((0.05 if n % 4 in [0, 3] else 0.81) + 0.14 * (h % 100) / 100.0), 105.0 + (h >> 8) % 50)
 		var tone: Color = Style.GOLD if n % 2 == 1 else Style.PLAYERS[who]
 		var k := age / GLOW
 		var reach := (120.0 + (h >> 16) % 60) * (1.0 - pow(1.0 - k, 3.0))
@@ -150,8 +162,13 @@ func _draw_fireworks(ci: Control, t: float, who: int) -> void:
 			for tail in 3:
 				var at := from + dir * far * (1.0 - 0.07 * tail) + Vector2(0, 60.0 * k * k)
 				var r := 8.0 - 1.8 * tail
+				var clear := 1.0
+				for box in free:
+					clear = minf(clear, smoothstep(r, r + 22.0, at.distance_to(at.clamp(box.position, box.end))))
+				if clear <= 0.0:
+					continue
 				var m := pts.size()
-				var c := Color(tone.lightened(0.25 if tail == 0 else 0.0), light * (1.0 - 0.3 * tail))
+				var c := Color(tone.lightened(0.25 if tail == 0 else 0.0), light * clear * (1.0 - 0.3 * tail))
 				pts.append_array([at + Vector2(-r, -r), at + Vector2(r, -r), at + Vector2(r, r), at + Vector2(-r, r)])
 				uvs.append_array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)])
 				cols.append_array([c, c, c, c])
