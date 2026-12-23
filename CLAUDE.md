@@ -15,6 +15,7 @@ godot --headless --path . --import # once after a fresh clone, creates .godot/
 tests/check.sh                    # parse check of scripts/*.gd
 godot --headless --path . -s tests/bots.gd -- regeln        # one bot scenario
 godot --headless --path . -s tests/wirtschaft.gd            # economy simulation, about 10 s
+godot --headless --path . -s tests/meldungen.gd            # message queue, exits 1 on failure
 python3 tools/auswertung.py       # report on the latest session, --alle for all of them
 ```
 
@@ -51,6 +52,7 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 | `player_view.gd` | One screen half, switches between `hangar`, `flug` and `ergebnis`, starts and settles flights |
 | `hangar.gd` / `flight.gd` | Workshop, lab, contracts, market and forge tabs / flight view, map and camera |
 | `hud.gd` | Flight display: instruments, contracts, messages, key help per flight phase. Draws on `flight`, after the world |
+| `messages.gd` | Queue of in-flight messages: own successes first, waiting ones do not expire, rival news merged. Plain logic |
 | `draft.gd` / `menu.gd` | Monday contract draft and sealed tender / title and pause menu |
 | `ship.gd` | Flight simulation: orbits, staging, heat, docking, autopilot, trajectory prediction |
 | `mission.gd` | Checks contract conditions during a flight |

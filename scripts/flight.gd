@@ -11,6 +11,7 @@ const Art = preload("res://scripts/art.gd")
 const Style = preload("res://scripts/style.gd")
 const Widgets = preload("res://scripts/widgets.gd")
 const Hud = preload("res://scripts/hud.gd")
+const Messages = preload("res://scripts/messages.gd")
 
 const TEXT := Style.TEXT
 const GOOD := Style.GOOD
@@ -97,14 +98,14 @@ func _fly(delta: float) -> void:
 		if ship.has_computer():
 			ship.cycle_sas()
 		else:
-			view.toast("Lagehilfe: Flugcomputer im Labor freischalten")
+			view.toast("Lagehilfe: Flugcomputer im Labor freischalten", 5.0, Messages.ANTWORT)
 	if view.pressed("target"):
 		var ids: Array = ship.targets
 		ship.target = ids[(ids.find(ship.target) + 1) % ids.size()]
-		view.toast("Ziel: " + Ship.TARGETS[ship.target]["name"])
+		view.toast("Ziel: " + Ship.TARGETS[ship.target]["name"], 5.0, Messages.ANTWORT)
 	if view.pressed("payload"):
 		if view.simulation:
-			view.toast("Im Simulator bleibt der Satellit an Bord")
+			view.toast("Im Simulator bleibt der Satellit an Bord", 5.0, Messages.ANTWORT)
 		else:
 			view.toast(view.mission.release_satellite(ship))
 			view.used_items = view.used_items.filter(func(id: String) -> bool: return view.prog.items.has(id))
@@ -116,9 +117,9 @@ func _fly(delta: float) -> void:
 		elif ship.skip_to_event():
 			skips += 1
 		elif ship.thrust_now > 0.0:
-			view.toast("Zum Vorspulen erst den Schub auf 0 stellen")
+			view.toast("Zum Vorspulen erst den Schub auf 0 stellen", 5.0, Messages.ANTWORT)
 		elif ship.in_atmosphere():
-			view.toast("Vorspulen geht erst im Weltraum")
+			view.toast("Vorspulen geht erst im Weltraum", 5.0, Messages.ANTWORT)
 	if view.pressed("help"):
 		hud.toggle_help()
 	if view.pressed("map"):
@@ -131,7 +132,7 @@ func _fly(delta: float) -> void:
 		return
 
 	if view.pressed("thr_up") and ship.throttle >= 0.99 and ship.fire_afterburner():
-		view.toast("NACHBRENNER!", 2.0)
+		view.toast("NACHBRENNER!", 2.0, Messages.ANTWORT)
 		view.sound("boom")
 		Controls.rumble(view.player, 0.8, 1.0, 0.5)
 	ship.update(minf(delta, 0.05))
@@ -143,7 +144,7 @@ func _fly(delta: float) -> void:
 				view.sound("stage")
 				view.toast("Seitentanks leer und abgeworfen", 3.0)
 			"stall":
-				view.toast("Triebwerk zündet nicht! %s nochmal drücken" % view.labels()["ok"])
+				view.toast("Triebwerk zündet nicht! %s nochmal drücken" % view.labels()["ok"], 5.0, Messages.ANTWORT)
 				view.sound("click")
 			"chute": view.toast("Fallschirm bereit: öffnet unter %d m/s" % int(ship.segs[0]["chute_speed"]))
 			"soi": view.toast("Im Einflussbereich: " + Ship.NAMES[ship.body])

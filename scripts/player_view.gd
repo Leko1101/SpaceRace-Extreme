@@ -12,6 +12,7 @@ const Hangar = preload("res://scripts/hangar.gd")
 const Flight = preload("res://scripts/flight.gd")
 const Style = preload("res://scripts/style.gd")
 const Widgets = preload("res://scripts/widgets.gd")
+const Messages = preload("res://scripts/messages.gd")
 
 const COLORS: Array[Color] = Style.PLAYERS
 const TEXT := Style.TEXT
@@ -34,7 +35,7 @@ var simulation := false             # Übungsflug: zählt nicht
 var used_items: Array = []
 var result_lines: Array = []
 var day_line := ""                  # was der Flug im Kalender gekostet hat
-var toasts: Array = []              # [Text, Restzeit]
+var messages := Messages.new()
 var last_ok_frame := 0              # verhindert, dass ein Tastendruck zwei Ansichten steuert
 var mode_time := 0.0
 var flight_real_time := 0.0
@@ -66,6 +67,8 @@ func _ready() -> void:
 
 func set_mode(m: String) -> void:
 	Telemetry.note("mode", player, {"from": mode, "to": m, "secs": snappedf(mode_time, 0.1), "sim": simulation})
+	if mode == "flug":
+		messages.end_flight()
 	mode = m
 	mode_time = 0.0
 	last_ok_frame = Engine.get_process_frames()
@@ -78,7 +81,7 @@ func reset() -> void:
 	ship = null
 	mission = null
 	simulation = false
-	toasts.clear()
+	messages.list.clear()
 	hangar.reset()
 	set_mode("hangar")
 
@@ -101,10 +104,8 @@ func sound(s: String) -> void:
 		sfx.play(s)
 
 
-func toast(s: String, secs := 5.0) -> void:
-	toasts.append([s, secs])
-	if toasts.size() > 4:
-		toasts.pop_front()
+func toast(s: String, secs := 5.0, rank := Messages.EIGEN) -> void:
+	messages.add(s, secs, rank, mode != "hangar")
 
 
 func in_real_flight() -> bool:
@@ -174,9 +175,7 @@ func finish_flight() -> void:
 
 func _process(delta: float) -> void:
 	mode_time += delta
-	for t in toasts:
-		t[1] -= delta
-	toasts = toasts.filter(func(t: Array) -> bool: return t[1] > 0.0)
+	messages.step(delta, mode != "hangar")
 	if mode == "flug":
 		flight_real_time += delta
 	if mode == "ergebnis":
@@ -210,14 +209,18 @@ func dist(m: float) -> String:
 
 
 func draw_toasts(ci: CanvasItem, bottom: float) -> void:
-	for i in toasts.size():
-		var t: Array = toasts[toasts.size() - 1 - i]
-		var w := minf(Widgets.text_width(t[0], 15) + 24.0, size.x - 12.0)
+	var shown := messages.list.slice(-Messages.MAX_HANGAR) if mode == "hangar" else messages.ordered().slice(0, Messages.MAX_HANGAR)
+	for m in messages.list:
+		m["visible"] = m in shown
+	for i in shown.size():
+		var m: Dictionary = shown[shown.size() - 1 - i]
+		var s := Messages.label(m)
+		var w := minf(Widgets.text_width(s, 15) + 24.0, size.x - 12.0)
 		var y := bottom - i * 28.0
-		var a := clampf(t[1], 0.0, 1.0)
+		var a := clampf(m["left"], 0.0, 1.0)
 		ci.draw_rect(Rect2((size.x - w) * 0.5, y - 20, w, 26), Color(0.05, 0.07, 0.12, 0.92 * a))
 		ci.draw_rect(Rect2((size.x - w) * 0.5, y - 20, 3, 26), Color(color, a))
-		text(ci, Vector2((size.x - w) * 0.5 + 12, y - 2), t[0], 15, Color(GOLD, a), HORIZONTAL_ALIGNMENT_LEFT, w - 16)
+		text(ci, Vector2((size.x - w) * 0.5 + 12, y - 2), s, 15, Color(GOLD, a), HORIZONTAL_ALIGNMENT_LEFT, w - 16)
 
 
 ## Abrechnung nach dem Flug

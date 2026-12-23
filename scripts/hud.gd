@@ -8,6 +8,7 @@ const Campaign = preload("res://scripts/campaign.gd")
 const Controls = preload("res://scripts/controls.gd")
 const Style = preload("res://scripts/style.gd")
 const W = preload("res://scripts/widgets.gd")
+const Messages = preload("res://scripts/messages.gd")
 
 const STRIP := 80.0                 # Höhe der Leiste mit den großen Werten
 const HELP_TIME := 7.0              # so lange bleibt die Tastenhilfe nach einem Phasenwechsel stehen
@@ -277,22 +278,16 @@ func _draw_spots(ship: Ship) -> void:
 			left_y = r.end.y + G
 
 
-## Meldungen links unter den Aufträgen, die neueste oben. Gleiche Meldungen werden zusammengefasst.
+## Meldungen links unter den Aufträgen, die wichtigsten oben. Was nicht passt, wartet, siehe messages.gd.
 ## In Karte und beim Andocken breiter und flacher, damit sie über Planet und Ziel bleiben.
 func _draw_toasts(small: bool) -> void:
 	var y := left_y
 	var width: float = flight.size.x * 0.5 - G * 1.5 if small else TOAST_WIDTH
 	var end: float = left_y + (40.0 if flight.show_map else 60.0) if small else flight.size.y * 0.55
-	var shown := {}
-	for t in view.toasts:
-		shown[t[0]] = shown.get(t[0], 0) + 1
-	var done := {}
-	for i in range(view.toasts.size() - 1, -1, -1):
-		var t: Array = view.toasts[i]
-		if done.has(t[0]) or y > end:
-			continue
-		done[t[0]] = true
-		y += W.toast(flight, Vector2(G, y), width, t[0] + (" (%d×)" % shown[t[0]] if shown[t[0]] > 1 else ""), view.color, clampf(t[1], 0.0, 1.0)) + 4.0
+	for m in view.messages.ordered():
+		m["visible"] = y <= end
+		if m["visible"]:
+			y += W.toast(flight, Vector2(G, y), width, Messages.label(m), view.color, clampf(m["left"], 0.0, 1.0)) + 4.0
 	toast_y = y
 
 
@@ -394,13 +389,22 @@ func _hint(ship: Ship, l: Dictionary) -> Array:
 	return ["", ""]
 
 
+## Läuft gerade eine Brems- oder Hitzeanzeige? Dann wäre "Vollgas" ein falscher Rat.
+func _warned(ship: Ship) -> bool:
+	return _brake_need(ship) >= 0.0 or ship.heat > 0.7 or _heat_ahead(ship)
+
+
+func _heat_ahead(ship: Ship) -> bool:
+	return ship.heat_forecast >= 0.5 and not ship.heat_proof and ship.outcome == "" and not (ship.thrust_now > 0.0 and ship.vertical_speed() > 0.0)
+
+
 ## Hitzebalken und Warnung vor dem nächsten Eintritt.
 func _draw_heat(ship: Ship) -> void:
 	if ship.heat > 0.05 and ship.outcome == "":
 		_gauge("Hitze %d %%" % int(ship.heat * 100.0), ship.heat, Style.BAD if ship.heat > 0.7 else Style.TEXT, ship.heat > 0.7)
-	var f := ship.heat_forecast
-	if f < 0.5 or ship.heat_proof or ship.outcome != "" or ship.thrust_now > 0.0 and ship.vertical_speed() > 0.0:
+	if not _heat_ahead(ship):
 		return
+	var f := ship.heat_forecast
 	var warning := "Wiedereintritt: etwa %d %% Hitze" % (roundi(f * 10.0) * 10)
 	if f >= 0.95:
 		warning += ". Vorher bremsen" + (" oder Ballast abwerfen!" if ship.segs.size() > 1 else "!")
@@ -408,15 +412,21 @@ func _draw_heat(ship: Ship) -> void:
 	W.text(flight, r.position + Vector2(12, 19), warning, Style.SMALL, Style.BAD if f >= 0.95 else Style.TEXT)
 
 
-## Bremsanzeige: wie viel der Resthöhe der Bremsweg bei Vollgas braucht.
-func _draw_brake(ship: Ship) -> void:
+## Wie viel der Resthöhe der Bremsweg bei Vollgas braucht. -1, wenn es nichts zu bremsen gibt.
+func _brake_need(ship: Ship) -> float:
 	if ship.vertical_speed() > -3.0 or ship.altitude() > (3000.0 if ship.body == 0 else 30000.0) or ship.chute_open > 0.0 or ship.delta_v() < 1.0 or ship.outcome != "":
-		return
+		return -1.0
 	var out := Parts.engine_output(ship.bottom(), ship.levels, ship.air())
 	var a: float = out[0] / Parts.total_mass(ship.segs) - ship.local_gravity()
 	if a <= 0.1:
+		return -1.0
+	return ship.speed() * ship.speed() / (2.0 * a) / maxf(ship.altitude(), 1.0)
+
+
+func _draw_brake(ship: Ship) -> void:
+	var need := _brake_need(ship)
+	if need < 0.0:
 		return
-	var need := ship.speed() * ship.speed() / (2.0 * a) / maxf(ship.altitude(), 1.0)
 	if need > 0.75:
 		_gauge("JETZT BREMSEN", need, Style.BAD, true)
 	else:

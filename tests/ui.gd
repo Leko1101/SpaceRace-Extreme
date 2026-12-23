@@ -91,7 +91,7 @@ func hangar() -> void:
 	await tap("p0_up"); main.views[0].hangar.row = 0; await tap("p0_ok"); print("nach anbauen ", main.camp.progs[0].stack)
 	await tap("p0_remove"); print("nach entfernen ", main.camp.progs[0].stack, " ", n == main.camp.progs[0].stack.size())
 	await tap("p0_down"); await tap("p0_right"); await tap("p0_ok")
-	print("gesperrtes Teil: ", main.views[0].toasts)
+	print("gesperrtes Teil: ", main.views[0].messages.list)
 	var camp = main.camp
 	var M = load("res://scripts/market.gd")
 	rich(camp.progs[0]); rich(camp.progs[1])
@@ -122,7 +122,7 @@ func hangar() -> void:
 	await tap("p1_dup"); await wait(0.2); print("geschmiedet ", camp.progs[1].items.keys()); await shot("h6_schmiede_fertig")
 	var before: float = camp.clocks[0]
 	for k in 3: await tap("p0_day")
-	print("dreimal getippt, Uhr gleich: ", camp.clocks[0] == before, " ", main.views[0].toasts[-1][0])
+	print("dreimal getippt, Uhr gleich: ", camp.clocks[0] == before, " ", main.views[0].messages.list[-1]["text"])
 	await process_frame; Input.action_press("p0_day"); await wait(0.4); await shot("h7_tag_halten"); await wait(1.6); Input.action_release("p0_day"); await wait(0.1)
 	print("lange gehalten, genau ein Tag: ", camp.clocks[0] == floorf(before) + 1.0, " ", before, " -> ", camp.clocks[0])
 	await hold("p0_abort", 1.5); print("woche beendet: ", camp.clocks, " wartet ", camp.is_waiting(0))
@@ -153,7 +153,7 @@ func flug() -> void:
 	print("ereignis ", s.next_event())
 	await hold("p1_zoom_in", 1.2); await hold("p1_pan_right", 0.4); await wait(0.3); await shot("f5_karte_nah")
 	print("vor dem Vorspulen: fps ", Engine.get_frames_per_second(), " schub ", s.thrust_now, " t ", int(s.t), " ap/pe ", s.orbit(), " ereignis ", s.next_event())
-	await tap("p1_skip"); print("vorspulen ", int(s.skip_left), " ", main.views[1].toasts); await wait(4.4); print("rest ", s.skip_left, " t ", int(s.t))
+	await tap("p1_skip"); print("vorspulen ", int(s.skip_left), " ", main.views[1].messages.list); await wait(4.4); print("rest ", s.skip_left, " t ", int(s.t))
 	await tap("p1_payload"); print("satellit ", camp.progs[1].sats)
 	var far = s.target_state("station", s.t); s.x = far[0] - 9000.0; s.y = far[1] + 300.0; s.vx = far[2] + 60.0; s.vy = far[3]; s.sas = 6; s.levels["computer"] = 3
 	await tap("p1_map"); await wait(0.4); await shot("f5b_docken"); print("docken ", s.dock_plan()); await tap("p1_map"); s.sas = 0

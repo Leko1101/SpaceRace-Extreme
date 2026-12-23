@@ -43,7 +43,7 @@ func launch(a: Array, b: Array, computer := 3) -> Array:
 		rich(main.camp.progs[i])
 		main.camp.progs[i].levels["computer"] = computer
 		main.camp.progs[i].stack = [a, b][i].duplicate()
-		main.views[i].toasts.clear()
+		main.views[i].messages.list.clear()
 		main.views[i].launch()
 	await wait(0.1)
 	return ships()
@@ -102,7 +102,7 @@ func all() -> void:
 	main.camp.progs[1].supplies = 3
 	var s = await launch(["kapsel", "messgeraet", "beine", "tank_m", "luna"], ["sonde", "greifarm", "satellit", "duesen", "tank_m", "wespe"])
 	put(s[0], 0, 0.0, 127000.0, 878.9, 0.0, 0.0); put(s[1], 0, 0.0, 127000.0, 878.9, 0.0, 0.0)
-	await wait(1.0); await shot("d1_all")
+	await wait(1.0); await shot("d1_all"); await wait(3.5); await shot("d1b_all_spaeter")
 	s[1].target = "station"
 	await tap("p0_map"); await tap("p1_map"); await wait(0.8); await shot("d2_karte")
 	# Transfer zum Mond, wie ihn der Bordcomputer ansagt
@@ -114,7 +114,7 @@ func all() -> void:
 	near(s[0], "station", -9000.0, 300.0, 60.0); near(s[1], "station", 26.0, -14.0); s[0].sas = 6
 	main.views[1].flight.zoom = 0.35; await wait(0.4); await shot("d5_andocken_station")
 	near(s[0], "wrack", 12.0, -5.0); near(s[1], "wrack", 14.0, -5.0); main.views[0].flight.zoom = 0.8; main.views[1].flight.zoom = 0.8
-	await wait(0.4); await shot("d6_wrack")
+	await wait(0.4); await shot("d6_wrack"); await wait(3.6); await shot("d6b_wrack_spaeter")
 	for i in 2: s[i].targets = ["mond", "station", "wrack", "notruf"]; near(s[i], "notruf", 11.0, 4.0 if i == 0 else -4.0)
 	await wait(0.4); await shot("d7_notruf")
 	s[1].targets = ["mond", "station", "wrack"]; s[1].target = "mond"
