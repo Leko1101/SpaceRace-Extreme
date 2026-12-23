@@ -104,8 +104,8 @@ func sound(s: String) -> void:
 		sfx.play(s)
 
 
-func toast(s: String, secs := 5.0, rank := Messages.EIGEN) -> void:
-	messages.add(s, secs, rank, mode != "hangar")
+func toast(s: String, secs := 5.0, rank := Messages.EIGEN, tone := "") -> void:
+	messages.add(s, secs, rank, true, tone)
 
 
 func in_real_flight() -> bool:
@@ -175,7 +175,7 @@ func finish_flight() -> void:
 
 func _process(delta: float) -> void:
 	mode_time += delta
-	messages.step(delta, mode != "hangar")
+	messages.step(delta)
 	if mode == "flug":
 		flight_real_time += delta
 	if mode == "ergebnis":
@@ -209,7 +209,7 @@ func dist(m: float) -> String:
 
 
 func draw_toasts(ci: CanvasItem, bottom: float) -> void:
-	var shown := messages.list.slice(-Messages.MAX_HANGAR) if mode == "hangar" else messages.ordered().slice(0, Messages.MAX_HANGAR)
+	var shown := messages.ordered().slice(0, Messages.MAX_HANGAR)
 	for m in messages.list:
 		m["visible"] = m in shown
 	for i in shown.size():

@@ -1,5 +1,5 @@
 extends RefCounted
-## Meldungen eines Spielers. Im Flug läuft die Zeit nur für sichtbare Meldungen, der Rest wartet und rückt nach.
+## Meldungen eines Spielers. Im Flug und im Hangar läuft die Zeit nur für sichtbare Meldungen, der Rest wartet und rückt nach.
 ## Zuerst kommen Antworten auf einen Tastendruck, dann eigene Erfolge und Hinweise, zuletzt Meldungen über den Rivalen.
 
 enum { ANTWORT, EIGEN, RIVALE }
@@ -9,12 +9,12 @@ const LAND := ": jetzt sicher landen!"
 const BONUS := ". Diese Woche gibt es für dich noch den vollen Bonus!"
 const MAX_HANGAR := 4
 
-var list: Array = []                # {text, left, rank, count, visible, kind, names}, in der Reihenfolge des Eintreffens
+var list: Array = []                # {text, left, rank, count, visible, kind, names, tone}, in der Reihenfolge des Eintreffens
 
 
-## queue = false (Hangar): alle laufen sofort ab, die älteste macht Platz.
-func add(text: String, secs: float, rank := EIGEN, queue := true) -> void:
-	var m := {"text": text, "left": secs, "rank": rank, "count": 1, "visible": false, "kind": "", "names": []}
+## tone: haken, warnung, kreuz oder leer, bestimmt im Hangar das Zeichen. queue = false: alle laufen sofort ab, die älteste macht Platz.
+func add(text: String, secs: float, rank := EIGEN, queue := true, tone := "") -> void:
+	var m := {"text": text, "left": secs, "rank": rank, "count": 1, "visible": false, "kind": "", "names": [], "tone": tone}
 	if not queue:
 		list.append(m)
 		if list.size() > MAX_HANGAR:
