@@ -29,6 +29,7 @@ const HELP := {
 
 var flight                          # flight.gd (ohne Typ wegen gegenseitigem Laden)
 var view
+var ci: CanvasItem                  # eigene Lage über der Welt, sie wackelt und verblasst unabhängig
 var phase := "rampe"
 var seen := {}                      # Phasen, deren Tasten in diesem Flug schon gezeigt wurden
 var help_left := 0.0
@@ -105,32 +106,32 @@ func draw() -> void:
 
 
 func _value(x: float, label: String, value: String, col := Style.TEXT) -> void:
-	W.text(flight, Vector2(x, 20), label, Style.SMALL, Style.DIM)
-	W.text(flight, Vector2(x, 47), value, Style.LARGE, col)
+	W.text(ci, Vector2(x, 20), label, Style.SMALL, Style.DIM)
+	W.text(ci, Vector2(x, 47), value, Style.LARGE, col)
 
 
 ## Die drei wichtigsten Werte groß, dazu Spieler, Uhr, Schub und Stufen.
 func _draw_strip(ship: Ship) -> void:
 	var width: float = flight.size.x
-	flight.draw_rect(Rect2(0, 0, width, STRIP), Style.FIELD)
-	flight.draw_rect(Rect2(0, STRIP, width, 2), view.color)
-	W.player_sign(flight, Vector2(20, 16), 8.0, view.player)
-	W.text(flight, Vector2(36, 22), "Spieler %d" % (view.player + 1), Style.MEDIUM, view.color)
-	W.text(flight, Vector2(12, 45), "Simulator" if view.simulation else Campaign.date_text(view.mission.clock(ship)), Style.SMALL)
-	W.text(flight, Vector2(12, 67), "%d Stufe%s" % [ship.segs.size(), "" if ship.segs.size() == 1 else "n"], Style.SMALL, Style.DIM)
+	ci.draw_rect(Rect2(0, 0, width, STRIP), Style.FIELD)
+	ci.draw_rect(Rect2(0, STRIP, width, 2), view.color)
+	W.player_sign(ci, Vector2(20, 16), 8.0, view.player)
+	W.text(ci, Vector2(36, 22), "Spieler %d" % (view.player + 1), Style.MEDIUM, view.color)
+	W.text(ci, Vector2(12, 45), "Simulator" if view.simulation else Campaign.date_text(view.mission.clock(ship)), Style.SMALL)
+	W.text(ci, Vector2(12, 67), "%d Stufe%s" % [ship.segs.size(), "" if ship.segs.size() == 1 else "n"], Style.SMALL, Style.DIM)
 	var x0 := 136.0
 	var col := (width - x0 - 12.0) / 3.0
 	var vs := ship.vertical_speed()
 	var falling := vs < -6.0 and ship.altitude() < 3000.0 and ship.chute_open < 0.5
 	_value(x0, "Höhe", view.dist(maxf(0.0, ship.altitude())))
-	W.text(flight, Vector2(x0, 67), "%s %.1f m/s" % ["sinkt" if vs < -0.05 else "steigt", absf(vs)], Style.SMALL, Style.BAD if falling else Style.DIM)
+	W.text(ci, Vector2(x0, 67), "%s %.1f m/s" % ["sinkt" if vs < -0.05 else "steigt", absf(vs)], Style.SMALL, Style.BAD if falling else Style.DIM)
 	_value(x0 + col, "Tempo", "%d m/s" % int(ship.speed()))
-	W.text(flight, Vector2(x0 + col, 67), "Schub", Style.SMALL, Style.DIM)
-	W.bar(flight, Rect2(x0 + col + 48, 58, col - 64, 10), ship.throttle, Style.TEXT)
+	W.text(ci, Vector2(x0 + col, 67), "Schub", Style.SMALL, Style.DIM)
+	W.bar(ci, Rect2(x0 + col + 48, 58, col - 64, 10), ship.throttle, Style.TEXT)
 	var seg := ship.bottom()
 	var fuel: float = Parts.seg_fuel(seg) / maxf(seg["fuel_max"] + (seg["side_max"] if seg["sides"] > 0 else 0.0), 0.001)
 	_value(x0 + 2.0 * col, "Treibstoff", "%d %%" % ceili(fuel * 100.0), Style.TEXT if fuel > 0.25 else Style.BAD)
-	W.bar(flight, Rect2(x0 + 2.0 * col, 58, col, 10), fuel, Style.GOOD if fuel > 0.25 else Style.BAD)
+	W.bar(ci, Rect2(x0 + 2.0 * col, 58, col, 10), fuel, Style.GOOD if fuel > 0.25 else Style.BAD)
 
 
 ## Zustand eines Auftrags für die Anzeige. Der Haken aus mission.gd heißt nur, dass die Flugbedingung erfüllt ist:
@@ -161,26 +162,26 @@ func _draw_contracts(ship: Ship, small: bool) -> void:
 		r.size.y = (26.0 if list.is_empty() else (48.0 if list.size() == 1 else 68.0)) + (20.0 if not list.is_empty() else 0.0)
 	elif list.is_empty():
 		return
-	W.field(flight, r)
+	W.field(ci, r)
 	left_y = r.end.y + G
 	var y := r.position.y
 	if not list.is_empty():
 		var main: Array = list[first]
 		var tone: Color = {"fehlt": Style.BAD, "offen": Style.TEXT}.get(main[2], Style.GOOD)
-		W.mark(flight, Vector2(r.position.x + 14, y + 14), main[2])
+		W.mark(ci, Vector2(r.position.x + 14, y + 14), main[2])
 		if small:
 			var w := W.text_width(main[0], Style.SMALL)
-			W.text(flight, Vector2(r.position.x + 28, y + 19), main[0], Style.SMALL, tone)
-			W.text(flight, Vector2(r.position.x + 36 + w, y + 19), W.fit(main[1], Style.SMALL, width - w - 44), Style.SMALL, Style.DIM)
+			W.text(ci, Vector2(r.position.x + 28, y + 19), main[0], Style.SMALL, tone)
+			W.text(ci, Vector2(r.position.x + 36 + w, y + 19), W.fit(main[1], Style.SMALL, width - w - 44), Style.SMALL, Style.DIM)
 			return
-		W.text(flight, Vector2(r.position.x + 28, y + 20), W.fit(main[0], Style.MEDIUM, width - 36), Style.MEDIUM, tone)
-		W.text(flight, Vector2(r.position.x + 28, y + 39), W.fit(main[1], Style.SMALL, width - 36), Style.SMALL)
+		W.text(ci, Vector2(r.position.x + 28, y + 20), W.fit(main[0], Style.MEDIUM, width - 36), Style.MEDIUM, tone)
+		W.text(ci, Vector2(r.position.x + 28, y + 39), W.fit(main[1], Style.SMALL, width - 36), Style.SMALL)
 		y += 48.0
 		if list.size() > 1:
 			list.remove_at(first)
 			_draw_rest(list, Vector2(r.position.x + 14, y + 6), r.end.x - G)
 			y += 20.0
-	W.text(flight, Vector2(r.position.x + 8, y + 12 + (5 if list.is_empty() else 0)), W.fit("Duell: " + _duel_line(ship), Style.SMALL, width - 16), Style.SMALL, Style.DUEL)
+	W.text(ci, Vector2(r.position.x + 8, y + 12 + (5 if list.is_empty() else 0)), W.fit("Duell: " + _duel_line(ship), Style.SMALL, width - 16), Style.SMALL, Style.DUEL)
 
 
 ## Weitere Aufträge in einer Zeile. Was nicht hineinpasst, wird nur gezählt.
@@ -189,10 +190,10 @@ func _draw_rest(list: Array, at: Vector2, end: float) -> void:
 		var w := W.text_width(list[i][0], Style.SMALL)
 		var room := end - at.x - (0.0 if i == list.size() - 1 else 32.0)
 		if w + 12.0 > room:
-			W.text(flight, at + Vector2(-6, 5), "+%d" % (list.size() - i), Style.SMALL, Style.DIM)
+			W.text(ci, at + Vector2(-6, 5), "+%d" % (list.size() - i), Style.SMALL, Style.DIM)
 			return
-		W.mark(flight, at, list[i][2])
-		W.text(flight, at + Vector2(12, 5), list[i][0], Style.SMALL, Style.DIM)
+		W.mark(ci, at, list[i][2])
+		W.text(ci, at + Vector2(12, 5), list[i][0], Style.SMALL, Style.DIM)
 		at.x += w + 32.0
 
 
@@ -218,8 +219,8 @@ func _draw_course(ship: Ship) -> void:
 	if info == "":
 		return
 	var r := Rect2(G, left_y, flight.size.x * 0.5 - G * 1.5, 28)
-	W.field(flight, r)
-	W.text(flight, r.position + Vector2(8, 19), W.fit(info, Style.SMALL, r.size.x - 16), Style.SMALL, Style.GOOD)
+	W.field(ci, r)
+	W.text(ci, r.position + Vector2(8, 19), W.fit(info, Style.SMALL, r.size.x - 16), Style.SMALL, Style.GOOD)
 	left_y = r.end.y + G
 
 
@@ -247,13 +248,13 @@ func _draw_orbit(ship: Ship) -> void:
 		rows.append(["Düsen", "%d %%" % ceili(gas / gas_max * 100.0), Style.TEXT])
 	var width: float = flight.size.x * 0.5 - G * 1.5
 	var r := Rect2(flight.size.x * 0.5 + G * 0.5, right_y, width, 8.0 + 20.0 * ceili(rows.size() / 2.0))
-	W.field(flight, r)
+	W.field(ci, r)
 	right_y = r.end.y + G
 	var cell := (width - 32.0) * 0.5
 	for i in rows.size():
 		var at := r.position + Vector2(8.0 + (i % 2) * (cell + 16.0), 19.0 + 20.0 * int(i / 2.0))
-		W.text(flight, at, rows[i][0], Style.SMALL, Style.DIM)
-		W.text(flight, at, rows[i][1], Style.SMALL, rows[i][2], HORIZONTAL_ALIGNMENT_RIGHT, cell)
+		W.text(ci, at, rows[i][0], Style.SMALL, Style.DIM)
+		W.text(ci, at, rows[i][1], Style.SMALL, rows[i][2], HORIZONTAL_ALIGNMENT_RIGHT, cell)
 
 
 ## Richtung und Abstand zu den Landezielen, je nach Seite am linken oder rechten Rand.
@@ -265,13 +266,13 @@ func _draw_spots(ship: Ship) -> void:
 		var width := maxf(W.text_width(line, Style.SMALL), 90.0) + 40.0
 		var h := 28.0 if line == "" else 46.0
 		var r := Rect2(flight.size.x - G - width if right else G, right_y if right else left_y, width, h)
-		W.field(flight, r)
+		W.field(ci, r)
 		var tip := Vector2(r.end.x - 8.0 if right else r.position.x + 8.0, r.get_center().y)
 		var back := -12.0 if right else 12.0
-		flight.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(back, -8), tip + Vector2(back, 8)]), t[1])
+		ci.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(back, -8), tip + Vector2(back, 8)]), t[1])
 		var x := r.position.x + (8.0 if right else 28.0)
-		W.text(flight, Vector2(x, r.position.y + 19), "Ziel %s" % view.dist(absf(gap)), Style.SMALL, t[1])
-		W.text(flight, Vector2(x, r.position.y + 37), line, Style.SMALL)
+		W.text(ci, Vector2(x, r.position.y + 19), "Ziel %s" % view.dist(absf(gap)), Style.SMALL, t[1])
+		W.text(ci, Vector2(x, r.position.y + 37), line, Style.SMALL)
 		if right:
 			right_y = r.end.y + G
 		else:
@@ -287,7 +288,7 @@ func _draw_toasts(small: bool) -> void:
 	for m in view.messages.ordered():
 		m["visible"] = y <= end
 		if m["visible"]:
-			y += W.toast(flight, Vector2(G, y), width, Messages.label(m), view.color, clampf(m["left"], 0.0, 1.0)) + 4.0
+			y += W.toast(ci, Vector2(G, y), width, Messages.label(m), view.color, clampf(m["left"], 0.0, 1.0)) + 4.0
 	toast_y = y
 
 
@@ -296,7 +297,7 @@ func _draw_toasts(small: bool) -> void:
 func _row(h: float, width: float, edge := Color(1, 1, 1, 0.08), line := 1.0) -> Rect2:
 	var r := Rect2(maxf(minf((flight.size.x - width) * 0.5, row_end - width), G), bottom_y - h, width, h)
 	row_end = flight.size.x - G
-	W.field(flight, r, edge, line)
+	W.field(ci, r, edge, line)
 	bottom_y = r.position.y - 6.0
 	return r
 
@@ -304,8 +305,8 @@ func _row(h: float, width: float, edge := Color(1, 1, 1, 0.08), line := 1.0) -> 
 ## Beschrifteter Balken. label steht neben der Füllung, damit es immer lesbar ist.
 func _gauge(label: String, part: float, col: Color, loud := false) -> void:
 	var r := _row(30.0, minf(flight.size.x - 2.0 * G, 400.0), col if loud else Color(1, 1, 1, 0.08), 2.0 if loud else 1.0)
-	W.text(flight, r.position + Vector2(10, 21), label, Style.MEDIUM if loud else Style.SMALL, col if loud else Style.TEXT)
-	W.bar(flight, Rect2(r.position + Vector2(172, 9), Vector2(r.size.x - 184, 12)), part, col)
+	W.text(ci, r.position + Vector2(10, 21), label, Style.MEDIUM if loud else Style.SMALL, col if loud else Style.TEXT)
+	W.bar(ci, Rect2(r.position + Vector2(172, 9), Vector2(r.size.x - 184, 12)), part, col)
 
 
 ## Aufforderung mit Tastensymbol davor.
@@ -314,13 +315,16 @@ func _prompt(k: String, s: String, px: int, h: float) -> void:
 	var tw := W.text_width(s, px)
 	var r := _row(h, kw + tw + 32.0)
 	if k != "":
-		W.key(flight, r.position + Vector2(16, (h - 22.0) * 0.5), k)
-	W.text(flight, r.position + Vector2(16 + kw, h * 0.5 + px * 0.36), s, px)
+		W.key(ci, r.position + Vector2(16, (h - 22.0) * 0.5), k)
+	W.text(ci, r.position + Vector2(16 + kw, h * 0.5 + px * 0.36), s, px)
 
 
 func _draw_bottom(ship: Ship) -> void:
 	bottom_y = flight.size.y - G
 	row_end = flight.size.x - G
+	if ship.outcome == "crash":
+		_draw_cause()
+		return
 	var l: Dictionary = view.labels()
 	_draw_help(ship, l)
 	var hint := _hint(ship, l)
@@ -333,8 +337,8 @@ func _draw_bottom(ship: Ship) -> void:
 	if not plan.is_empty() and ship.skip_left <= 0.0 and not ship.finishing:
 		var need := maxf(W.text_width(plan[0], Style.MEDIUM), W.text_width(plan[1], Style.SMALL)) + 32.0
 		var r := _row(50.0, minf(need, flight.size.x - 2.0 * G), Style.TEXT if plan[2] else Color(Style.TARGET, 0.8), 2.0 if plan[2] else 1.0)
-		W.text(flight, r.position + Vector2(0, 21), plan[0], Style.MEDIUM, Style.TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-		W.text(flight, r.position + Vector2(0, 41), plan[1], Style.SMALL, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		W.text(ci, r.position + Vector2(0, 21), plan[0], Style.MEDIUM, Style.TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		W.text(ci, r.position + Vector2(0, 41), plan[1], Style.SMALL, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	if ship.has_afterburner() and ship.thrust_now > 0.0:
 		_prompt("W" if view.player == 0 else ("RT" if Controls.has_pad() else "Hoch"), "nochmal bei Vollgas: Nachbrenner", Style.SMALL, 30.0)
 	elif ship.after_left > 0.0:
@@ -347,14 +351,22 @@ func _draw_bottom(ship: Ship) -> void:
 		_prompt(l["ok"], "ZÜNDEN", Style.LARGE, 48.0)
 
 
+## Warum die Rakete weg ist.
+func _draw_cause() -> void:
+	var cause: Array = view.crash_cause()
+	var r := _row(62.0, maxf(W.text_width(cause[0], Style.LARGE), W.text_width(cause[1], Style.SMALL)) + 40.0, Style.BAD, 2.0)
+	W.text(ci, r.position + Vector2(0, 29), cause[0], Style.LARGE, Style.BAD, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	W.text(ci, r.position + Vector2(0, 50), cause[1], Style.SMALL, Style.TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+
+
 ## Tastenhilfe der Phase, sonst nur der Hinweis, wie man sie zurückholt.
 func _draw_help(ship: Ship, l: Dictionary) -> void:
 	if ship.ignited and help_left <= 0.0:
 		var w := W.key_width(l["help"]) + W.text_width("Hilfe", Style.SMALL) + 22.0
 		var r := Rect2(flight.size.x - G - w, flight.size.y - G - 30.0, w, 30)
 		row_end = r.position.x - 6.0
-		W.field(flight, r)
-		W.keys(flight, r.position + Vector2(8, 4), [[l["help"], "Hilfe"]], [Vector2.ZERO])
+		W.field(ci, r)
+		W.keys(ci, r.position + Vector2(8, 4), [[l["help"], "Hilfe"]], [Vector2.ZERO])
 		return
 	var entries: Array = HELP["alle" if help_all else phase].filter(func(e: Array) -> bool:
 		return help_all or e[0] != "sas" or ship.has_computer())
@@ -364,8 +376,8 @@ func _draw_help(ship: Ship, l: Dictionary) -> void:
 	var alpha := 1.0 if not ship.ignited else clampf(help_left / 0.5, 0.0, 1.0)
 	var h: float = layout[-1] * 28.0 + 8.0
 	var r := Rect2(G, flight.size.y - G - h, width, h)
-	flight.draw_rect(r, Color(Style.FIELD, Style.FIELD.a * alpha))
-	W.keys(flight, r.position + Vector2(8, 7), entries, layout, alpha)
+	ci.draw_rect(r, Color(Style.FIELD, Style.FIELD.a * alpha))
+	W.keys(ci, r.position + Vector2(8, 7), entries, layout, alpha)
 	bottom_y = r.position.y - 6.0
 
 
@@ -409,7 +421,7 @@ func _draw_heat(ship: Ship) -> void:
 	if f >= 0.95:
 		warning += ". Vorher bremsen" + (" oder Ballast abwerfen!" if ship.segs.size() > 1 else "!")
 	var r := _row(28.0, W.text_width(warning, Style.SMALL) + 24.0)
-	W.text(flight, r.position + Vector2(12, 19), warning, Style.SMALL, Style.BAD if f >= 0.95 else Style.TEXT)
+	W.text(ci, r.position + Vector2(12, 19), warning, Style.SMALL, Style.BAD if f >= 0.95 else Style.TEXT)
 
 
 ## Wie viel der Resthöhe der Bremsweg bei Vollgas braucht. -1, wenn es nichts zu bremsen gibt.

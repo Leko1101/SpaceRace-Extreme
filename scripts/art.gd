@@ -11,6 +11,8 @@ const DARK := Color("4a5262")
 const ARM := Color("ffb347")
 const GOLD := Color("ffe14a")
 
+static var rng := RandomNumberGenerator.new()  # nur für das Flackern der Flammen
+
 
 ## Rakete um ihren Mittelpunkt, s = Pixel je Meter.
 static func rocket(ci: CanvasItem, center: Vector2, rot: float, s: float, segs: Array, flame: float, chute: float, main: Color, thrusting_boosters := true) -> void:
@@ -281,9 +283,30 @@ static func _canopy(ci: CanvasItem, pos: Vector2, r: float, main: Color) -> void
 
 
 static func _flame(ci: CanvasItem, x: float, y: float, w: float, power: float) -> void:
-	var l := w * (2.0 + 2.5 * power) * randf_range(0.85, 1.15)
+	var l := w * (2.0 + 2.5 * power) * rng.randf_range(0.85, 1.15)
 	ci.draw_colored_polygon(PackedVector2Array([Vector2(x - w * 0.45, y), Vector2(x + w * 0.45, y), Vector2(x, y + l)]), Style.FLAME)
 	ci.draw_colored_polygon(PackedVector2Array([Vector2(x - w * 0.22, y), Vector2(x + w * 0.22, y), Vector2(x, y + l * 0.6)]), Color("fff1b8"))
+
+
+## Einzelnes Teil um seine Mitte im Maßstab der Rakete, für Trümmer.
+static func piece(ci: CanvasItem, pos: Vector2, rot: float, s: float, id: String, main: Color) -> void:
+	var kind: String = Parts.part(id)["kind"]
+	if kind in ["capsule", "tank", "engine", "payload", "decoupler"]:
+		rocket(ci, pos, rot, s, Parts.build_segments([id], {}), 0.0, 0.0, main)
+		if kind != "decoupler":
+			return
+	ci.draw_set_transform(pos, rot, Vector2(s, s))
+	match kind:
+		"booster": _booster(ci, Vector2(0, 2.0), main)
+		"sidetank": _side_tank(ci, Vector2(0, 1.55), main)
+		"legs": _leg(ci, Vector2(-0.6, -0.7), 1.0)
+		"arm": _arm(ci, Vector2(-0.4, 0.2), false)
+		"chute": _canopy(ci, Vector2(0, 0.3), 0.9, main)
+		"decoupler": ci.draw_rect(Rect2(-0.65, -0.15, 1.3, 0.3), Color("ffcc33"))
+		"shield":
+			ci.draw_rect(Rect2(-0.72, -0.1, 1.44, 0.16), SHIELD)
+			ci.draw_rect(Rect2(-0.66, 0.06, 1.32, 0.07), Color("3d2a20"))
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 ## Einzelnes Teil als Symbol, eingepasst in rect.

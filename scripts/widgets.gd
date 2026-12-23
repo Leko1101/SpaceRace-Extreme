@@ -79,6 +79,19 @@ static func player_sign(ci: CanvasItem, pos: Vector2, r: float, player: int, fil
 	ci.draw_polyline(pts, edge if filled else col, 1.5 if filled else 2.0)
 
 
+## Nur die Form des Zeichens, zum Beispiel dunkel auf der Fahne.
+static func sign_shape(ci: CanvasItem, pos: Vector2, r: float, player: int, col: Color) -> void:
+	if r < 0.5:
+		return
+	if player == 1:
+		ci.draw_circle(pos, r, col)
+		return
+	var pts := PackedVector2Array()
+	for k in 3:
+		pts.append(pos + Vector2(0, r * 0.2) + Vector2.from_angle(TAU * k / 3.0 - PI / 2.0) * r * 1.25)
+	ci.draw_colored_polygon(pts, col)
+
+
 ## Zustand eines Auftrags: offen, landen (Bedingung erfüllt, Rückkehr fehlt), fertig oder fehlt (so nicht erfüllbar).
 static func mark(ci: CanvasItem, pos: Vector2, kind: String) -> void:
 	match kind:

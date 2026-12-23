@@ -8,6 +8,7 @@ const Style = preload("res://scripts/style.gd")
 const CLOUDS: Array[Rect2] = [Rect2(2, 2, 188, 76), Rect2(194, 2, 188, 76), Rect2(2, 82, 188, 76), Rect2(194, 82, 188, 76)]
 const CRATER := Rect2(386, 2, 124, 60)
 const DOT := Rect2(388, 68, 56, 56)
+const PUFF := Rect2(449, 67, 60, 60)  # Rauchwolke, oben heller
 
 static var _task := -1
 static var _images: Array[Image] = []
@@ -178,4 +179,12 @@ static func _sheet_image() -> Image:
 		for px in int(DOT.size.x):
 			var d := Vector2(px + 0.5, py + 0.5).distance_to(DOT.size * 0.5) / (DOT.size.x * 0.5)
 			img.set_pixel(int(DOT.position.x) + px, int(DOT.position.y) + py, Color(1, 1, 1, pow(clampf(1.0 - d, 0.0, 1.0), 1.4)))
+	var lumps := _noise(17, 0.045)
+	lumps.fractal_octaves = 2
+	for py in int(PUFF.size.y):
+		for px in int(PUFF.size.x):
+			var d := Vector2(px + 0.5, py + 0.5).distance_to(PUFF.size * 0.5) / (PUFF.size.x * 0.5)
+			var v := 1.0 - d + lumps.get_noise_2d(px, py) * 0.6
+			var light := lerpf(1.0, 0.78, smoothstep(0.25, 0.85, py / PUFF.size.y))
+			img.set_pixel(int(PUFF.position.x) + px, int(PUFF.position.y) + py, Color(light, light, light, smoothstep(0.05, 0.75, v) * smoothstep(1.0, 0.8, d)))
 	return img

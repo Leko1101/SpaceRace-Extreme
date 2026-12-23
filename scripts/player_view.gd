@@ -13,6 +13,7 @@ const Flight = preload("res://scripts/flight.gd")
 const Style = preload("res://scripts/style.gd")
 const Widgets = preload("res://scripts/widgets.gd")
 const Messages = preload("res://scripts/messages.gd")
+const Result = preload("res://scripts/result.gd")
 
 const COLORS: Array[Color] = Style.PLAYERS
 const TEXT := Style.TEXT
@@ -34,6 +35,9 @@ var mission: Mission = null
 var simulation := false             # Übungsflug: zählt nicht
 var used_items: Array = []
 var result_lines: Array = []
+var flown: Array = []               # Bauplan beim Start, für das Bild in der Abrechnung
+var before := [0, 0, 0]             # Geld, Wissen und entdeckte Zonen beim Start
+var earned := [0, 0]                # was dieser Flug wirklich gebracht hat: Geld, Wissen
 var day_line := ""                  # was der Flug im Kalender gekostet hat
 var messages := Messages.new()
 var last_ok_frame := 0              # verhindert, dass ein Tastendruck zwei Ansichten steuert
@@ -43,6 +47,7 @@ var edits := 0
 
 var hangar: Hangar
 var flight: Flight
+var result := Result.new()
 
 var prog: Progress:
 	get:
@@ -62,6 +67,9 @@ func _ready() -> void:
 		c.mouse_filter = Control.MOUSE_FILTER_PASS if player == 0 else Control.MOUSE_FILTER_IGNORE
 		add_child(c)
 		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(flight.panel)
+	flight.panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	result.view = self
 	set_mode("hangar")
 
 
@@ -74,6 +82,7 @@ func set_mode(m: String) -> void:
 	last_ok_frame = Engine.get_process_frames()
 	hangar.visible = mode == "hangar"
 	flight.visible = mode == "flug"
+	flight.panel.visible = flight.visible
 	sound("click")
 
 
@@ -125,6 +134,8 @@ func launch() -> void:
 		var m := mission
 		var s := ship
 		ship.on_step = func(dt: float) -> void: m.step(s, dt)
+	flown = prog.stack.duplicate()
+	before = [prog.money, prog.wissen, prog.zones.size()]
 	flight.begin()
 	flight_real_time = 0.0
 	var stats := Parts.stage_stats(prog.stack, prog.levels)
@@ -140,6 +151,7 @@ func finish_flight() -> void:
 	ship.on_step = Callable()
 	result_lines = []
 	day_line = ""
+	earned = [0, 0]
 	var safe := ship.outcome in ["recovered", "moon"]
 	if not simulation:
 		result_lines = prog.settle_flight(ship.max_alt, ship.flags)
@@ -160,6 +172,8 @@ func finish_flight() -> void:
 			prog.lose_item(ship.life_used)
 			used_items.erase(ship.life_used)
 		result_lines.append_array(camp.settle_items(player, used_items, ship.parts_aboard(), safe))
+		earned = [prog.money - before[0], prog.wissen - before[1]]
+		_add_finds()
 		camp.after_flight(player, mission.launch_clock, ship.t)
 		var days := int(camp.clocks[player] - mission.launch_clock + 0.0001)
 		if camp.is_waiting(player):
@@ -171,6 +185,37 @@ func finish_flight() -> void:
 	Telemetry.note("flight_end", player, {"sim": simulation, "outcome": ship.outcome, "alt": int(ship.max_alt), "speed": snappedf(ship.impact_speed, 0.1), "flight_secs": int(ship.t), "real_secs": snappedf(flight_real_time, 0.1), "dv_left": int(ship.delta_v()), "flags": ship.flags.keys(), "contracts": mission.done, "skips": flight.skips, "heat": snappedf(ship.max_heat, 0.01), "burned": ship.burned, "money": prog.money, "wissen": prog.wissen, "body": ship.body})
 	saved_state.emit()
 	set_mode("ergebnis")
+
+
+## Messungen schreiben ihr Wissen schon im Flug gut. Damit die Summe aufgeht, stehen sie auch in der Abrechnung.
+func _add_finds() -> void:
+	var rest: int = earned[1]
+	for l in result_lines:
+		var sum := Result.amounts(l[1])
+		if not sum.is_empty():
+			rest -= sum[1]
+	var zones := prog.zones.keys().slice(before[2])
+	if rest <= 0 or zones.is_empty():
+		return
+	var label := "%d Entdeckungen" % zones.size()
+	if zones.size() == 1:
+		for z in Parts.ZONES:
+			if z["id"] == zones[0]:
+				label = "Entdeckung: " + z["name"]
+	result_lines.append([label, "+%d Wissen" % rest])
+
+
+## Warum die Rakete verloren ist: [groß, darunter, Zusatz für die Überschrift der Abrechnung]
+func crash_cause() -> Array:
+	var v := int(ship.impact_speed)
+	if ship.burned:
+		return ["Verglüht", "bei %d m/s in %s Höhe" % [v, dist(ship.altitude())], " bei %d m/s" % v]
+	var limit: float = ship.bottom()["leg_limit"] if ship.bottom()["legs"] else 6.0
+	if ship.chute_open > 0.5:
+		limit = maxf(limit, 13.0)
+	if ship.impact_speed <= limit:
+		return ["Umgekippt", "zu schräg aufgesetzt mit %d m/s" % v, " mit %d m/s" % v]
+	return ["Zerschellt", "Aufschlag mit %d m/s, erlaubt sind %d m/s" % [v, int(limit)], " mit %d m/s" % v]
 
 
 func _process(delta: float) -> void:
@@ -208,43 +253,7 @@ func dist(m: float) -> String:
 	return "%.1f km" % (m / 1000.0) if absf(m) < 100000.0 else "%d km" % int(m / 1000.0)
 
 
-func draw_toasts(ci: CanvasItem, bottom: float) -> void:
-	var shown := messages.ordered().slice(0, Messages.MAX_HANGAR)
-	for m in messages.list:
-		m["visible"] = m in shown
-	for i in shown.size():
-		var m: Dictionary = shown[shown.size() - 1 - i]
-		var s := Messages.label(m)
-		var w := minf(Widgets.text_width(s, 15) + 24.0, size.x - 12.0)
-		var y := bottom - i * 28.0
-		var a := clampf(m["left"], 0.0, 1.0)
-		ci.draw_rect(Rect2((size.x - w) * 0.5, y - 20, w, 26), Color(0.05, 0.07, 0.12, 0.92 * a))
-		ci.draw_rect(Rect2((size.x - w) * 0.5, y - 20, 3, 26), Color(color, a))
-		text(ci, Vector2((size.x - w) * 0.5 + 12, y - 2), s, 15, Color(GOLD, a), HORIZONTAL_ALIGNMENT_LEFT, w - 16)
-
-
 ## Abrechnung nach dem Flug
 func _draw() -> void:
-	if mode != "ergebnis" or ship == null:
-		return
-	draw_rect(Rect2(Vector2.ZERO, size), Style.BACK)
-	var title: String = {
-		"crash": ("Verglüht bei %d m/s" if ship.burned else "Zerschellt mit %d m/s") % int(ship.impact_speed), "recovered": "Sicher zurück auf der Erde!",
-		"abort": "Flug beendet", "moon": "Auf dem Mond gelandet!" if ship.crewed() else "Sonde auf dem Mond: zählt nicht als Sieg",
-	}.get(ship.outcome, "")
-	text(self, Vector2(0, 110), title, 28, BAD if ship.outcome == "crash" else GOOD, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	text(self, Vector2(0, 142), "Maximale Höhe: %s" % dist(ship.max_alt), 17, DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	if simulation:
-		text(self, Vector2(0, 220), "Simulatorflug: zählt nicht, kostet nichts.", 20, GOLD, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	var x0 := size.x * 0.1
-	for i in result_lines.size():
-		var y := 195.0 + i * minf(28.0, (size.y - 330.0) / result_lines.size())
-		text(self, Vector2(x0, y), result_lines[i][0], 17)
-		var s: String = result_lines[i][1]
-		var col := BAD if s == "verloren" or s.begins_with("Rivale") or s.begins_with("-") else (GOLD if s.begins_with("vorl") else GOOD)
-		text(self, Vector2(x0, y), s, 17, col, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 2.0 * x0)
-	if result_lines.is_empty() and not simulation:
-		text(self, Vector2(0, 220), "Nichts Neues erreicht. Schau auf dem Auftragsbrett vorbei!", 17, DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	text(self, Vector2(0, size.y - 110), day_line, 17, GOLD, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	text(self, Vector2(0, size.y - 70), "%s: Hangar      %s: gleiche Rakete nochmal" % [labels()["ok"], labels()["remove"]], 18, TEXT, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	draw_toasts(self, size.y - 150)
+	if mode == "ergebnis" and ship != null:
+		result.draw()

@@ -15,6 +15,7 @@ const Messages = preload("res://scripts/messages.gd")
 const World = preload("res://scripts/world.gd")
 const Tex = preload("res://scripts/textures.gd")
 const Craft = preload("res://scripts/craft.gd")
+const Effects = preload("res://scripts/effects.gd")
 
 const TEXT := Style.TEXT
 const GOOD := Style.GOOD
@@ -27,6 +28,8 @@ const SPACE_TYPES := ["space", "orbit", "sat", "net", "dock", "rescue", "salvage
 var view
 var hud := Hud.new()
 var world := World.new()
+var effects := Effects.new()
+var panel := Control.new()          # Lage der Anzeigen über der Welt, von player_view eingehängt
 var show_map := false
 var zoom := 1.0                     # Nahansicht, bleibt zwischen Flügen erhalten
 var cam_scale := 0.0                # Pixel je Meter, folgt weich dem Ziel aus _aim(). 0 = sofort übernehmen
@@ -45,13 +48,20 @@ var abort_hold := 0.0
 var predict_timer := 0.0
 var streak := 0.0
 var forecast := 0.0
-var particles: Array = []
 var enlarge := 0.0                  # 1 = im Landeanflug wird eine winzige Rakete größer gezeichnet
 
 
 func _ready() -> void:
 	hud.flight = self
 	hud.view = view
+	hud.ci = panel
+	panel.mouse_filter = MOUSE_FILTER_IGNORE
+	panel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	panel.draw.connect(func() -> void:
+		if visible and view.ship:
+			hud.draw())
+	effects.flight = self
+	effects.view = view
 	world.flight = self
 	world.view = view
 	world.setup()
@@ -59,7 +69,9 @@ func _ready() -> void:
 
 
 func begin() -> void:
-	particles.clear()
+	effects.begin()
+	panel.modulate.a = 1.0
+	_shake(Vector2.ZERO)
 	show_map = false
 	map_zoom = 1.0
 	map_pan = Vector2.ZERO
@@ -81,11 +93,25 @@ func _process(delta: float) -> void:
 	if view.active:
 		_fly(delta)
 	if visible:
-		_update_particles(delta)
+		_move_dropped(delta)
 		_move_camera(delta)
+		effects.step(delta)
+		_shake(effects.shake())
+		if effects.landed >= 0.0:
+			panel.modulate.a = move_toward(panel.modulate.a, 0.0, delta * 2.5)
 		hud.step(delta)
 		world.step(delta)
 		queue_redraw()
+		panel.queue_redraw()
+
+
+## Beim Wackeln bewegt sich nur die Welt. Sie wird dabei etwas größer, damit am Rand keine Lücke entsteht.
+func _shake(by: Vector2) -> void:
+	if by == Vector2.ZERO and position == Vector2.ZERO:
+		return
+	pivot_offset = size * 0.5
+	scale = Vector2.ONE * (1.0 + 2.2 * maxf(absf(by.x), absf(by.y)) / size.x)
+	position = by
 
 
 func _fly(delta: float) -> void:
@@ -169,7 +195,8 @@ func _fly(delta: float) -> void:
 				view.sound("buy")
 			"life":
 				view.toast("ZWEITES LEBEN! Gerade noch mal gut gegangen.", 7.0)
-				view.sound("boom")
+				view.sound("buy")
+				effects.save_life()
 				Controls.rumble(view.player, 0.6, 0.8, 0.4)
 			"no_seat":
 				view.toast("Kein freier Platz: dafür brauchst du die Große Kapsel", 7.0)
@@ -182,7 +209,6 @@ func _fly(delta: float) -> void:
 		view.toast(s, 6.0)
 		view.sound("buy")
 	view.mission.fresh.clear()
-	_emit_smoke(delta)
 	predict_timer -= delta
 	if predict_timer <= 0.0:
 		predict_timer = 0.25
@@ -190,8 +216,12 @@ func _fly(delta: float) -> void:
 		if ship.body == 0 and ship.altitude() < 80000.0 and spot_targets().size() > 0:
 			forecast = ship.landing_forecast()
 			view.mission.landing = forecast
+	if ship.outcome in ["crash", "moon"]:
+		show_map = false
+	if ship.outcome == "moon":
+		view.sound("stage")
 	if ship.outcome == "crash":
-		_explode()
+		effects.explode()
 		view.sound("boom")
 		Controls.rumble(view.player, 1.0, 1.0, 0.6)
 
@@ -244,50 +274,9 @@ func _gui_input(event: InputEvent) -> void:
 		map_pan += Vector2(-event.relative.x, event.relative.y) / map_scale
 
 
-# --- Effekte -------------------------------------------------------------------
-
-func _emit_smoke(delta: float) -> void:
+## Abgeworfene Stufen fallen frei weiter.
+func _move_dropped(delta: float) -> void:
 	var ship: Ship = view.ship
-	if ship.thrust_now <= 0.0 or ship.air() < 0.01 or particles.size() > 140 or randf() > delta * 60.0:
-		return
-	particles.append({
-		"x": ship.x, "y": ship.y,
-		"vx": ship.vx - cos(ship.ang) * 25.0 + randf_range(-4, 4),
-		"vy": ship.vy - sin(ship.ang) * 25.0 + randf_range(-4, 4),
-		"life": 1.6, "max": 1.6, "size": 0.5, "grow": 1.6, "col": Color(0.88, 0.88, 0.9),
-	})
-
-
-func _explode() -> void:
-	var ship: Ship = view.ship
-	for i in 70:
-		var a := randf() * TAU
-		var v := randf_range(2.0, 22.0)
-		var life := randf_range(0.6, 1.6)
-		particles.append({
-			"x": ship.x, "y": ship.y, "vx": cos(a) * v, "vy": sin(a) * v,
-			"life": life, "max": life, "size": randf_range(0.3, 1.1), "grow": 1.2,
-			"col": [Color("ffdd66"), Color("ff8833"), Color("666666")][randi() % 3],
-		})
-
-
-func _update_particles(delta: float) -> void:
-	var ship: Ship = view.ship
-	if ship == null:
-		return
-	var ground: float = Ship.RADIUS[ship.body]
-	for p in particles:
-		p["life"] -= delta
-		p["x"] += p["vx"] * delta
-		p["y"] += p["vy"] * delta
-		p["vx"] *= 1.0 - delta
-		p["vy"] *= 1.0 - delta
-		p["size"] += p["grow"] * delta
-		var pr := sqrt(p["x"] * p["x"] + p["y"] * p["y"])
-		if pr < ground:
-			p["x"] *= ground / pr
-			p["y"] *= ground / pr
-	particles = particles.filter(func(p: Dictionary) -> bool: return p["life"] > 0.0)
 	if ship.skip_left > 0.0 or ship.hold_warp or ship.finishing:
 		ship.dropped.clear()
 	for d in ship.dropped:
@@ -311,7 +300,7 @@ func _draw() -> void:
 		_draw_map()
 	else:
 		_draw_close()
-	hud.draw()
+		effects.draw_landing()
 
 
 func close_scale(height: float) -> float:
@@ -432,9 +421,8 @@ func _draw_close() -> void:
 	if body == 0 and alt < 60000.0:
 		_draw_spots(c, top, arc_pos, s)
 
-	for p in particles:
-		var k: float = p["life"] / p["max"]
-		draw_circle(_to_screen(p["x"], p["y"], camx, camy, ux, uy, s, c), maxf(p["size"] * s, 1.0), Color(p["col"], k * 0.7))
+	var cam := [camx, camy, ux, uy, s, c]
+	effects.draw_back(cam)
 	for d in ship.dropped:
 		var h := Parts.seg_height(d["seg"]) * 0.5
 		var pos := _to_screen(d["x"] + cos(d["ang"]) * h, d["y"] + sin(d["ang"]) * h, camx, camy, ux, uy, s, c)
@@ -446,13 +434,13 @@ func _draw_close() -> void:
 			if rel[4] * s < size.y:
 				_draw_target_craft(id, _to_screen(ship.x + rel[0], ship.y + rel[1], camx, camy, ux, uy, s, c), s)
 
+	var least := MIN_ROCKET / height if ship.chute_open <= 0.0 else MIN_CHUTE / (height + Art.chute_height(ship.segs[0]))
+	var big := lerpf(1.0, maxf(1.0, least / s), enlarge)
 	if ship.outcome != "crash":
-		var flame := maxf(0.3, ship.throttle) if ship.thrust_now > 0.0 else 0.0
+		var flame := maxf(0.3, ship.throttle) if ship.thrust_now > 0.0 and ship.outcome == "" else 0.0
 		var rot := -angle_difference(up, ship.ang)
 		var nose := Vector2.from_angle(rot - PI / 2.0)
 		# Winzig im Landeanflug: größer zeichnen, der Fuß bleibt genau an seinem Ort
-		var least := MIN_ROCKET / height if ship.chute_open <= 0.0 else MIN_CHUTE / (height + Art.chute_height(ship.segs[0]))
-		var big := lerpf(1.0, maxf(1.0, least / s), enlarge)
 		var rs := s * big
 		var rc := c + nose * height * 0.5 * (rs - s)
 		world.draw_shadow(ship, c.x, top, Art.half_width(ship.segs) * rs)
@@ -472,9 +460,8 @@ func _draw_close() -> void:
 		else:
 			Widgets.player_sign(self, rc - Vector2.from_angle(rot) * (Art.half_width(ship.segs) * rs + 20.0), 7.0, view.player)
 	if ship.outcome == "moon":
-		var fx := c.x + 5.0 * s
-		draw_line(Vector2(fx, top), Vector2(fx, top - 4.0 * s), Color.WHITE, 2.0)
-		draw_rect(Rect2(fx, top - 4.0 * s, 2.6 * s, 1.6 * s), view.color)
+		effects.draw_flag(c.x + maxf(5.0, Art.half_width(ship.segs) + 2.0) * s, top, s)
+	effects.draw_front(cam, big)
 
 	if ship.outcome == "" and ship.speed() > 2.0:
 		_arrow(c, -angle_difference(up, atan2(ship.vy, ship.vx)) - PI / 2.0, 150.0, GOOD, "")
@@ -580,8 +567,7 @@ func _draw_map() -> void:
 
 	if ship.body == 0:
 		# Lufthülle bis zur Grenze zum Weltraum, nach innen dichter
-		for k in 12:
-			_circle(c, (Ship.RADIUS[0] + Ship.ATMO * (1.0 - k / 12.0)) * s, Color(Style.SKY, 0.03 + 0.003 * k))
+		_air_ring(c, s)
 		_ring(c, (Ship.RADIUS[0] + Ship.ATMO) * s, Color(Style.AIR_GLOW, 0.3))
 		world.disc(c, Ship.RADIUS[0] * s, Tex.earth())
 		var moon := Ship.moon_state(ship.t)
@@ -637,6 +623,26 @@ func _draw_contract_rings(c: Vector2, s: float) -> void:
 			continue
 		for h in [k["lo"], k["hi"]]:
 			_ring(c, (Ship.RADIUS[view.ship.body] + h) * s, Color(GOLD, 0.5), true)
+
+
+## Weicher Verlauf vom Weltraum bis zum Boden, stark vergrößert nur der sichtbare Bogen.
+func _air_ring(c: Vector2, s: float) -> void:
+	const STEPS := 6
+	var a := (size / 2.0 - c).angle()
+	var span := minf(size.length() * 1.5 / (Ship.RADIUS[0] * s), PI)
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for i in 97:
+		var dir := Vector2.from_angle(a + span * (i / 48.0 - 1.0))
+		for k in STEPS + 1:
+			var deep := float(k) / STEPS
+			pts.append(c + dir * (Ship.RADIUS[0] + Ship.ATMO * (1.0 - deep)) * s)
+			cols.append(Color(Style.SKY, 1.0 - pow(0.955, 12.0 * deep)))
+			if i > 0 and k > 0:
+				var n := i * (STEPS + 1) + k
+				idx.append_array([n - STEPS - 2, n - STEPS - 1, n, n - STEPS - 2, n, n - 1])
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)
 
 
 func _circle(pos: Vector2, r: float, col: Color) -> void:
