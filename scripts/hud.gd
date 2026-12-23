@@ -384,7 +384,7 @@ func _hint(ship: Ship, l: Dictionary) -> Array:
 		if not e.is_empty():
 			return [l["skip"], "vorspulen zu %s (%d:%02d)" % [e[0], int(e[1]) / 60, int(e[1]) % 60]]
 	var weather: Dictionary = view.camp.find("s_weather")
-	if not view.simulation and view.camp.is_open(weather, view.player) and ship.max_alt < 2000.0 and ship.outcome == "":
+	if not view.simulation and view.camp.is_open(weather, view.player) and ship.max_alt < 2000.0 and ship.outcome == "" and not _warned(ship):
 		return ["", "Vollgas, nicht lenken: ab 2 km gibt es Wetterdaten"]
 	return ["", ""]
 
