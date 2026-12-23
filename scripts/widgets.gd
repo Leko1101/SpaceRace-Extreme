@@ -2,6 +2,7 @@ extends RefCounted
 ## Zeichenbausteine für alle Ansichten. Alles wird mit _draw() auf ein CanvasItem gemalt.
 
 const Style = preload("res://scripts/style.gd")
+const Symbols = preload("res://scripts/symbols.gd")
 
 
 static func text(ci: CanvasItem, pos: Vector2, s: String, px := 16, col := Style.TEXT, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
@@ -126,6 +127,75 @@ static func keys(ci: CanvasItem, pos: Vector2, entries: Array, layout: Array, al
 	for i in entries.size():
 		var at: Vector2 = pos + layout[i]
 		text(ci, at + Vector2(key(ci, at, entries[i][0], alpha) + 6.0, 16), entries[i][1], Style.SMALL, Color(Style.TEXT, alpha))
+
+
+# --- Karten und Fließtext im Hangar --------------------------------------------------------
+
+const LINE := 18.0                  # Zeilenabstand für umbrochenen Text in SMALL
+
+
+## Zahl und Einheit sollen beim Umbruch zusammenbleiben.
+static func glue(s: String) -> String:
+	for unit in ["€", "%", "km", "m/s", "kN", "t ", "s "]:
+		s = s.replace(" " + unit, char(0xa0) + unit)
+	return s
+
+
+static func para_lines(s: String, width: float) -> int:
+	return roundi(ThemeDB.fallback_font.get_multiline_string_size(glue(s), HORIZONTAL_ALIGNMENT_LEFT, width, Style.SMALL).y / ThemeDB.fallback_font.get_height(Style.SMALL))
+
+
+## Umbrochener Text in SMALL, pos ist die linke obere Ecke. Gibt die Höhe zurück.
+static func para(ci: CanvasItem, pos: Vector2, width: float, s: String, col := Style.TEXT, align := HORIZONTAL_ALIGNMENT_LEFT, max_lines := -1) -> float:
+	var font := ThemeDB.fallback_font
+	var n := para_lines(s, width)
+	if max_lines > 0:
+		n = mini(n, max_lines)
+	ci.draw_set_transform(Vector2.ZERO)
+	ci.draw_multiline_string(font, pos + Vector2(0, font.get_ascent(Style.SMALL)), glue(s), align, width, Style.SMALL, max_lines, col)
+	return n * font.get_height(Style.SMALL)
+
+
+## Fläche, die sich vom Hintergrund abhebt. Gewählt heißt: heller Rand, damit es nicht nur an der Farbe hängt.
+static func card(ci: CanvasItem, r: Rect2, selected := false, fill := Style.PANEL, edge := Style.DIVIDER) -> void:
+	ci.draw_rect(r, fill)
+	ci.draw_rect(r.grow(-1.0) if selected else r.grow(-0.5), Color.WHITE if selected else edge, false, 2.0 if selected else 1.0)
+
+
+## Symbol und Wert nebeneinander, y ist die Grundlinie. Gibt die Breite zurück.
+static func value(ci: CanvasItem, x: float, y: float, kind: String, s: String, px := Style.SMALL, col := Style.TEXT, sign_col := Color.TRANSPARENT) -> float:
+	var r := px * 0.42
+	Symbols.draw(ci, kind, Vector2(x + r, y - px * 0.36), r, sign_col)
+	text(ci, Vector2(x + r * 2.0 + 4.0, y), s, px, col)
+	return value_width(s, px)
+
+
+static func value_width(s: String, px := Style.SMALL) -> float:
+	return px * 0.84 + 4.0 + text_width(s, px)
+
+
+## Kosten oder Lohn rechtsbündig: Geld und Wissen, das Wissen nur, wenn es welches gibt. Gibt die linke Kante zurück.
+static func cost(ci: CanvasItem, right: float, y: float, amount: Array, px := Style.SMALL, col := Style.TEXT, bright := true) -> float:
+	var x := right
+	var parts := [["wissen", "%d" % amount[1]], ["geld", "%d" % amount[0]]]
+	if amount[1] <= 0:
+		parts.pop_front()
+	for p in parts:
+		x -= value_width(p[1], px)
+		value(ci, x, y, p[0], p[1], px, col, Color.TRANSPARENT if bright else Style.DIM)
+		x -= 8.0
+	return x + 8.0
+
+
+## Ausbaustufen als Kästchen, gefüllt = erreicht. Gibt die Breite zurück.
+static func pips(ci: CanvasItem, pos: Vector2, have: int, all: int, col := Style.TEXT) -> float:
+	for k in all:
+		var r := Rect2(pos + Vector2(k * 9.0, 0), Vector2(6, 10))
+		if k < have:
+			ci.draw_rect(r, col)
+		else:
+			ci.draw_rect(r.grow(-0.5), Style.DIM, false, 1.0)
+	return all * 9.0
 
 
 ## Meldung am Rand, bricht lange Texte um. Gibt die Höhe zurück.

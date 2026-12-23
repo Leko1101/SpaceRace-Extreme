@@ -339,3 +339,109 @@ static func icon(ci: CanvasItem, rect: Rect2, id: String, main: Color) -> void:
 			var s := minf(rect.size.y * 0.85 / maxf(p["h"], 0.8), rect.size.x * 0.8 / maxf(p["w"], 1.0))
 			rocket(ci, c, 0.0, minf(s, 24.0), segs, 0.0, 0.0, main)
 	ci.draw_set_transform(Vector2.ZERO)
+
+
+# --- Kacheln und Karten im Hangar ----------------------------------------------------------
+
+## Teil als Kachelbild. Anders als icon() füllt es das Feld, zeigt die Größe der Tanks und Triebwerke und zeichnet Triebwerke hell.
+static func tile(ci: CanvasItem, rect: Rect2, id: String, main: Color) -> void:
+	var p := Parts.part(id)
+	var side := minf(rect.size.x, rect.size.y)
+	if p["kind"] == "engine" and not p.has("unique"):
+		_engine_tile(ci, rect.get_center(), side * 0.96 * pow(p["h"] / 1.8, 0.4), Parts.base_of(id), _tint(id, Style.METAL))
+	elif p["kind"] == "tank" and not p.has("unique"):
+		var h := rect.size.y * 0.96 * pow(p["h"] / 6.4, 0.45)
+		var w := side * 0.62 * pow(p["w"] / 2.2, 0.8)
+		var r := Rect2(rect.get_center() - Vector2(w, h) * 0.5, Vector2(w, h))
+		ci.draw_rect(r, WHITE)
+		ci.draw_rect(Rect2(r.position + Vector2(0, h * 0.4), Vector2(w, maxf(h * 0.18, 3.0))), _tint(id, main))
+		ci.draw_rect(Rect2(r.position, Vector2(w * 0.22, h)), Color(0, 0, 0, 0.14))
+	elif p["kind"] in ["engine", "tank", "payload", "decoupler", "capsule"]:
+		var s := minf(rect.size.y * 0.9 / maxf(p["h"], 0.3), rect.size.x * 0.9 / (p["w"] * (1.9 if p.get("unique", "") == "phoenix" else 1.0)))
+		rocket(ci, rect.get_center(), 0.0, s, Parts.build_segments([id], {}), 0.0, 0.0, main)
+	else:
+		icon(ci, Rect2(rect.get_center() - Vector2(side, side) * 0.5, Vector2(side, side)), id, main)
+
+
+## Jedes Triebwerk hat einen eigenen Umriss: Wespe schmal, Funke schlicht, Merkur mit Pumpen, Luna mit weiter Glocke, Titan doppelt.
+static func _engine_tile(ci: CanvasItem, c: Vector2, h: float, base: String, col: Color) -> void:
+	ci.draw_set_transform(c - Vector2(0, h * 0.5), 0.0, Vector2(h, h))
+	var low := col.darkened(0.28)
+	match base:
+		"wespe":
+			_bell(ci, 0.0, 0.36, 0.1, 0.24, low)
+			ci.draw_rect(Rect2(-0.16, 0.0, 0.32, 0.4), col)
+			for k in 2:
+				ci.draw_rect(Rect2(-0.16, 0.08 + 0.16 * k, 0.32, 0.07), DARK)
+		"funke":
+			_bell(ci, 0.0, 0.3, 0.13, 0.38, low)
+			ci.draw_rect(Rect2(-0.2, 0.0, 0.4, 0.32), col)
+		"luna":
+			_bell(ci, 0.0, 0.2, 0.1, 0.56, low)
+			for k in 3:
+				ci.draw_line(Vector2(-0.3 - 0.09 * k, 0.5 + 0.18 * k), Vector2(0.3 + 0.09 * k, 0.5 + 0.18 * k), col.lightened(0.4), 0.03)
+			ci.draw_rect(Rect2(-0.14, 0.0, 0.28, 0.22), col)
+		"titan":
+			for side in [-0.26, 0.26]:
+				_bell(ci, side, 0.34, 0.12, 0.25, low)
+			ci.draw_rect(Rect2(-0.5, 0.0, 1.0, 0.16), col.lightened(0.2))
+			ci.draw_rect(Rect2(-0.42, 0.16, 0.84, 0.2), col)
+		_:
+			_bell(ci, 0.0, 0.34, 0.14, 0.42, low)
+			ci.draw_rect(Rect2(-0.18, 0.0, 0.36, 0.36), col)
+			for side in [-0.34, 0.2]:
+				ci.draw_rect(Rect2(side, 0.06, 0.14, 0.32), col.lightened(0.25))
+			ci.draw_line(Vector2(-0.33, 0.76), Vector2(0.33, 0.76), col.lightened(0.4), 0.05)
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+## Düse von Höhe y bis 1, oben und unten so breit wie angegeben (halbe Breite).
+static func _bell(ci: CanvasItem, x: float, y: float, top: float, low: float, col: Color) -> void:
+	var mid := lerpf(y, 1.0, 0.4)
+	var bulge := lerpf(top, low, 0.62)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(x - top, y), Vector2(x + top, y), Vector2(x + bulge, mid), Vector2(x + low, 1.0), Vector2(x - low, 1.0), Vector2(x - bulge, mid)]), col)
+	ci.draw_line(Vector2(x - low, 0.98), Vector2(x + low, 0.98), col.lightened(0.35), 0.05)
+
+
+## Wo jedes Teil des Stapels in der gezeichneten Rakete sitzt: je Teil [oben, unten] in Metern ab der Spitze.
+static func spans(stack: Array) -> Array:
+	var out: Array = []
+	out.resize(stack.size())
+	var top := 0.0
+	var from := 0
+	while from < stack.size():
+		var to := from + 1
+		while to < stack.size() and Parts.part(stack[to])["kind"] != "decoupler":
+			to += 1
+		var y := top
+		var groups := {"decoupler": [], "capsule": [], "payload": [], "tank": [], "engine": []}
+		for i in range(from, to):
+			var kind: String = Parts.part(stack[i])["kind"]
+			if groups.has(kind):
+				groups[kind].append(i)
+		for kind in ["decoupler", "capsule", "payload", "tank"]:
+			var list: Array = groups[kind]
+			if kind in ["payload", "tank"]:
+				list.reverse()      # das erste im Stapel wird ganz unten gezeichnet
+			for i in list:
+				var h: float = Parts.part(stack[i])["h"]
+				out[i] = [y, y + h]
+				y += h
+		var eh := 0.0
+		for i in groups["engine"]:
+			eh = maxf(eh, Parts.part(stack[i])["h"])
+		for i in groups["engine"]:
+			out[i] = [y, y + eh]
+		y += eh
+		for i in range(from, to):
+			match Parts.part(stack[i])["kind"]:
+				"booster": out[i] = [maxf(y - 3.4, 0.0), y]
+				"sidetank": out[i] = [maxf(y - 3.0, 0.0), y]
+				"legs": out[i] = [maxf(y - 1.4, top), y]
+				"chute": out[i] = [top, top + 0.3]
+				"shield": out[i] = [top + 1.4, top + 1.9]
+				"rcs": out[i] = [top + 1.6, top + 2.2]
+				"arm": out[i] = [top + 1.6, top + 2.6]
+		top = y
+		from = to
+	return out

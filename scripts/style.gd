@@ -38,7 +38,7 @@ const SCRAP := Color("7d6a5a")
 const SCRAP_DARK := Color("5a5f6b")
 const FLAME := Color("ff9a3d")
 
-# Schriftstufen (die nächste nach LARGE ist 48) und Abstände. Bisher nur im Flug, die übrigen Ansichten haben noch eigene Größen.
+# Schriftstufen (die nächste nach LARGE ist 48) und Abstände. Titel, Auftragsvergabe und Abrechnung haben noch eigene Größen.
 const SMALL := 14
 const MEDIUM := 18
 const LARGE := 26
