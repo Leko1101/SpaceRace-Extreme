@@ -499,10 +499,10 @@ func bildzeit() -> void:
 ## Bildzeit in den schlimmsten Momenten: je zehnmal auslösen und die ersten anderthalb Sekunden messen.
 func bildzeit_hoehepunkte() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	await fresh(3); main.camp.find("moon")["locked"] = true
 	for case in ["beide explodieren", "beide verglühen", "beide landen mit Staub"]:
 		var all: Array = []
 		for k in 5:
+			await fresh(3); main.camp.find("moon")["locked"] = true
 			var s = await launch(["kapsel_l", "schirm", "satellit", "tank_l", "tank_l", "merkur", "trenner", "tank_xl", "titan", "booster", "booster"], ["kapsel_l", "schirm", "satellit", "tank_l", "tank_l", "merkur", "trenner", "tank_xl", "titan", "booster", "booster"]) if "explo" in case or "glüh" in case else await launch(LANDER, LANDER)
 			for i in 2:
 				if "glüh" in case: put(s[i], 0, 0.0, 109000.0, 1150.0, -150.0, PI); s[i].heat = 0.99
@@ -516,7 +516,6 @@ func bildzeit_hoehepunkte() -> void:
 			while spent < 1400000:
 				await process_frame
 				var now := Time.get_ticks_usec(); all.append((now - last) / 1000.0); spent += now - last; last = now
-			main.camp.clocks = [14.0, 14.0] as Array[float]
 			while main.views[0].mode == "flug" or main.views[1].mode == "flug": await process_frame
 		report_times(case, all)
 	main.camp.winner = 0; await wait(4.0)
