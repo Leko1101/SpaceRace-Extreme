@@ -3,11 +3,13 @@ extends Control
 ## Beide Spieler können es bedienen, Spieler 1 auch mit der Maus.
 
 const Controls = preload("res://scripts/controls.gd")
+const Style = preload("res://scripts/style.gd")
+const Widgets = preload("res://scripts/widgets.gd")
 
-const TEXT := Color("e8edf5")
-const DIM := Color("8b97ab")
-const GOLD := Color("ffd866")
-const GOOD := Color("7be08a")
+const TEXT := Style.TEXT
+const DIM := Style.DIM
+const GOLD := Style.GOLD
+const GOOD := Style.GOOD
 const ROW := 46.0
 
 var main                            # main.gd (ohne Typ wegen gegenseitigem Laden)
@@ -164,24 +166,24 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _text(pos: Vector2, s: String, px: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
-	draw_string(ThemeDB.fallback_font, pos, s, align, w, px, col)
+	Widgets.text(self, pos, s, px, col, align, w)
 
 
 func _draw() -> void:
 	if page == "":
 		return
-	draw_rect(Rect2(Vector2.ZERO, size), Color("0a0e17") if home == "titel" else Color(0.03, 0.05, 0.09, 0.93))
+	draw_rect(Rect2(Vector2.ZERO, size), Style.BACK_MENU if home == "titel" else Color(Style.VEIL, 0.93))
 	var center := HORIZONTAL_ALIGNMENT_CENTER
 	if page == "titel":
-		draw_circle(Vector2(size.x * 0.82, size.y * 0.16), 56, Color("b5b5bd"))
-		draw_circle(Vector2(size.x * 0.8, size.y * 0.14), 11, Color("93939c"))
-		draw_circle(Vector2(size.x * 0.84, size.y * 0.19), 8, Color("93939c"))
+		draw_circle(Vector2(size.x * 0.82, size.y * 0.16), 56, Style.MOON)
+		draw_circle(Vector2(size.x * 0.8, size.y * 0.14), 11, Style.CRATER)
+		draw_circle(Vector2(size.x * 0.84, size.y * 0.19), 8, Style.CRATER)
 		_text(Vector2(0, 104), "BAU UND START", 60, TEXT, center, size.x)
 		_text(Vector2(0, 142), "Aufträge, Schwarzmarkt und ein Ziel: als Erster auf dem Mond landen", 20, DIM, center, size.x)
 		_text(Vector2(0, 184), "Spieler 1: Tastatur und Maus", 18, main.COLORS[0], center, size.x)
 		var pad := "Controller (%s)" % Controls.pad_name() if Controls.has_pad() else "kein Controller gefunden, Ersatztasten rechts auf der Tastatur"
 		_text(Vector2(0, 210), "Spieler 2: " + pad, 18, main.COLORS[1], center, size.x)
-		_text(Vector2(0, size.y - 14), "Playtest-Daten werden nur auf diesem Rechner gespeichert", 13, Color("5d6b80"), center, size.x)
+		_text(Vector2(0, size.y - 14), "Playtest-Daten werden nur auf diesem Rechner gespeichert", 13, Style.FOOTNOTE, center, size.x)
 	else:
 		var title: String = {"pause": "PAUSE", "speichern": "SPEICHERN", "laden": "SPIELSTAND LADEN", "neu": "NEUES SPIEL?", "steuerung": "STEUERUNG"}[page]
 		_text(Vector2(0, 74), title, 40, TEXT, center, size.x)
@@ -195,7 +197,7 @@ func _draw() -> void:
 		_text(Vector2(0, 146 if page != "titel" else 238), message, 18, GOOD if message.begins_with("Gesp") else GOLD, center, size.x)
 	for i in items.size():
 		var r := _row_rect(i)
-		draw_rect(r, Color("26334d") if i == cursor else Color("151b28"))
+		draw_rect(r, Style.SELECTED if i == cursor else Style.PANEL)
 		if i == cursor:
 			draw_rect(r, GOLD, false, 2.0)
 		var extra: String = items[i][2] if items[i].size() > 2 else ""

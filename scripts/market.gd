@@ -2,9 +2,10 @@ extends RefCounted
 ## Schwarzmarkt: erzeugt Spezialteile mit Seltenheit und Traits.
 
 const Parts = preload("res://scripts/parts.gd")
+const Style = preload("res://scripts/style.gd")
 
 const TIERS: Array[String] = ["", "Selten", "Episch", "Legendär", "Einzelstück"]
-const TIER_COLORS: Array[Color] = [Color("8b97ab"), Color("4d9bff"), Color("b56cff"), Color("ffc53d"), Color("ff6fae")]
+const TIER_COLORS: Array[Color] = Style.TIERS
 
 ## [schwächster, stärkster Wert]. kinds = für welche Teilearten der Trait möglich ist.
 const GOOD := {

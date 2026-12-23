@@ -10,13 +10,15 @@ const Controls = preload("res://scripts/controls.gd")
 const Telemetry = preload("res://scripts/telemetry.gd")
 const Hangar = preload("res://scripts/hangar.gd")
 const Flight = preload("res://scripts/flight.gd")
+const Style = preload("res://scripts/style.gd")
+const Widgets = preload("res://scripts/widgets.gd")
 
-const COLORS: Array[Color] = [Color("ff8a3d"), Color("3dbbff")]
-const TEXT := Color("e8edf5")
-const DIM := Color("8b97ab")
-const GOOD := Color("7be08a")
-const BAD := Color("ff6b6b")
-const GOLD := Color("ffd866")
+const COLORS: Array[Color] = Style.PLAYERS
+const TEXT := Style.TEXT
+const DIM := Style.DIM
+const GOOD := Style.GOOD
+const BAD := Style.BAD
+const GOLD := Style.GOLD
 
 signal saved_state
 
@@ -196,7 +198,7 @@ func _process(delta: float) -> void:
 
 
 func text(ci: CanvasItem, pos: Vector2, s: String, px := 16, col := TEXT, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
-	ci.draw_string(ThemeDB.fallback_font, pos, s, align, width, px, col)
+	Widgets.text(ci, pos, s, px, col, align, width)
 
 
 func dist(m: float) -> String:
@@ -210,7 +212,7 @@ func dist(m: float) -> String:
 func draw_toasts(ci: CanvasItem, bottom: float) -> void:
 	for i in toasts.size():
 		var t: Array = toasts[toasts.size() - 1 - i]
-		var w := minf(ThemeDB.fallback_font.get_string_size(t[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 24.0, size.x - 12.0)
+		var w := minf(Widgets.text_width(t[0], 15) + 24.0, size.x - 12.0)
 		var y := bottom - i * 28.0
 		var a := clampf(t[1], 0.0, 1.0)
 		ci.draw_rect(Rect2((size.x - w) * 0.5, y - 20, w, 26), Color(0.05, 0.07, 0.12, 0.92 * a))
@@ -222,7 +224,7 @@ func draw_toasts(ci: CanvasItem, bottom: float) -> void:
 func _draw() -> void:
 	if mode != "ergebnis" or ship == null:
 		return
-	draw_rect(Rect2(Vector2.ZERO, size), Color("0c111b"))
+	draw_rect(Rect2(Vector2.ZERO, size), Style.BACK)
 	var title: String = {
 		"crash": ("Verglüht bei %d m/s" if ship.burned else "Zerschellt mit %d m/s") % int(ship.impact_speed), "recovered": "Sicher zurück auf der Erde!",
 		"abort": "Flug beendet", "moon": "Auf dem Mond gelandet!" if ship.crewed() else "Sonde auf dem Mond: zählt nicht als Sieg",

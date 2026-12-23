@@ -3,7 +3,9 @@ extends RefCounted
 
 const Parts = preload("res://scripts/parts.gd")
 const Market = preload("res://scripts/market.gd")
+const Style = preload("res://scripts/style.gd")
 
+const SHIELD := Color("6b4a35")
 const WHITE := Color("dfe4ec")
 const DARK := Color("4a5262")
 const ARM := Color("ffb347")
@@ -95,12 +97,12 @@ static func _segment(ci: CanvasItem, seg: Dictionary, y: float, is_bottom: bool,
 				ci.draw_line(Vector2(0, y), Vector2(0, y - h), Color(0, 0, 0, 0.3), 0.08)
 			_:
 				ci.draw_rect(Rect2(-hw, y - h, hw * 2.0, h), Color("5d6b80"))
-				ci.draw_circle(Vector2(-hw * 0.4, y - h * 0.5), h * 0.25, _tint(id, Color("7be08a")))
-				ci.draw_circle(Vector2(hw * 0.4, y - h * 0.5), h * 0.25, Color("ff6b6b"))
+				ci.draw_circle(Vector2(-hw * 0.4, y - h * 0.5), h * 0.25, _tint(id, Style.GOOD))
+				ci.draw_circle(Vector2(hw * 0.4, y - h * 0.5), h * 0.25, Style.BAD)
 				_decor(ci, id, Rect2(-hw, y - h, hw * 2.0, h))
 		y -= h
 	if seg["shield"]:
-		ci.draw_rect(Rect2(-0.72, y - 0.02, 1.44, 0.16), Color("6b4a35"))
+		ci.draw_rect(Rect2(-0.72, y - 0.02, 1.44, 0.16), SHIELD)
 		ci.draw_rect(Rect2(-0.66, y + 0.14, 1.32, 0.07), Color("3d2a20"))
 	if seg["capsule"] and Parts.base_of(seg["cap_id"]) == "sonde":
 		_probe(ci, y, main)
@@ -122,7 +124,7 @@ static func _segment(ci: CanvasItem, seg: Dictionary, y: float, is_bottom: bool,
 		y -= 1.6
 	if seg["capsule"]:
 		if seg["chute"]:
-			ci.draw_rect(Rect2(-0.25, y - 0.2, 0.5, 0.2), Color("ffd866"))
+			ci.draw_rect(Rect2(-0.25, y - 0.2, 0.5, 0.2), Style.GOLD)
 			if chute > 0.0:
 				var r := (1.0 + 4.0 * chute) * sqrt(seg["chute_size"])
 				var cy := y - 8.0
@@ -154,7 +156,7 @@ static func _segment(ci: CanvasItem, seg: Dictionary, y: float, is_bottom: bool,
 
 
 static func _booster(ci: CanvasItem, base: Vector2, main: Color) -> void:
-	ci.draw_rect(Rect2(base.x - 0.28, base.y - 3.4, 0.56, 3.4), Color("c9ced8"))
+	ci.draw_rect(Rect2(base.x - 0.28, base.y - 3.4, 0.56, 3.4), Style.METAL)
 	ci.draw_rect(Rect2(base.x - 0.28, base.y - 3.4, 0.14, 3.4), Color(0, 0, 0, 0.14))
 	ci.draw_colored_polygon(PackedVector2Array([Vector2(base.x - 0.28, base.y - 3.4), Vector2(base.x + 0.28, base.y - 3.4), Vector2(base.x, base.y - 4.1)]), main)
 
@@ -181,14 +183,14 @@ static func _arm(ci: CanvasItem, base: Vector2, holding: bool, col := ARM) -> vo
 	ci.draw_line(hand, hand + Vector2(-0.2, -0.3), WHITE, 0.08)
 	ci.draw_line(hand, hand + Vector2(0.2, -0.3), WHITE, 0.08)
 	if holding:
-		ci.draw_rect(Rect2(hand + Vector2(-0.35, -0.95), Vector2(0.7, 0.7)), Color("7d6a5a"))
-		ci.draw_line(hand + Vector2(-0.35, -0.6), hand + Vector2(0.35, -0.6), Color("5a5f6b"), 0.08)
+		ci.draw_rect(Rect2(hand + Vector2(-0.35, -0.95), Vector2(0.7, 0.7)), Style.SCRAP)
+		ci.draw_line(hand + Vector2(-0.35, -0.6), hand + Vector2(0.35, -0.6), Style.SCRAP_DARK, 0.08)
 
 
 static func _probe(ci: CanvasItem, y: float, main: Color) -> void:
 	ci.draw_colored_polygon(PackedVector2Array([Vector2(-0.5, y), Vector2(0.5, y), Vector2(0.5, y - 0.35), Vector2(0.22, y - 0.6), Vector2(-0.22, y - 0.6), Vector2(-0.5, y - 0.35)]), Color("9aa5b8"))
 	ci.draw_rect(Rect2(-0.5, y - 0.2, 1.0, 0.1), main)
-	ci.draw_circle(Vector2(0, y - 0.36), 0.12, Color("ff6b6b"))
+	ci.draw_circle(Vector2(0, y - 0.36), 0.12, Style.BAD)
 	ci.draw_line(Vector2(0, y - 0.6), Vector2(0, y - 0.8), WHITE, 0.05)
 
 
@@ -208,7 +210,7 @@ static func _canopy(ci: CanvasItem, pos: Vector2, r: float, main: Color) -> void
 
 static func _flame(ci: CanvasItem, x: float, y: float, w: float, power: float) -> void:
 	var l := w * (2.0 + 2.5 * power) * randf_range(0.85, 1.15)
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(x - w * 0.45, y), Vector2(x + w * 0.45, y), Vector2(x, y + l)]), Color("ff9a3d"))
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(x - w * 0.45, y), Vector2(x + w * 0.45, y), Vector2(x, y + l)]), Style.FLAME)
 	ci.draw_colored_polygon(PackedVector2Array([Vector2(x - w * 0.22, y), Vector2(x + w * 0.22, y), Vector2(x, y + l * 0.6)]), Color("fff1b8"))
 
 
@@ -240,7 +242,7 @@ static func icon(ci: CanvasItem, rect: Rect2, id: String, main: Color) -> void:
 			for k in 13:
 				var a := PI * k / 12.0
 				pts.append(Vector2(cos(a) * 0.9, sin(a) * 0.45 - 0.15))
-			ci.draw_colored_polygon(pts, Color("6b4a35"))
+			ci.draw_colored_polygon(pts, SHIELD)
 			ci.draw_rect(Rect2(-0.9, -0.3, 1.8, 0.16), _tint(id, main))
 		"arm":
 			var s := rect.size.y * 0.8 / 1.8

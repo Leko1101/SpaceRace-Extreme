@@ -8,14 +8,16 @@ const Progress = preload("res://scripts/progress.gd")
 const Controls = preload("res://scripts/controls.gd")
 const Telemetry = preload("res://scripts/telemetry.gd")
 const Art = preload("res://scripts/art.gd")
+const Style = preload("res://scripts/style.gd")
+const Widgets = preload("res://scripts/widgets.gd")
 
 const TABS: Array[String] = ["Werkstatt", "Labor", "Aufträge", "Schwarzmarkt", "Schmiede"]
-const PANEL := Color("151b28")
-const TEXT := Color("e8edf5")
-const DIM := Color("8b97ab")
-const GOOD := Color("7be08a")
-const BAD := Color("ff6b6b")
-const GOLD := Color("ffd866")
+const PANEL := Style.PANEL
+const TEXT := Style.TEXT
+const DIM := Style.DIM
+const GOOD := Style.GOOD
+const BAD := Style.BAD
+const GOLD := Style.GOLD
 const TOP := 144.0
 const DAY_HOLD := 0.6               # so lange halten, um einen Tag zu warten
 
@@ -383,35 +385,28 @@ func _draw() -> void:
 	hits.clear()
 	var camp: Campaign = view.camp
 	var prog: Progress = view.prog
-	draw_rect(Rect2(Vector2.ZERO, size), Color("0c111b"))
+	draw_rect(Rect2(Vector2.ZERO, size), Style.BACK)
 	draw_rect(Rect2(0, 0, size.x, 40), PANEL)
 	draw_rect(Rect2(0, 39, size.x, 2), view.color)
 	view.text(self, Vector2(12, 28), "Spieler %d" % (view.player + 1), 20, view.color)
 	view.text(self, Vector2(0, 28), "%d €" % prog.money, 20, GOOD, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 150)
-	view.text(self, Vector2(0, 28), "%d Wissen" % prog.wissen, 18, Color("9ec5ff"), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 12)
+	view.text(self, Vector2(0, 28), "%d Wissen" % prog.wissen, 18, Style.WISSEN, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 12)
 	_draw_calendar(camp)
 	var tw := (size.x - 24.0) / TABS.size()
 	for i in TABS.size():
 		var r := Rect2(12 + i * tw, 113, tw - 4, 25)
-		draw_rect(r, Color(view.color, 0.3) if i == tab else PANEL)
-		view.text(self, r.position + Vector2(0, 18), TABS[i], 15, TEXT if i == tab else DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-		hits.append([r, set_tab.bind(i)])
+		Widgets.button(self, hits, r, TABS[i], 15, 18.0, Color(view.color, 0.3) if i == tab else PANEL, Color.TRANSPARENT, set_tab.bind(i), TEXT if i == tab else DIM)
 	match tab:
 		0: _draw_build(prog)
 		1: _draw_lab(camp)
 		2: _draw_board(camp)
 		3: _draw_market(camp)
 		4: _draw_forge(camp)
+	var held := Rect2(size.x * 0.25, size.y * 0.5, size.x * 0.5, 24)
 	if week_hold > 0.0:
-		var r := Rect2(size.x * 0.25, size.y * 0.5, size.x * 0.5, 24)
-		draw_rect(r, Color(0, 0, 0, 0.8))
-		draw_rect(Rect2(r.position, Vector2(r.size.x * week_hold / 1.2, r.size.y)), Color(BAD, 0.7))
-		view.text(self, r.position + Vector2(0, 17), "Woche beenden", 15, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		Widgets.hold_bar(self, held, week_hold / 1.2, "Woche beenden", Color(BAD, 0.7))
 	elif day_hold > 0.1:
-		var r := Rect2(size.x * 0.25, size.y * 0.5, size.x * 0.5, 24)
-		draw_rect(r, Color(0, 0, 0, 0.8))
-		draw_rect(Rect2(r.position, Vector2(r.size.x * day_hold / DAY_HOLD, r.size.y)), Color(GOLD, 0.6))
-		view.text(self, r.position + Vector2(0, 17), "Einen Tag warten", 15, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		Widgets.hold_bar(self, held, day_hold / DAY_HOLD, "Einen Tag warten", Color(GOLD, 0.6))
 	view.draw_toasts(self, size.y - 62)
 
 
@@ -429,7 +424,7 @@ func _draw_calendar(camp: Campaign) -> void:
 		var ev: String = camp.events.get(first + d, "")
 		var past := over or d < now
 		var fade := 0.4 if past else 1.0
-		draw_rect(r, Color(PANEL if ev == "" else {"sturm": Color("5a2b35"), "messe": Color("4a431f"), "rabatt": Color("1f4a35"), "forschung": Color("223d63")}[ev], fade))
+		draw_rect(r, Color(PANEL if ev == "" else Style.EVENTS[ev], fade))
 		view.text(self, r.position + Vector2(5, 13), Campaign.DAYS[d], 12, Color(TEXT if d == now and not over else DIM, fade))
 		if ev != "":
 			view.text(self, r.position + Vector2(5, 27), Campaign.EVENTS[ev]["name"], 12, Color(TEXT, fade))
@@ -541,8 +536,7 @@ func _draw_build(prog: Progress) -> void:
 	var problem := prog.launch_problem()
 	var waiting: bool = view.camp.is_waiting(view.player)
 	var button := Rect2(size.x - 262, y + 10, 250, 38)
-	draw_rect(button, Color(BAD if problem != "" else (GOLD if waiting else GOOD), 0.25))
-	draw_rect(button, BAD if problem != "" else (GOLD if waiting else GOOD), false, 1.5)
+	var tone := BAD if problem != "" else (GOLD if waiting else GOOD)
 	if on_launch:
 		draw_rect(button.grow(3), Color.WHITE, false, 3.0)
 	var word := "SIMULATOR" if waiting else "STARTEN"
@@ -552,8 +546,7 @@ func _draw_build(prog: Progress) -> void:
 		word = "%s: %s" % [l["start"], word]
 	else:
 		word += " (ganz nach unten)"
-	view.text(self, button.position + Vector2(0, 25), problem if problem != "" else word, 14 if problem != "" else 18, TEXT, HORIZONTAL_ALIGNMENT_CENTER, button.size.x)
-	hits.append([button, try_launch])
+	Widgets.button(self, hits, button, problem if problem != "" else word, 14 if problem != "" else 18, 25.0, Color(tone, 0.25), tone, try_launch)
 	if prog.levels.get("montag", 0) > 0 and stack.any(func(id: String) -> bool: return Parts.part(id).has("monday")):
 		view.text(self, Vector2(12, y + 74), "Heute ist Montag: dein Montagsmodell hat weniger Schub.", 14, GOLD)
 	if waiting:
@@ -682,9 +675,9 @@ func _station_text() -> String:
 func _draw_duel(camp: Campaign) -> void:
 	var d: Dictionary = camp.duel
 	var r := Rect2(12, TOP, size.x - 24, 60)
-	draw_rect(r, Color("2a2140"))
-	draw_rect(r, Color("8f6bff"), false, 1.0)
-	view.text(self, r.position + Vector2(10, 18), "Duell der Woche: " + Campaign.DUELS[d["kind"]]["name"], 15, Color("c9b5ff"))
+	draw_rect(r, Style.DUEL_BACK)
+	draw_rect(r, Style.DUEL_EDGE, false, 1.0)
+	view.text(self, r.position + Vector2(10, 18), "Duell der Woche: " + Campaign.DUELS[d["kind"]]["name"], 15, Style.DUEL)
 	view.text(self, r.position + Vector2(0, 18), "%d €  %d W" % [d["money"], d["wissen"]], 14, GOOD, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 10)
 	view.text(self, r.position + Vector2(10, 36), Campaign.duel_text(d), 13, TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20)
 	for i in 2:
@@ -722,7 +715,7 @@ func _draw_market(camp: Campaign) -> void:
 			hidden = "Gebot: %d €" % o["bids"][p] if o["bids"][p] > 0 else "kein Gebot"
 			if camp.spied[p].has(str(i)):
 				var seen := int(camp.spied[p][str(i)])
-				view.text(self, r.position + Vector2(0, 80), "Rivale bot: %d €" % seen if seen > 0 else "Rivale: kein Gebot", 14, Color("c9b5ff"), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 10)
+				view.text(self, r.position + Vector2(0, 80), "Rivale bot: %d €" % seen if seen > 0 else "Rivale: kein Gebot", 14, Style.DUEL, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 10)
 		view.text(self, r.position + Vector2(0, 100), hidden, 17, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 10)
 		hits.append([r, func() -> void: market_cursor = i])
 	var y := TOP + 24 + 3 * 124.0 + 18.0
@@ -771,8 +764,5 @@ func _draw_forge(camp: Campaign) -> void:
 		var next := int(items[picks[0]]["tier"]) + 1
 		col = Market.TIER_COLORS[next]
 		caption = "%s: %s (%s) schmieden" % [l["dup"], Parts.PARTS[items[picks[0]]["base"]]["name"], Market.TIERS[next]]
-	draw_rect(button, Color(col, 0.2))
-	draw_rect(button, col, false, 1.5)
-	view.text(self, button.position + Vector2(0, 26), caption, 16, TEXT, HORIZONTAL_ALIGNMENT_CENTER, button.size.x)
-	hits.append([button, forge])
+	Widgets.button(self, hits, button, caption, 16, 26.0, Color(col, 0.2), col, forge)
 	_help("%s: Teil   %s: wählen   %s: schmieden   %s: Reiter" % [l["move"], l["ok"], l["dup"], l["tabs"]], "Die drei Teile sind danach weg. In Bauplänen rückt das normale Teil nach.")

@@ -4,14 +4,15 @@ extends Control
 const Campaign = preload("res://scripts/campaign.gd")
 const Controls = preload("res://scripts/controls.gd")
 const Market = preload("res://scripts/market.gd")
+const Style = preload("res://scripts/style.gd")
+const Widgets = preload("res://scripts/widgets.gd")
 
-const TEXT := Color("e8edf5")
-const DIM := Color("8b97ab")
-const GOLD := Color("ffd866")
-const GOOD := Color("7be08a")
-const BAD := Color("ff6b6b")
-const PANEL := Color("151b28")
-const EVENT_COLORS := {"sturm": Color("5a2b35"), "messe": Color("4a431f"), "rabatt": Color("1f4a35"), "forschung": Color("223d63")}
+const TEXT := Style.TEXT
+const DIM := Style.DIM
+const GOLD := Style.GOLD
+const GOOD := Style.GOOD
+const BAD := Style.BAD
+const PANEL := Style.PANEL
 
 var main                            # main.gd (ohne Typ wegen gegenseitigem Laden)
 var cursors: Array[int] = [0, 0]
@@ -120,13 +121,13 @@ func _gui_input(event: InputEvent) -> void:
 # --- Zeichnen ----------------------------------------------------------------------------
 
 func _text(pos: Vector2, s: String, px := 15, col := TEXT, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
-	draw_string(ThemeDB.fallback_font, pos, s, align, w, px, col)
+	Widgets.text(self, pos, s, px, col, align, w)
 
 
 func _draw() -> void:
 	hits.clear()
 	var camp: Campaign = main.camp
-	draw_rect(Rect2(Vector2.ZERO, size), Color("0a0e17"))
+	draw_rect(Rect2(Vector2.ZERO, size), Style.BACK_MENU)
 	var center := HORIZONTAL_ALIGNMENT_CENTER
 	_text(Vector2(0, 40), "Woche %d: Aufträge vergeben" % camp.week, 30, TEXT, center, size.x)
 	_draw_week(camp)
@@ -143,7 +144,7 @@ func _draw_week(camp: Campaign) -> void:
 	for d in 7:
 		var r := Rect2(x + d * w, 84, w - 5, 44)
 		var ev: String = camp.events.get((camp.week - 1) * 7 + d, "")
-		draw_rect(r, PANEL if ev == "" else EVENT_COLORS[ev])
+		draw_rect(r, PANEL if ev == "" else Style.EVENTS[ev])
 		_text(r.position + Vector2(8, 17), Campaign.DAY_NAMES[d], 13, DIM if ev == "" else TEXT)
 		if ev != "":
 			_text(r.position + Vector2(8, 35), "%s: %s" % [Campaign.EVENTS[ev]["name"], Campaign.EVENTS[ev]["short"]], 13, GOLD)

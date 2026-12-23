@@ -8,13 +8,15 @@ const Mission = preload("res://scripts/mission.gd")
 const Controls = preload("res://scripts/controls.gd")
 const Telemetry = preload("res://scripts/telemetry.gd")
 const Art = preload("res://scripts/art.gd")
+const Style = preload("res://scripts/style.gd")
+const Widgets = preload("res://scripts/widgets.gd")
 
-const TEXT := Color("e8edf5")
-const DIM := Color("8b97ab")
-const GOOD := Color("7be08a")
-const BAD := Color("ff6b6b")
-const GOLD := Color("ffd866")
-const TARGET := Color("c58bff")
+const TEXT := Style.TEXT
+const DIM := Style.DIM
+const GOOD := Style.GOOD
+const BAD := Style.BAD
+const GOLD := Style.GOLD
+const TARGET := Style.TARGET
 
 var view
 var nav_box := 0.0                 # 1 = der Bordcomputer zeigt gerade eine Ansage
@@ -176,7 +178,7 @@ func _spot_targets() -> Array:
 		if c["type"] == "spot":
 			out.append([c["pos"], GOLD])
 	if view.camp.duel["kind"] == "spot":
-		out.append([view.camp.duel["pos"], Color("c9b5ff")])
+		out.append([view.camp.duel["pos"], Style.DUEL])
 	return out
 
 
@@ -299,7 +301,7 @@ func _draw_close() -> void:
 	var air := ship.air()
 	var body := ship.body
 	var alt := ship.altitude()
-	draw_rect(Rect2(Vector2.ZERO, size), Color("05070d").lerp(Color("5da9e8"), pow(air, 0.7)))
+	draw_rect(Rect2(Vector2.ZERO, size), Style.SPACE.lerp(Style.SKY, pow(air, 0.7)))
 	if air < 0.35:
 		_draw_stars(up)
 
@@ -396,7 +398,7 @@ func _arrow(c: Vector2, a: float, r: float, col: Color, label: String) -> void:
 func _draw_target_craft(id: String, pos: Vector2, s: float) -> void:
 	var k := maxf(s, 0.8)
 	if id == "station":
-		draw_rect(Rect2(pos + Vector2(-9, -1.6) * k, Vector2(18, 3.2) * k), Color("c9ced8"))
+		draw_rect(Rect2(pos + Vector2(-9, -1.6) * k, Vector2(18, 3.2) * k), Style.METAL)
 		draw_rect(Rect2(pos + Vector2(-2.2, -6) * k, Vector2(4.4, 12) * k), Color("aab2c0"))
 		for x in [-17.0, 10.0]:
 			draw_rect(Rect2(pos + Vector2(x, -4.5) * k, Vector2(7, 9) * k), Color("2f5fae"))
@@ -409,8 +411,8 @@ func _draw_target_craft(id: String, pos: Vector2, s: float) -> void:
 		if fmod(Time.get_ticks_msec() / 1000.0, 1.0) < 0.5:
 			draw_circle(pos + Vector2(0, -2.2) * k, maxf(0.7 * k, 2.5), BAD)
 	else:
-		draw_rect(Rect2(pos + Vector2(-3, -1.5) * k, Vector2(6, 3) * k), Color("7d6a5a"))
-		draw_line(pos + Vector2(3, 0) * k, pos + Vector2(7, -3) * k, Color("5a5f6b"), maxf(0.6 * k, 1.0))
+		draw_rect(Rect2(pos + Vector2(-3, -1.5) * k, Vector2(6, 3) * k), Style.SCRAP)
+		draw_line(pos + Vector2(3, 0) * k, pos + Vector2(7, -3) * k, Style.SCRAP_DARK, maxf(0.6 * k, 1.0))
 	draw_arc(pos, maxf(20.0 * k, 12.0), 0, TAU, 32, Color(TARGET, 0.6), 1.5)
 
 
@@ -498,7 +500,7 @@ func _to_screen(px: float, py: float, camx: float, camy: float, ux: float, uy: f
 ## Karte. Beim Hineinzoomen wandert der Mittelpunkt vom Himmelskörper zur Rakete.
 func _draw_map() -> void:
 	var ship: Ship = view.ship
-	draw_rect(Rect2(Vector2.ZERO, size), Color("05070d"))
+	draw_rect(Rect2(Vector2.ZERO, size), Style.SPACE)
 	_draw_stars(0.0)
 	var reach: float = Ship.RADIUS[ship.body] * 1.4
 	for p in (ship.path_moon if ship.body == 1 else ship.path_earth):
@@ -522,7 +524,7 @@ func _draw_map() -> void:
 		var moon := Ship.moon_state(ship.t)
 		_ring(c, Ship.MOON_DIST * s, Color(1, 1, 1, 0.15))
 		var mp := c + Vector2(moon[0], -moon[1]) * s
-		_circle(mp, maxf(Ship.RADIUS[1] * s, 3.0), Color("b5b5bd"))
+		_circle(mp, maxf(Ship.RADIUS[1] * s, 3.0), Style.MOON)
 		_ring(mp, Ship.MOON_SOI * s, Color(1, 1, 1, 0.2))
 		_draw_contract_rings(c, s)
 		for o in view.prog.sat_orbits:
@@ -551,7 +553,7 @@ func _draw_map() -> void:
 			_ring(ep, Ship.MOON_SOI * s, GOOD)
 			_path(ship.path_moon, ep, s, GOOD)
 	else:
-		_circle(c, Ship.RADIUS[1] * s, Color("b5b5bd"))
+		_circle(c, Ship.RADIUS[1] * s, Style.MOON)
 		_draw_contract_rings(c, s)
 		_path(ship.path_moon, c, s, view.color)
 
@@ -675,7 +677,7 @@ func _draw_hud() -> void:
 			var p: Array = view.mission.progress_text(c, ship)
 			view.text(self, Vector2(14, y), ("✓ " if p[1] else "• ") + p[0], 13, GOOD if p[1] else Color(TEXT, 0.85))
 			y += 18.0
-		view.text(self, Vector2(14, y), "Duell: " + _duel_line(ship), 13, Color("c9b5ff"))
+		view.text(self, Vector2(14, y), "Duell: " + _duel_line(ship), 13, Style.DUEL)
 
 	var plan := ship.dock_plan()
 	if plan.is_empty():

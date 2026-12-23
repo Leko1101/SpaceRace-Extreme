@@ -9,6 +9,8 @@ const Telemetry = preload("res://scripts/telemetry.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const Menu = preload("res://scripts/menu.gd")
 const Draft = preload("res://scripts/draft.gd")
+const Style = preload("res://scripts/style.gd")
+const Widgets = preload("res://scripts/widgets.gd")
 
 const SAVE_PATH := "user://kampagne.json"
 const BACKUP_PATH := "user://kampagne_davor.json"   # letzter Stand vor "Neues Spiel" oder "Laden"
@@ -324,12 +326,12 @@ func load_game() -> bool:
 
 
 func _center(y: float, s: String, px: int, col := Color.WHITE) -> void:
-	overlay.draw_string(ThemeDB.fallback_font, Vector2(0, y), s, HORIZONTAL_ALIGNMENT_CENTER, overlay.size.x, px, col)
+	Widgets.text(overlay, Vector2(0, y), s, px, col, HORIZONTAL_ALIGNMENT_CENTER, overlay.size.x)
 
 
 func _draw_overlay() -> void:
 	var s := overlay.size
-	overlay.draw_rect(Rect2(s.x * 0.5 - 2, 0, 4, s.y), Color("2b3447"))
+	overlay.draw_rect(Rect2(s.x * 0.5 - 2, 0, 4, s.y), Style.DIVIDER)
 	match state:
 		"bericht": _draw_report(s)
 		"sieg":
@@ -337,41 +339,40 @@ func _draw_overlay() -> void:
 			_center(s.y * 0.755, "SPIELER %d GEWINNT!" % (camp.winner + 1), 56, PlayerView.COLORS[camp.winner])
 			_center(s.y * 0.82, "Erste Mondlandung in Woche %d nach %d Minuten Spielzeit" % [camp.week, int(play_time / 60.0)], 22)
 			if wait > 2.5:
-				_center(s.y * 0.89, "Leertaste oder A: Neues Spiel", 22, Color("ffd866"))
+				_center(s.y * 0.89, "Leertaste oder A: Neues Spiel", 22, Style.GOLD)
 
 
 func _draw_report(s: Vector2) -> void:
-	overlay.draw_rect(Rect2(Vector2.ZERO, s), Color(0.03, 0.05, 0.09, 0.96))
+	overlay.draw_rect(Rect2(Vector2.ZERO, s), Color(Style.VEIL, 0.96))
 	_center(60, "Woche %d ist vorbei" % (camp.week - 1), 38)
-	var font := ThemeDB.fallback_font
 	for i in 2:
 		var x := s.x * 0.5 * i + 60.0
 		var w := s.x * 0.5 - 120.0
-		overlay.draw_string(font, Vector2(x, 110), "Spieler %d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, w, 22, PlayerView.COLORS[i])
+		Widgets.text(overlay, Vector2(x, 110), "Spieler %d" % (i + 1), 22, PlayerView.COLORS[i], HORIZONTAL_ALIGNMENT_LEFT, w)
 		var y := 142.0
 		for l in report["players"][i]["lines"]:
-			overlay.draw_string(font, Vector2(x, y), l[0], HORIZONTAL_ALIGNMENT_LEFT, w, 17, Color("8b97ab"))
-			overlay.draw_string(font, Vector2(x, y), "+%d €" % l[1], HORIZONTAL_ALIGNMENT_RIGHT, w, 17, Color("7be08a"))
+			Widgets.text(overlay, Vector2(x, y), l[0], 17, Style.DIM, HORIZONTAL_ALIGNMENT_LEFT, w)
+			Widgets.text(overlay, Vector2(x, y), "+%d €" % l[1], 17, Style.GOOD, HORIZONTAL_ALIGNMENT_RIGHT, w)
 			y += 25.0
 		if report["players"][i]["wissen"] > 0:
-			overlay.draw_string(font, Vector2(x, y), "Station und Wissensaustausch: +%d Wissen" % report["players"][i]["wissen"], HORIZONTAL_ALIGNMENT_LEFT, w, 17, Color("9ec5ff"))
-	_center(275, "Schwarzmarkt: die Gebote werden aufgedeckt", 22, Color("ffd866"))
+			Widgets.text(overlay, Vector2(x, y), "Station und Wissensaustausch: +%d Wissen" % report["players"][i]["wissen"], 17, Style.WISSEN, HORIZONTAL_ALIGNMENT_LEFT, w)
+	_center(275, "Schwarzmarkt: die Gebote werden aufgedeckt", 22, Style.GOLD)
 	var y := 315.0
 	var cx := s.x * 0.5
 	for i in report["auctions"].size():
 		var a: Dictionary = report["auctions"][i]
 		if wait < 0.6 + i * 0.7:
 			break
-		overlay.draw_string(font, Vector2(0, y), "%s (%s)" % [a["name"], Market.TIERS[int(a["tier"])]], HORIZONTAL_ALIGNMENT_CENTER, s.x, 20, Market.TIER_COLORS[int(a["tier"])])
+		Widgets.text(overlay, Vector2(0, y), "%s (%s)" % [a["name"], Market.TIERS[int(a["tier"])]], 20, Market.TIER_COLORS[int(a["tier"])], HORIZONTAL_ALIGNMENT_CENTER, s.x)
 		for k in 2:
 			var bid := "%d €" % a["bids"][k] if a["bids"][k] > 0 else "kein Gebot"
 			var won: bool = a["winner"] == k
-			overlay.draw_string(font, Vector2(cx - 330 + 430 * k, y + 26), ("GEWINNT: " if won else "") + bid, HORIZONTAL_ALIGNMENT_CENTER, 230, 18, PlayerView.COLORS[k] if won else Color("8b97ab"))
+			Widgets.text(overlay, Vector2(cx - 330 + 430 * k, y + 26), ("GEWINNT: " if won else "") + bid, 18, PlayerView.COLORS[k] if won else Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, 230)
 		y += 66.0
 	var du: Dictionary = report["duel"]
 	var who: int = du["winner"]
-	_center(s.y - 196, "Duell %s:  %s  gegen  %s" % [Campaign.DUELS[du["kind"]]["name"], Campaign.duel_score(du, du["scores"][0]), Campaign.duel_score(du, du["scores"][1])], 18, Color("c9b5ff"))
-	_center(s.y - 172, "Spieler %d gewinnt %d € und %d Wissen" % [who + 1, du["money"], du["wissen"]] if who >= 0 else "Kein Gewinner", 17, PlayerView.COLORS[who] if who >= 0 else Color("8b97ab"))
+	_center(s.y - 196, "Duell %s:  %s  gegen  %s" % [Campaign.DUELS[du["kind"]]["name"], Campaign.duel_score(du, du["scores"][0]), Campaign.duel_score(du, du["scores"][1])], 18, Style.DUEL)
+	_center(s.y - 172, "Spieler %d gewinnt %d € und %d Wissen" % [who + 1, du["money"], du["wissen"]] if who >= 0 else "Kein Gewinner", 17, PlayerView.COLORS[who] if who >= 0 else Style.DIM)
 	var ev: Array = []
 	for d in 7:
 		var e: String = camp.events.get((camp.week - 1) * 7 + d, "")
@@ -379,5 +380,5 @@ func _draw_report(s: Vector2) -> void:
 			ev.append("%s %s: %s" % [Campaign.DAYS[d], Campaign.EVENTS[e]["name"], Campaign.EVENTS[e]["desc"]])
 	_center(s.y - 130, "Woche %d" % camp.week, 22)
 	for i in ev.size():
-		_center(s.y - 100 + i * 24, ev[i], 17, Color("8b97ab"))
-	_center(s.y - 24, "Leertaste oder A: weiter", 20, Color("ffd866"))
+		_center(s.y - 100 + i * 24, ev[i], 17, Style.DIM)
+	_center(s.y - 24, "Leertaste oder A: weiter", 20, Style.GOLD)
