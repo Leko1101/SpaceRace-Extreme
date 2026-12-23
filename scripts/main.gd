@@ -3,14 +3,14 @@ extends Node
 
 const PlayerView = preload("res://scripts/player_view.gd")
 const Campaign = preload("res://scripts/campaign.gd")
-const Market = preload("res://scripts/market.gd")
 const Controls = preload("res://scripts/controls.gd")
 const Telemetry = preload("res://scripts/telemetry.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const Menu = preload("res://scripts/menu.gd")
 const Draft = preload("res://scripts/draft.gd")
 const Style = preload("res://scripts/style.gd")
-const Widgets = preload("res://scripts/widgets.gd")
+const Report = preload("res://scripts/report.gd")
+const Victory = preload("res://scripts/victory.gd")
 
 const SAVE_PATH := "user://kampagne.json"
 const BACKUP_PATH := "user://kampagne_davor.json"   # letzter Stand vor "Neues Spiel" oder "Laden"
@@ -32,6 +32,8 @@ var has_save := false
 var play_time := 0.0
 var snapshot := 0.0
 var report := {}
+var report_view := Report.new()
+var victory := Victory.new()
 
 
 func _ready() -> void:
@@ -53,7 +55,10 @@ func _ready() -> void:
 		views.append(v)
 	overlay = Control.new()
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	overlay.draw.connect(_draw_overlay)
+	report_view.main = self
+	victory.main = self
 	add_child(overlay)
 	draft = Draft.new()
 	draft.main = self
@@ -106,8 +111,13 @@ func _process(delta: float) -> void:
 			if state == "spiel" and _any("menu"):
 				pause_game()
 		"bericht":
+			report_view.step(delta)
 			if wait > 1.0 and _any("ok"):
-				_start()
+				# der erste Druck deckt nur auf, damit niemand ein Ergebnis verpasst
+				if not report_view.done():
+					report_view.skip()
+				elif report_view.finished > 0.3:
+					_start()
 			elif _any("menu"):
 				pause_game()
 		"auswahl":
@@ -115,7 +125,8 @@ func _process(delta: float) -> void:
 			if state == "auswahl" and _any("menu"):
 				pause_game()
 		"sieg":
-			if wait > 2.5 and _any("ok"):
+			victory.step(delta)
+			if _any("ok") and victory.press():
 				new_game()
 				_start()
 	overlay.queue_redraw()
@@ -145,6 +156,7 @@ func _run_campaign(delta: float) -> void:
 		_flush_log()
 		Telemetry.note("week", -1, {"week": camp.week, "play_time": int(play_time)})
 		_pause("bericht")
+		report_view.open()
 		sfx.play("buy")
 		save_game()
 
@@ -158,6 +170,7 @@ func _flush_log() -> void:
 func _win() -> void:
 	Telemetry.note("win", camp.winner, {"week": camp.week, "play_time": int(play_time), "flights": [camp.progs[0].flights, camp.progs[1].flights]})
 	_pause("sieg")
+	victory.open()
 	sfx.play("win")
 	has_save = false
 	if FileAccess.file_exists(SAVE_PATH):
@@ -193,6 +206,8 @@ func resume() -> void:
 	if paused_state in ["bericht", "auswahl"]:
 		state = paused_state
 		wait = 10.0
+		if state == "bericht":
+			report_view.skip()
 	else:
 		_start()
 
@@ -325,60 +340,9 @@ func load_game() -> bool:
 	return true
 
 
-func _center(y: float, s: String, px: int, col := Color.WHITE) -> void:
-	Widgets.text(overlay, Vector2(0, y), s, px, col, HORIZONTAL_ALIGNMENT_CENTER, overlay.size.x)
-
-
 func _draw_overlay() -> void:
 	var s := overlay.size
 	overlay.draw_rect(Rect2(s.x * 0.5 - 2, 0, 4, s.y), Style.DIVIDER)
 	match state:
-		"bericht": _draw_report(s)
-		"sieg":
-			overlay.draw_rect(Rect2(0, s.y * 0.65, s.x, s.y * 0.3), Color(0.02, 0.03, 0.06, 0.97))
-			_center(s.y * 0.755, "SPIELER %d GEWINNT!" % (camp.winner + 1), 56, PlayerView.COLORS[camp.winner])
-			_center(s.y * 0.82, "Erste Mondlandung in Woche %d nach %d Minuten Spielzeit" % [camp.week, int(play_time / 60.0)], 22)
-			if wait > 2.5:
-				_center(s.y * 0.89, "Leertaste oder A: Neues Spiel", 22, Style.GOLD)
-
-
-func _draw_report(s: Vector2) -> void:
-	overlay.draw_rect(Rect2(Vector2.ZERO, s), Color(Style.VEIL, 0.96))
-	_center(60, "Woche %d ist vorbei" % (camp.week - 1), 38)
-	for i in 2:
-		var x := s.x * 0.5 * i + 60.0
-		var w := s.x * 0.5 - 120.0
-		Widgets.text(overlay, Vector2(x, 110), "Spieler %d" % (i + 1), 22, PlayerView.COLORS[i], HORIZONTAL_ALIGNMENT_LEFT, w)
-		var y := 142.0
-		for l in report["players"][i]["lines"]:
-			Widgets.text(overlay, Vector2(x, y), l[0], 17, Style.DIM, HORIZONTAL_ALIGNMENT_LEFT, w)
-			Widgets.text(overlay, Vector2(x, y), "+%d €" % l[1], 17, Style.GOOD, HORIZONTAL_ALIGNMENT_RIGHT, w)
-			y += 25.0
-		if report["players"][i]["wissen"] > 0:
-			Widgets.text(overlay, Vector2(x, y), "Station und Wissensaustausch: +%d Wissen" % report["players"][i]["wissen"], 17, Style.WISSEN, HORIZONTAL_ALIGNMENT_LEFT, w)
-	_center(275, "Schwarzmarkt: die Gebote werden aufgedeckt", 22, Style.GOLD)
-	var y := 315.0
-	var cx := s.x * 0.5
-	for i in report["auctions"].size():
-		var a: Dictionary = report["auctions"][i]
-		if wait < 0.6 + i * 0.7:
-			break
-		Widgets.text(overlay, Vector2(0, y), "%s (%s)" % [a["name"], Market.TIERS[int(a["tier"])]], 20, Market.TIER_COLORS[int(a["tier"])], HORIZONTAL_ALIGNMENT_CENTER, s.x)
-		for k in 2:
-			var bid := "%d €" % a["bids"][k] if a["bids"][k] > 0 else "kein Gebot"
-			var won: bool = a["winner"] == k
-			Widgets.text(overlay, Vector2(cx - 330 + 430 * k, y + 26), ("GEWINNT: " if won else "") + bid, 18, PlayerView.COLORS[k] if won else Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, 230)
-		y += 66.0
-	var du: Dictionary = report["duel"]
-	var who: int = du["winner"]
-	_center(s.y - 196, "Duell %s:  %s  gegen  %s" % [Campaign.DUELS[du["kind"]]["name"], Campaign.duel_score(du, du["scores"][0]), Campaign.duel_score(du, du["scores"][1])], 18, Style.DUEL)
-	_center(s.y - 172, "Spieler %d gewinnt %d € und %d Wissen" % [who + 1, du["money"], du["wissen"]] if who >= 0 else "Kein Gewinner", 17, PlayerView.COLORS[who] if who >= 0 else Style.DIM)
-	var ev: Array = []
-	for d in 7:
-		var e: String = camp.events.get((camp.week - 1) * 7 + d, "")
-		if e != "":
-			ev.append("%s %s: %s" % [Campaign.DAYS[d], Campaign.EVENTS[e]["name"], Campaign.EVENTS[e]["desc"]])
-	_center(s.y - 130, "Woche %d" % camp.week, 22)
-	for i in ev.size():
-		_center(s.y - 100 + i * 24, ev[i], 17, Style.DIM)
-	_center(s.y - 24, "Leertaste oder A: weiter", 20, Style.GOLD)
+		"bericht": report_view.draw()
+		"sieg": victory.draw()
