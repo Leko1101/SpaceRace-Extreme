@@ -12,6 +12,9 @@ const Style = preload("res://scripts/style.gd")
 const Widgets = preload("res://scripts/widgets.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Messages = preload("res://scripts/messages.gd")
+const World = preload("res://scripts/world.gd")
+const Tex = preload("res://scripts/textures.gd")
+const Craft = preload("res://scripts/craft.gd")
 
 const TEXT := Style.TEXT
 const GOOD := Style.GOOD
@@ -23,6 +26,7 @@ const SPACE_TYPES := ["space", "orbit", "sat", "net", "dock", "rescue", "salvage
 
 var view
 var hud := Hud.new()
+var world := World.new()
 var show_map := false
 var zoom := 1.0                     # Nahansicht, bleibt zwischen Flügen erhalten
 var cam_scale := 0.0                # Pixel je Meter, folgt weich dem Ziel aus _aim(). 0 = sofort übernehmen
@@ -42,16 +46,16 @@ var predict_timer := 0.0
 var streak := 0.0
 var forecast := 0.0
 var particles: Array = []
-var stars: Array = []
+var enlarge := 0.0                  # 1 = im Landeanflug wird eine winzige Rakete größer gezeichnet
 
 
 func _ready() -> void:
 	hud.flight = self
 	hud.view = view
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	for i in 160:
-		stars.append([Vector2(rng.randf_range(-800, 800), rng.randf_range(-800, 800)), rng.randf_range(0.6, 1.7), rng.randf_range(0.3, 1.0)])
+	world.flight = self
+	world.view = view
+	world.setup()
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func begin() -> void:
@@ -66,7 +70,9 @@ func begin() -> void:
 	cam_scale = 0.0
 	landing = false
 	landing_zoom = 1.0
+	enlarge = 0.0
 	hud.begin()
+	world.begin()
 
 
 func _process(delta: float) -> void:
@@ -78,6 +84,7 @@ func _process(delta: float) -> void:
 		_update_particles(delta)
 		_move_camera(delta)
 		hud.step(delta)
+		world.step(delta)
 		queue_redraw()
 
 
@@ -307,13 +314,6 @@ func _draw() -> void:
 	hud.draw()
 
 
-func _draw_stars(rot: float) -> void:
-	draw_set_transform(size / 2.0, rot)
-	for st in stars:
-		draw_circle(st[0], st[1], Color(1, 1, 1, st[2]))
-	draw_set_transform(Vector2.ZERO)
-
-
 func close_scale(height: float) -> float:
 	return clampf(200.0 / maxf(height, 1.0), 9.0, 42.0) * zoom
 
@@ -321,6 +321,8 @@ func close_scale(height: float) -> float:
 const FREE_TOP := 200.0             # darüber liegen die Felder der Anzeige
 const DOCK_VIEW := 100.0             # Meter, ab hier kommt das Ziel mit ins Bild
 const DOCK_SIZE := {"station": 18.0, "wrack": 8.0, "notruf": 4.0}  # halbe Größe in Metern
+const MIN_ROCKET := 46.0             # so hoch bleibt die Rakete im Landeanflug mindestens, in Pixeln
+const MIN_CHUTE := 96.0              # dasselbe am Fallschirm, samt Schirm
 const FREE_BOTTOM := 100.0          # so viel Platz brauchen Ansagen am unteren Rand
 
 
@@ -356,6 +358,11 @@ func _aim(ship: Ship) -> Array:
 	if landing:
 		var below := alt + half
 		var near := minf(s, room / (above + below))
+		# Platz für die vergrößerte Rakete, sie wächst von ihrem Fuß aus nach oben
+		var least := MIN_CHUTE if chute else MIN_ROCKET
+		if (above + half) * near < least:
+			near = minf(near, (room - least) / maxf(alt, 1.0))
+			above = least / near - half
 		var ground := clampf(y, FREE_TOP + above * near, maxf(FREE_TOP + above * near, size.y - FREE_BOTTOM - below * near))
 		var k := smoothstep(450.0, 220.0, alt)
 		s = exp(lerpf(log(s), log(near), k))
@@ -391,6 +398,7 @@ func _move_camera(delta: float) -> void:
 		cam_y = goal[1]
 		return
 	var k := 1.0 - exp(-6.0 * delta)
+	enlarge = lerpf(enlarge, 1.0 if landing else 0.0, k)
 	cam_scale = exp(lerpf(log(cam_scale), log(goal[0]), k))
 	cam_y = lerpf(cam_y, goal[1], k)
 
@@ -398,6 +406,9 @@ func _move_camera(delta: float) -> void:
 ## Nahansicht: "oben" ist immer weg vom Himmelskörper.
 func _draw_close() -> void:
 	var ship: Ship = view.ship
+	if cam_scale <= 0.0:
+		_move_camera(0.0)
+		world.step(0.0)
 	var c := Vector2(size.x * 0.5, cam_y)
 	var up := ship.up_angle()
 	var ux := cos(up)
@@ -405,10 +416,6 @@ func _draw_close() -> void:
 	var air := ship.air()
 	var body := ship.body
 	var alt := ship.altitude()
-	draw_rect(Rect2(Vector2.ZERO, size), Style.SPACE.lerp(Style.SKY, pow(air, 0.7)))
-	if air < 0.35:
-		_draw_stars(up)
-
 	var height := Parts.total_height(ship.segs)
 	var s := cam_scale
 	var camx := ship.x + cos(ship.ang) * height * 0.5
@@ -416,27 +423,12 @@ func _draw_close() -> void:
 	var camr := sqrt(camx * camx + camy * camy)
 	var big_r: float = Ship.RADIUS[body]
 	var arc_pos := (PI / 2.0 - up) * big_r
-	var half := size.x / s * 0.5
-
-	if body == 0 and alt < 14000.0:
-		_draw_clouds(arc_pos, alt, clampf(s * 0.12, 0.35, 3.0), c)
+	var top := c.y + (camr - big_r) * s
+	world.draw_back(ship, c, top, s)
 	if air > 0.02 and ship.speed() > 25.0:
 		_draw_wind(up, air)
-
-	# Boden
-	var top := c.y + (camr - big_r) * s
-	if top < size.y + 40.0:
-		var pts := PackedVector2Array()
-		var dmax := minf(half * 1.15 / big_r, 1.2)
-		for k in range(-20, 21):
-			var d := dmax * k / 20.0
-			pts.append(c + Vector2(big_r * sin(d) * s, (camr - big_r * cos(d)) * s))
-		var low := maxf(size.y, pts[0].y) + 300.0
-		pts.append(Vector2(pts[-1].x, low))
-		pts.append(Vector2(pts[0].x, low))
-		draw_colored_polygon(pts, Color("4c8a45") if body == 0 else Color("9a9aa2"))
-		if s > 0.8:
-			_draw_ground(arc_pos, half, top, s, c.x, body)
+	world.draw_ground(ship, c, camr, top, s)
+	world.draw_rain()
 	if body == 0 and alt < 60000.0:
 		_draw_spots(c, top, arc_pos, s)
 
@@ -457,15 +449,28 @@ func _draw_close() -> void:
 	if ship.outcome != "crash":
 		var flame := maxf(0.3, ship.throttle) if ship.thrust_now > 0.0 else 0.0
 		var rot := -angle_difference(up, ship.ang)
+		var nose := Vector2.from_angle(rot - PI / 2.0)
+		# Winzig im Landeanflug: größer zeichnen, der Fuß bleibt genau an seinem Ort
+		var least := MIN_ROCKET / height if ship.chute_open <= 0.0 else MIN_CHUTE / (height + Art.chute_height(ship.segs[0]))
+		var big := lerpf(1.0, maxf(1.0, least / s), enlarge)
+		var rs := s * big
+		var rc := c + nose * height * 0.5 * (rs - s)
+		world.draw_shadow(ship, c.x, top, Art.half_width(ship.segs) * rs)
+		var course := -angle_difference(up, atan2(ship.vy, ship.vx)) - PI / 2.0
+		var lean := absf(sin(course - rot + PI / 2.0))
+		var long := lerpf(height * 0.5, Art.half_width(ship.segs), lean) * rs
+		var wide := lerpf(Art.half_width(ship.segs), height * 0.5, lean) * rs
+		if ship.outcome == "":
+			world.draw_heat(ship, rc, course, long, wide)
 		# Umriss: dunkel vor hellem Himmel, hell im All
-		Art.outline(self, c, rot, s, ship.segs, ship.chute_open, Style.BACK.lerp(Style.DIM, 1.0 - smoothstep(0.1, 0.4, air)))
-		Art.rocket(self, c, rot, s, ship.segs, flame, ship.chute_open, view.color)
-		if ship.air() > 0.0 and ship.outcome == "":
-			_draw_plasma(ship, c, up, maxf(height * s * 0.5, 8.0))
-		if height * s < 24.0 and ship.chute_open <= 0.0:
-			Widgets.player_sign(self, c, 20.0, view.player, false)
+		Art.outline(self, rc, rot, rs, ship.segs, ship.chute_open, Style.BACK.lerp(Style.DIM, 1.0 - smoothstep(0.02, 0.06, air)))
+		Art.rocket(self, rc, rot, rs, ship.segs, flame, ship.chute_open, view.color)
+		if ship.outcome == "":
+			world.draw_bow(ship, rc, course, long, wide)
+		if height * rs < 24.0 and ship.chute_open <= 0.0:
+			Widgets.player_sign(self, rc, 20.0, view.player, false)
 		else:
-			Widgets.player_sign(self, c + Vector2.from_angle(rot + PI) * (Art.half_width(ship.segs) * s + 20.0), 7.0, view.player)
+			Widgets.player_sign(self, rc - Vector2.from_angle(rot) * (Art.half_width(ship.segs) * rs + 20.0), 7.0, view.player)
 	if ship.outcome == "moon":
 		var fx := c.x + 5.0 * s
 		draw_line(Vector2(fx, top), Vector2(fx, top - 4.0 * s), Color.WHITE, 2.0)
@@ -484,25 +489,12 @@ func _draw_close() -> void:
 			_arrow(c, -angle_difference(up, atan2(rel[1], rel[0])) - PI / 2.0, 185.0, TARGET, view.dist(rel[4]))
 
 
-## Glühende Luft vor der Rakete, je heißer desto heller.
-func _draw_plasma(ship: Ship, c: Vector2, up: float, r: float) -> void:
-	var k := clampf(Ship.heating(ship.speed(), ship.air(), false, ship.vertical_speed() > 0.0) * 9.0, 0.0, 1.0)
-	if k < 0.05:
-		return
-	var a := -angle_difference(up, atan2(ship.vy, ship.vx)) - PI / 2.0
-	var dir := Vector2.from_angle(a)
-	for layer in 4:
-		var w := r * (1.5 - layer * 0.22) * randf_range(0.95, 1.05)
-		var pts := PackedVector2Array()
-		for i in 13:
-			pts.append(c + Vector2.from_angle(a - PI / 2.0 + PI * i / 12.0) * w)
-		pts.append(c - dir * w * (3.4 - layer * 0.5) * randf_range(0.9, 1.1))
-		draw_colored_polygon(pts, Color([Color("ff5a1f"), Color("ff8a2d"), Color("ffb84d"), Color("fff0b8")][layer], 0.16 * k))
-
-
 func _arrow(c: Vector2, a: float, r: float, col: Color, label: String) -> void:
 	var dir := Vector2.from_angle(a)
 	var tip := c + dir * r
+	# dunkler Rand, damit der Pfeil auch vor hellem Himmel und Wolken steht
+	draw_line(tip - dir * 25.5, tip, Color(Style.BACK, 0.75), 5.0)
+	draw_colored_polygon(PackedVector2Array([tip + dir * 13.0, tip - dir * 2.0 + dir.orthogonal() * 9.5, tip - dir * 2.0 - dir.orthogonal() * 9.5]), Color(Style.BACK, 0.75))
 	draw_line(tip - dir * 24.0, tip, col, 2.0)
 	draw_colored_polygon(PackedVector2Array([tip + dir * 9.0, tip + dir.orthogonal() * 6.0, tip - dir.orthogonal() * 6.0]), col)
 	if label != "":
@@ -512,37 +504,8 @@ func _arrow(c: Vector2, a: float, r: float, col: Color, label: String) -> void:
 
 func _draw_target_craft(id: String, pos: Vector2, s: float) -> void:
 	var k := maxf(s, 0.8)
-	if id == "station":
-		draw_rect(Rect2(pos + Vector2(-9, -1.6) * k, Vector2(18, 3.2) * k), Style.METAL)
-		draw_rect(Rect2(pos + Vector2(-2.2, -6) * k, Vector2(4.4, 12) * k), Color("aab2c0"))
-		for x in [-17.0, 10.0]:
-			draw_rect(Rect2(pos + Vector2(x, -4.5) * k, Vector2(7, 9) * k), Color("2f5fae"))
-		# eigene Module
-		for m in mini(view.prog.supplies, Parts.MODULES.size()):
-			var at := pos + Vector2(-8.0 + (m % 2) * 11.5, 1.8 if m < 2 else -4.8) * k
-			draw_rect(Rect2(at, Vector2(4.5, 3) * k), view.color)
-	elif id == "notruf":
-		draw_colored_polygon(PackedVector2Array([pos + Vector2(-1.2, 1.6) * k, pos + Vector2(1.2, 1.6) * k, pos + Vector2(0.6, -1.6) * k, pos + Vector2(-0.6, -1.6) * k]), Color("d8dde6"))
-		if fmod(Time.get_ticks_msec() / 1000.0, 1.0) < 0.5:
-			draw_circle(pos + Vector2(0, -2.2) * k, maxf(0.7 * k, 2.5), BAD)
-	else:
-		draw_rect(Rect2(pos + Vector2(-3, -1.5) * k, Vector2(6, 3) * k), Style.SCRAP)
-		draw_line(pos + Vector2(3, 0) * k, pos + Vector2(7, -3) * k, Style.SCRAP_DARK, maxf(0.6 * k, 1.0))
-	draw_arc(pos, maxf(20.0 * k, 12.0), 0, TAU, 128, Color(TARGET, 0.6), 1.5)
-
-
-func _draw_clouds(arc_pos: float, alt: float, s: float, c: Vector2) -> void:
-	var half := size.x / s * 0.5
-	var half_h := size.y / s * 0.5
-	for cx in range(floori((arc_pos - half) / 300.0) - 1, ceili((arc_pos + half) / 300.0) + 1):
-		for cy in range(maxi(2, floori((alt - half_h) / 220.0) - 1), mini(50, ceili((alt + half_h) / 220.0) + 1)):
-			var h := absi(hash(Vector2i(cx, cy)))
-			if h % 4 > 1:
-				continue
-			var pos := c + Vector2(cx * 300.0 + h % 200 - arc_pos, alt - cy * 220.0 - (h >> 8) % 120) * s
-			var r := (18.0 + (h >> 16) % 26) * s
-			for k in 3:
-				draw_circle(pos + Vector2((k - 1) * r * 0.9, r * 0.2 if k != 1 else 0.0), r * (1.0 if k == 1 else 0.7), Color(1, 1, 1, 0.28))
+	Craft.draw(self, id, pos, k, mini(view.prog.supplies, Parts.MODULES.size()), view.color)
+	draw_arc(pos, maxf(20.0 * k, 12.0), 0, TAU, 192, Color(TARGET, 0.6), 1.5, true)
 
 
 ## Fahrtwind macht das Tempo sichtbar, auch wenn man nah an der Rakete ist.
@@ -557,31 +520,6 @@ func _draw_wind(up: float, air: float) -> void:
 		var along := 500.0 - fposmod(float(h % 1000) + streak * (0.7 + (h >> 10) % 5 * 0.12), 1000.0)
 		var pos := size / 2.0 + dir * along + side * (float((h >> 14) % 1000) - 500.0)
 		draw_line(pos, pos - dir * length, Color(1, 1, 1, alpha), 1.5)
-
-
-func _draw_ground(arc_pos: float, half: float, top: float, s: float, cx: float, body: int) -> void:
-	var cell_size := 25.0 if s > 3.0 else 100.0
-	for cell in range(floori((arc_pos - half) / cell_size) - 1, ceili((arc_pos + half) / cell_size) + 1):
-		var h := absi(hash(cell * 31 + body))
-		var gx := cx + (cell * cell_size + h % 18 - arc_pos) * s
-		if body == 1:
-			draw_rect(Rect2(gx, top + 1.2 * s, (2.0 + (h >> 6) % 7) * s, 0.5 * s), Color("7c7c86"))
-			if h % 3 == 0:
-				draw_circle(Vector2(gx + 9.0 * s, top), 0.5 * s, Color("85858f"))
-		elif absi(cell) > 1 and h % 3 > 0:
-			var th := (4.0 + (h >> 6) % 5) * s
-			draw_rect(Rect2(gx - 0.25 * s, top - th * 0.4, 0.5 * s, th * 0.4), Color("6b4a2f"))
-			for k in 3:
-				var ty := top - th * (0.25 + 0.22 * k)
-				var tw := th * (0.3 - 0.07 * k)
-				draw_colored_polygon(PackedVector2Array([Vector2(gx - tw, ty), Vector2(gx + tw, ty), Vector2(gx, ty - th * 0.38)]), Color("2f6b35").lightened(0.06 * k))
-	if body == 0:
-		var pad := cx - arc_pos * s
-		draw_rect(Rect2(pad - 7.0 * s, top, 14.0 * s, 1.0 * s), Color("8a8f99"))
-		draw_rect(Rect2(pad - 5.0 * s, top - 14.0 * s, 0.35 * s, 14.0 * s), Color("b04a3a"))
-		draw_rect(Rect2(pad - 4.0 * s, top - 14.0 * s, 0.35 * s, 14.0 * s), Color("b04a3a"))
-		for k in 7:
-			draw_line(Vector2(pad - 4.9 * s, top - k * 2.0 * s), Vector2(pad - 3.8 * s, top - (k + 1) * 2.0 * s), Color("8f3a2d"), maxf(0.15 * s, 1.0))
 
 
 ## Zielflaggen am Boden. Richtung und Abstand stehen in der Anzeige.
@@ -608,7 +546,7 @@ const MAP_TOP := 160.0              # Platz für die Felder der Anzeige
 func _draw_map() -> void:
 	var ship: Ship = view.ship
 	draw_rect(Rect2(Vector2.ZERO, size), Style.SPACE)
-	_draw_stars(0.0)
+	world.draw_stars(0.0)
 	var reach: float = Ship.RADIUS[ship.body] * 1.4
 	for p in (ship.path_moon if ship.body == 1 else ship.path_earth):
 		reach = maxf(reach, p.length())
@@ -627,12 +565,15 @@ func _draw_map() -> void:
 	var c := Vector2(size.x * 0.5, map_top + room * 0.5) + Vector2(-focus.x, focus.y) * s
 
 	if ship.body == 0:
-		_circle(c, (Ship.RADIUS[0] + Ship.ATMO) * s, Color(0.36, 0.66, 0.91, 0.2))
-		_circle(c, Ship.RADIUS[0] * s, Color("3b78b5"))
+		# Lufthülle bis zur Grenze zum Weltraum, nach innen dichter
+		for k in 12:
+			_circle(c, (Ship.RADIUS[0] + Ship.ATMO * (1.0 - k / 12.0)) * s, Color(Style.SKY, 0.03 + 0.003 * k))
+		_ring(c, (Ship.RADIUS[0] + Ship.ATMO) * s, Color(Style.AIR_GLOW, 0.3))
+		world.disc(c, Ship.RADIUS[0] * s, Tex.earth())
 		var moon := Ship.moon_state(ship.t)
 		_ring(c, Ship.MOON_DIST * s, Color(1, 1, 1, 0.15))
 		var mp := c + Vector2(moon[0], -moon[1]) * s
-		_circle(mp, maxf(Ship.RADIUS[1] * s, 3.0), Style.MOON)
+		world.disc(mp, maxf(Ship.RADIUS[1] * s, 3.0), Tex.moon())
 		_ring(mp, Ship.MOON_SOI * s, Color(1, 1, 1, 0.2))
 		_draw_contract_rings(c, s)
 		for o in view.prog.sat_orbits:
@@ -661,7 +602,7 @@ func _draw_map() -> void:
 			_ring(ep, Ship.MOON_SOI * s, GOOD)
 			_path(ship.path_moon, ep, s, GOOD)
 	else:
-		_circle(c, Ship.RADIUS[1] * s, Style.MOON)
+		world.disc(c, Ship.RADIUS[1] * s, Tex.moon())
 		_draw_contract_rings(c, s)
 		_path(ship.path_moon, c, s, view.color, true)
 
