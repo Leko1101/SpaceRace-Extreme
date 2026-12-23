@@ -1,7 +1,7 @@
 extends "res://tests/ui.gd"
 ## Fotografiert alle wichtigen Bildschirme und Flugzustände nach $SHOTS, bei jedem Lauf mit derselben Kampagne.
 ## Aufruf über tests/fotos.sh. Einzeln: SHOTS=/ordner godot --path . -s tests/fotos.gd -- <gruppe> [ohnepad]
-## Gruppen: bildschirme, hangar, start, all, heim, mond, fluege, bildzeit
+## Gruppen: bildschirme, hangar, start, all, heim, mond, fluege, welt, wetter, folge, bildzeit
 const Campaign = preload("res://scripts/campaign.gd")
 const Parts = preload("res://scripts/parts.gd")
 const TWO_STAGES := ["kapsel", "schirm", "messgeraet", "tank_m", "funke", "trenner", "tank_l", "merkur"]
@@ -232,6 +232,98 @@ func home_flight(s, open: Array) -> void:
 	while s.outcome == "": await process_frame
 	print("Flug 1: ", s.outcome, " mit ", snappedf(s.impact_speed, 0.1), " m/s nach ", int(s.t), " s"); await wait(8.0); open[0] = false
 
+## Zwei komplette Flüge für die Landschaft: Spieler 1 in den Orbit und zurück, Spieler 2 zum Mond. Bilder an festen Höhen.
+func welt() -> void:
+	await fresh(3); main.camp.find("moon")["locked"] = true
+	Engine.time_scale = 4.0
+	var s = await launch(["kapsel", "schirm", "hitzeschild", "tank_m", "luna", "trenner", "tank_l", "merkur"], ["kapsel", "messgeraet", "beine", "tank_m", "luna", "trenner", "tank_l", "merkur"])
+	var open := [true, true]
+	marks_for(s[0], "w1_auf_", [30.0, 1000.0, 3000.0, 7000.0, 12000.0, 20000.0, 26000.0], 1)
+	marks_for(s[1], "w4_all_", [90000.0, 300000.0], 1)
+	round_trip(s[0], open); moon_flight(s[1], open)
+	while s[1].body == 0 and open[1]: await process_frame
+	marks_for(s[1], "w5_mond_", [10000.0, 5000.0, 2000.0, 1000.0, 400.0, 200.0, 80.0, 20.0], -1)
+	while open[0] or open[1]: await process_frame
+
+func marks_for(s, n: String, list: Array, dir: int) -> void:
+	for h in list:
+		while s.altitude() * dir < h * dir:
+			if s.outcome != "": return
+			await process_frame
+		await shot(n + str(int(h)))
+
+func round_trip(s, open: Array) -> void:
+	print("Hin und zurück: Schub/Gewicht ", snappedf(Parts.engine_output(s.bottom(), s.levels, 1.0)[0] / Parts.total_mass(s.segs) / s.local_gravity(), 0.01), ", dv ", int(s.delta_v()))
+	await wait(3.0); await shot("w0_rampe"); await tap("p0_ok")
+	while s.orbit()[0] < 27000.0: await burn(s, s.up_angle() - pow(clampf((s.altitude() - 400.0) / 13000.0, 0, 1), 0.6) * deg_to_rad(85))
+	s.throttle = 0.0
+	while s.vertical_speed() > 4.0: await process_frame
+	while s.orbit()[1] < 23000.0: await burn(s, s.up_angle() - PI / 2)
+	s.throttle = 0.0; await wait(4.0); await shot("w2_orbit")
+	while s.orbit()[1] > 3000.0 and s.delta_v() > 0.0: await burn(s, atan2(-s.vy, -s.vx))
+	s.throttle = 0.0; s.sas = 2
+	while s.segs.size() > 1: s.next_stage()
+	marks_for(s, "w3_ab_", [19000.0, 12000.0, 8000.0, 5000.0, 3000.0, 1000.0, 200.0, 40.0], -1)
+	while s.altitude() > 4000.0 and s.outcome == "": await process_frame
+	await tap("p0_ok")
+	while s.outcome == "": await process_frame
+	print("Rückflug: ", s.outcome, " mit ", snappedf(s.impact_speed, 0.1), " m/s, Hitze ", snappedf(s.max_heat, 0.01), " bei ", snappedf(s.ground_pos() / 1000.0, 0.1), " km"); await wait(1.0); await shot("w3_ende"); await wait(8.0); open[0] = false
+
+## Sturm, kleinster und größter Zoom, alle Böden, Ausbau der Station, Hitze, Umrisse je Höhe, Karte in allen Zoomstufen.
+func wetter() -> void:
+	await fresh(3); main.camp.progs[1].supplies = 4
+	var s = await launch(TWO_STAGES, TWO_STAGES)
+	for n in ["sturm", "klar"]:
+		if n == "sturm": main.camp.events[14] = "sturm"
+		else: main.camp.events.erase(14)
+		for h in ([0.0, 600.0, 4000.0] if n == "sturm" else [0.0, 40.0, 900.0]):
+			for i in 2:
+				put(s[i], 0, 0.0, 100000.0 + h, 0.0, 20.0); s[i].grounded = h == 0.0; s[i].ignited = h > 0.0
+				main.views[i].flight.zoom = 1.0 if n == "sturm" else [0.02, 4.0][i]; main.views[i].flight.world.fresh = true
+			await wait(1.0); await shot("x1_%s_%d" % [n, int(h)])
+	for i in 2: main.views[i].flight.zoom = 1.0
+	for a in [-3.0, -2.0, -1.4, -0.9, 0.7, 1.2, 1.7, 2.6]:
+		for i in 2: s[i].outcome = ""; put(s[i], 0, 100000.0 * sin(a), 100000.0 * cos(a), 0.0, 0.0, PI / 2 - a); s[i].grounded = i == 0; if i == 1: s[i].x *= 1.02; s[i].y *= 1.02
+		await wait(0.7); await shot("x2_boden_%d" % int(a * 100.0))
+	for h in [1500.0, 5000.0, 8000.0, 10000.0, 15000.0]:
+		for i in 2: put(s[i], 0, 0.0, 100000.0 + h, 150.0, 60.0, PI / 2 - 0.5)
+		await wait(0.7); await shot("x3_umriss_%d" % int(h))
+	for v in [600.0, 850.0, 1150.0]:
+		for i in 2: s[i].heat = 0.0; s[i].heat_proof = true; put(s[i], 0, 0.0, 109000.0, v, -120.0, [PI, PI / 2][i])
+		await wait(0.3); await shot("x4_hitze_%d" % int(v))
+	for m in 5:
+		main.camp.progs[1].supplies = m; s[1].heat = 0.0; near(s[1], "station", 26.0, -14.0); s[1].outcome = ""
+		main.views[1].flight.zoom = 1.0; await wait(1.2); await shot("x5_station_%d" % m)
+	for z in [0.3, 1.0, 3.0, 12.0, 60.0, 400.0]:
+		for i in 2: put(s[i], 0, 0.0, 127000.0, 878.9, 0.0); main.views[i].flight.show_map = true; main.views[i].flight.map_zoom = z; main.views[i].flight.map_pan = Vector2(0, -27000.0 if i == 1 else 0.0)
+		await wait(1.0); await shot("x6_karte_%d" % int(z * 10.0))
+	for z in [1.0, 6.0]:
+		for i in 2: put(s[i], 1, 0.0, 40000.0, 160.0, 0.0); main.views[i].flight.map_zoom = z; main.views[i].flight.map_pan = Vector2.ZERO
+		await wait(1.0); await shot("x7_mondkarte_%d" % int(z * 10.0))
+
+## Vier direkt aufeinanderfolgende Bilder je Zustand, um Flackern und Springen zu finden.
+func folge() -> void:
+	await fresh(3)
+	var s = await launch(TWO_STAGES, TWO_STAGES)
+	var cases := {"start": [60.0, 0.0, 40.0], "wolken": [2500.0, 60.0, 180.0], "schnell": [9000.0, 500.0, 300.0], "rand": [18000.0, 800.0, 60.0], "orbit": [60000.0, 760.0, 0.0], "boden_quer": [80.0, 90.0, 0.0], "eintritt": [9000.0, 900.0, -200.0]}
+	for n in cases:
+		var v: Array = cases[n]
+		for i in 2: s[i].outcome = ""; s[i].heat = 0.2; s[i].heat_proof = true; put(s[i], 0, 0.0, 100000.0 + v[0], v[1], v[2]); main.views[i].flight.zoom = [1.0, 0.05][i]; main.views[i].flight.cam_scale = 0.0
+		await series(n)
+	for warp in ["zeitraffer", "karte", "karte_nah"]:
+		for i in 2: put(s[i], 0, 0.0, 160000.0, 783.0, 0.0); s[i].hold_warp = true; main.views[i].flight.show_map = warp != "zeitraffer"; main.views[i].flight.map_zoom = 40.0 if warp == "karte_nah" else 1.0
+		Input.action_press("p0_hold"); Input.action_press("p1_hold"); await series(warp); Input.action_release("p0_hold"); Input.action_release("p1_hold")
+	for i in 2: main.views[i].flight.show_map = false; put(s[i], 1, 0.0, 25000.0 + [300.0, 6000.0][i], 20.0, -20.0)
+	await series("mond")
+
+func series(n: String) -> void:
+	await wait(0.6)
+	var pics: Array = []
+	for k in 4:
+		await RenderingServer.frame_post_draw
+		pics.append(root.get_texture().get_image())
+	for k in 4: pics[k].save_png(out + "/z_%s_%d.png" % [n, k])
+
 func burn(s, a: float) -> void:
 	s.throttle = 1.0; s.ang = a; s.om = 0.0
 	if Parts.seg_fuel(s.bottom()) <= 0.0 and s.segs.size() > 1: s.next_stage(); s.throttle = 1.0
@@ -282,11 +374,16 @@ func bildzeit() -> void:
 		print("Bildzeit %s: %.3f ms" % [main.views[0].hangar.TABS[t], (Time.get_ticks_usec() - t0) / 1000.0 / n])
 	await fresh(3)
 	var s = await launch(TWO_STAGES, TWO_STAGES)
-	for case in ["Start", "All", "Karte"]:
+	var states := {"Start": [0, 5.0, 0.0, 1.0], "Wolken": [0, 2500.0, 120.0, 1.0], "Weit gezoomt": [0, 900.0, 30.0, 0.05], "Rand": [0, 15000.0, 600.0, 1.0], "Eintritt": [0, 9000.0, 1100.0, 1.0], "All": [0, 27000.0, 878.9, 1.0], "Karte": [0, 27000.0, 878.9, 1.0], "Karte nah": [0, 27000.0, 878.9, 1.0], "Mond hoch": [1, 6000.0, 150.0, 1.0], "Mond tief": [1, 300.0, 5.0, 1.0], "Mondkarte": [1, 15000.0, 160.0, 1.0]}
+	for case in states:
+		var v: Array = states[case]
 		for i in 2:
-			if case == "Start": s[i].next_stage()
-			else: put(s[i], 0, 0.0, 127000.0, 878.9, 0.0, 0.0); main.views[i].flight.show_map = case == "Karte"
-		await wait(1.0)
-		var t0 := Time.get_ticks_usec(); var n := 0
-		while Time.get_ticks_usec() - t0 < 6000000: await process_frame; n += 1
-		print("Bildzeit %s: %.3f ms" % [case, (Time.get_ticks_usec() - t0) / 1000.0 / n])
+			main.views[i].flight.show_map = "arte" in case; main.views[i].flight.map_zoom = 30.0 if "nah" in case else 1.0
+			main.views[i].flight.zoom = v[3]; s[i].heat_proof = true; s[i].ignited = true
+		var t0 := Time.get_ticks_usec(); var n := 0; var spent := 0
+		while spent < 3000000:
+			for i in 2: put(s[i], v[0], 0.0, [100000.0, 25000.0][v[0]] + v[1] + fmod(n, 60.0) * 0.1, v[2], -20.0 if v[0] == 1 else 1.0); s[i].outcome = ""
+			await process_frame; n += 1
+			if n == 40: t0 = Time.get_ticks_usec()
+			if n > 40: spent = Time.get_ticks_usec() - t0
+		print("Bildzeit %s: %.2f ms" % [case, spent / 1000.0 / (n - 40)])
