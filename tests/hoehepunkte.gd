@@ -24,7 +24,7 @@ func run() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await wait(0.5)
-	for part in ["summen", "gebote", "haelften", "eingaben", "zufall"]:
+	for part in ["summen", "viele", "verfliegen", "funken", "gebote", "haelften", "eingaben", "zufall"]:
 		await call(part); print(part, " geprüft, bisher ", checks, " Prüfungen, ", errors, " Fehler")
 	quit(1 if errors > 0 else 0)
 
@@ -60,6 +60,69 @@ func summen() -> void:
 			ok(sum == view.earned, "%s Spieler %d: Zeilen ergeben %s, Summe %s, %s" % [v[0], i + 1, sum, view.earned, view.result_lines])
 			ok(view.earned[0] > 0, "%s: Testflug bringt nichts ein" % v[0])
 		print("  ", v[0], " ", s[0].outcome, " ", main.views[0].earned, " in ", main.views[0].result_lines.size(), " Zeilen")
+
+## Sehr viele Zeilen, auch mit gleichen Namen: Jede wird gezeichnet, und zusammen ergeben sie die gezeichnete Summe.
+func viele() -> void:
+	await fresh(3); var camp = main.camp; camp.find("moon")["locked"] = true
+	for i in 2:
+		for k in 6:
+			var it := {"uid": "y%d" % k, "base": "tank_s", "tier": 2, "name": "Tank S „Katze“", "traits": [{"id": "fuel", "value": 1.1}]}
+			load("res://scripts/market.gd").register(it); camp.progs[i].items[it["uid"]] = it
+	var stack := ["kapsel", "y0", "y1", "y2", "y3", "y4", "y5", "funke"]
+	var s = await launch(stack, stack)
+	var had := [0, 1].map(func(i): return main.views[i].before.duplicate())
+	for i in 2: s[i].max_alt = 1.2e6; put(s[i], 1, 0.0, 25001.0, 0.0, -70.0)
+	for m in load("res://scripts/parts.gd").MILESTONES: for i in 2: s[i].flags[m["id"]] = true
+	while main.views[0].mode != "ergebnis" or main.views[1].mode != "ergebnis": await process_frame
+	for i in 2:
+		var view = main.views[i]; var p = camp.progs[i]
+		await drawn(view, "echter Flug, Spieler %d" % (i + 1), 15)
+		ok(view.result.total == [p.money - had[i][0], p.wissen - had[i][1]], "Viele Zeilen: Summe %s nicht gutgeschrieben" % [view.result.total])
+		# dieselben Zeilen doppelt, wie sie bei gleichen Namen aussehen
+		view.result_lines = (view.result_lines + view.result_lines).slice(0, 26) + [["Nachschub für die Station", "+1080 €  +40 Wissen"], ["Nachschub für die Station", "+1080 €  +40 Wissen"], ["Wette", "-150 €"]]
+		view.earned = many_sum(view.result_lines)
+		await drawn(view, "doppelte Namen, Spieler %d" % (i + 1), 29)
+
+func drawn(view, what: String, least: int) -> void:
+	view.queue_redraw(); await pic()
+	var sum := [0, 0]; var y := 0.0
+	for r in view.result.rows:
+		sum[0] += r[0]; sum[1] += r[1]
+		ok(r[2] > y and r[2] < view.size.y - 128.0, "%s: Zeile liegt falsch" % what); y = r[2]
+	ok(view.result_lines.size() >= least, "%s: nur %d Zeilen" % [what, view.result_lines.size()])
+	ok(sum == view.result.total, "%s: sichtbare Zeilen ergeben %s, darunter steht %s" % [what, sum, view.result.total])
+	print("  ", what, " ", view.result_lines.size(), " Zeilen, Summe ", view.result.total)
+
+## Nach dem Verglühen darf die helle Triebwerksspur Feuer und Trümmer nicht zudecken.
+func verfliegen() -> void:
+	for v in [[1120.0, -140.0], [-1120.0, -140.0], [400.0, -1300.0], [1700.0, 300.0]]:
+		await fresh(3)
+		var s = await launch(["kapsel_l", "tank_l", "merkur"], ["kapsel_l", "tank_l", "merkur"])
+		for i in 2: put(s[i], 0, 0.0, 109000.0, v[0], v[1], atan2(v[1], v[0]) + PI * i); s[i].heat = 0.7; s[i].throttle = 1.0
+		while s[0].outcome == "" or s[1].outcome == "": await process_frame
+		await wait(0.4)
+		for i in 2:
+			var big := 0.0
+			for p in main.views[i].flight.effects.puffs: if not p.fire: big = maxf(big, p.size)
+			ok(s[i].burned and big < 6.0, "Spur nach dem Verglühen %.1f m groß, Tempo %s" % [big, v])
+		await wait(0.3)
+
+## Das Feuerwerk lässt Überschrift und Tafeln in Ruhe: Dort bleibt jeder Bildpunkt gleich.
+func funken() -> void:
+	for who in 2:
+		await fresh(9); main.camp.winner = who
+		while main.state != "sieg": await process_frame
+		main.set_process(false); var v = main.victory; var base: Array = []; var lit := false; var whole := PackedByteArray()
+		for k in 40:
+			v.time = v.lead + v.READY + 1.0 + k * 0.31; main.overlay.queue_redraw()
+			var got: Array = []
+			for box in v.quiet(main.overlay.size): got.append(await pic(Rect2i(box)))
+			var side := await pic(Rect2i(0, 60, 250, 180))
+			if k == 0: base = got; whole = side
+			ok(got == base, "Funken auf Schrift oder Tafel, Bild %d" % k)
+			lit = lit or side != whole
+		ok(lit, "Gar kein Feuerwerk zu sehen")
+		main.set_process(true)
 
 ## Vor dem Umdrehen gleicht jedes Bild dem ohne Gebote, und es klingt gleich.
 func gebote() -> void:

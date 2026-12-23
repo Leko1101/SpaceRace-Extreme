@@ -389,7 +389,7 @@ func hoehepunkte() -> void:
 	for m in Parts.MILESTONES: many.append(["Erstmals: " + m["name"], "+%d €" % m["money"]])
 	many.append_array([["Nachschub für die Station", "+1080 €  +40 Wissen"], ["Duell: Leichtgewicht", "104512 m"], ["Wette auf Einmal rum und zurück", "-150 €"], ["Triebwerk Merkur „Inferno“", "Zweites Leben verbraucht"], ["Fundstück im Schrott", "Triebwerk Titan „Donnerkeil“"], ["Zusatzbooster „Kleiner Riese“", "verloren"], ["Tank L „Eiserne Jungfrau“", "geborgen!"]])
 	for i in 2: main.views[i].result_lines = many if i == 0 else many + many.slice(0, 10)
-	for i in 2: if "earned" in main.views[i]: main.views[i].earned = [[3740, 40], [6600, 40]][i]
+	for i in 2: if "earned" in main.views[i]: main.views[i].earned = many_sum(main.views[i].result_lines)
 	await wait(0.1); await shot("p7_viele_zeilen")
 	# Aufdecken: Zuschlag, Gleichstand, niemand
 	await fresh(5); var camp = main.camp
@@ -526,3 +526,11 @@ func bildzeit_hoehepunkte() -> void:
 func report_times(n: String, all: Array) -> void:
 	all.sort()
 	print("Bildzeit %s: im Mittel %.2f ms, 99 von 100 unter %.2f ms, längstes %.2f ms" % [n, all.reduce(func(a, b): return a + b) / all.size(), all[int(all.size() * 0.99)], all[-1]])
+
+## Summe der Zeilen, damit gestellte Abrechnungen dasselbe zeigen wie echte.
+func many_sum(lines: Array) -> Array:
+	var sum := [0, 0]
+	for l in lines:
+		var a: Array = load("res://scripts/result.gd").amounts(l[1])
+		if not a.is_empty(): sum[0] += a[0]; sum[1] += a[1]
+	return sum
