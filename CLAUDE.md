@@ -52,6 +52,8 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 | `main.gd` | Split screen, state machine (`titel, spiel, bericht, auswahl, sieg, pause`), save and load |
 | `player_view.gd` | One screen half, switches between `hangar`, `flug` and `ergebnis`, starts and settles flights |
 | `hangar.gd` / `flight.gd` | Workshop, lab, contracts, market and forge tabs / flight view, map and camera |
+| `world.gd` / `craft.gd` | Sky, horizon, ground, moon and re-entry glow of the close view / station, wreck and rescue ship. Both draw on `flight`, before the rocket |
+| `textures.gd` | Clouds, craters, earth and moon map, computed once in a background thread. `biome()` gives the ground colour for the map and the flight |
 | `hud.gd` | Flight display: instruments, contracts, messages, key help per flight phase. Draws on `flight`, after the world |
 | `messages.gd` | Queue of messages in flight and hangar: own successes first, waiting ones do not expire, rival news merged. Plain logic |
 | `draft.gd` / `menu.gd` | Monday contract draft and sealed tender / title and pause menu |
@@ -79,6 +81,7 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 - **Circular loading.** `hangar`, `flight`, `menu` and `draft` hold `view` or `main` untyped on purpose.
 - **Hangar layout.** Each view adds its hit areas to `hits` while drawing, and `lab_layout()` is the one source for picture, mouse and movement in the lab. Messages, hold bars and hints share the strip above the key help, so nothing covers content.
 - **Sealed bids.** Both players see the whole screen. Nothing in the market may show or sound different once someone has bid.
+- **World layers.** Every layer follows one perspective (`LENS / distance`) and its patterns hang on fixed cells around the body, never on the frame, a random number or the zoom. Fast layers fade out through `_calm()`. The whole rim of the earth map is land, because every landing is on land. Check changes with consecutive frames (`GRUPPEN=folge`).
 - **Input.** Read it through `Controls` or `view.pressed()`, which ignores the key press that caused a view change. New actions need keys for both players, a pad binding and labels.
 - **Balance.** After changing costs, rewards or parts, run `wirtschaft.gd` and compare the median win week and flight count before and after. Baseline for "mensch": week 7, 60 flights.
 
