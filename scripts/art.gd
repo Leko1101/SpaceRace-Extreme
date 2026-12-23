@@ -21,6 +21,74 @@ static func rocket(ci: CanvasItem, center: Vector2, rot: float, s: float, segs: 
 	ci.draw_set_transform(Vector2.ZERO)
 
 
+## Halbe Breite samt Boostern und Seitentanks, in Metern.
+static func half_width(segs: Array) -> float:
+	var w := 0.6
+	for seg in segs:
+		var tank := 1.2
+		for id in seg["tanks"]:
+			tank = maxf(tank, Parts.part(id)["w"])
+		w = maxf(w, tank * 0.5 + 0.7 * (seg["boosters"] + seg["sides"]) + (1.2 if seg["legs"] else 0.0))
+	return w
+
+
+static func chute_radius(seg: Dictionary, chute: float) -> float:
+	return (1.0 + 4.0 * chute) * sqrt(seg["chute_size"])
+
+
+## So hoch ragt der offene Fallschirm über die Spitze.
+static func chute_height(seg: Dictionary) -> float:
+	return 8.0 + chute_radius(seg, 1.0) * 0.7
+
+
+## Umriss aller Teile, vor der Rakete zu zeichnen. Hebt sie im Flug vom Hintergrund ab, px = sichtbare Breite.
+static func outline(ci: CanvasItem, center: Vector2, rot: float, s: float, segs: Array, chute: float, col: Color, px := 2.0) -> void:
+	ci.draw_set_transform(center, rot, Vector2(s, s))
+	var w := 2.0 * px / s
+	var y := Parts.total_height(segs) * 0.5
+	for i in range(segs.size() - 1, -1, -1):
+		var seg: Dictionary = segs[i]
+		var low := y
+		var eh := 0.0
+		var n: int = seg["engines"].size()
+		for id in seg["engines"]:
+			eh = maxf(eh, Parts.part(id)["h"])
+		for k in n:
+			var ew: float = Parts.part(seg["engines"][k])["w"] / (1.0 if n == 1 else 1.4)
+			_trace(ci, (k - (n - 1) * 0.5) * ew, y, ew * 0.5, ew * 0.25, eh, col, w)
+		y -= eh
+		var width := 1.2
+		for id in seg["tanks"] + seg["payload"]:
+			var p := Parts.part(id)
+			if p["kind"] == "tank":
+				width = maxf(width, p["w"])
+			_trace(ci, 0.0, y, p["w"] * 0.5, p["w"] * 0.5, p["h"], col, w)
+			y -= p["h"]
+		if seg["capsule"]:
+			var p := Parts.part(seg["cap_id"])
+			var top: float = {"kapsel": 0.28, "kapsel_l": 0.4}.get(Parts.base_of(seg["cap_id"]), 0.22)
+			_trace(ci, 0.0, y, p["w"] * 0.5, top, p["h"], col, w)
+			y -= p["h"]
+			if seg["chute"] and chute > 0.0:
+				var arch := _arch(Vector2(0, y - 8.0), chute_radius(seg, chute))
+				arch.append(arch[0])
+				ci.draw_polyline(arch, col, w)
+		if seg["decoupler"]:
+			_trace(ci, 0.0, y, width * 0.5 + 0.05, width * 0.5 + 0.05, 0.3, col, w)
+			y -= 0.3
+		for side in [-1.0, 1.0]:
+			for k in seg["boosters"]:
+				_trace(ci, side * (width * 0.5 + 0.35 + k * 0.65), low, 0.28, 0.28, 3.4, col, w)
+			for k in seg["sides"]:
+				_trace(ci, side * (width * 0.5 + 0.36 + (k + seg["boosters"]) * 0.7), low, 0.32, 0.32, 3.0, col, w)
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+## Rechteck oder Trapez um x, unten auf Höhe y.
+static func _trace(ci: CanvasItem, x: float, y: float, low: float, top: float, h: float, col: Color, w: float) -> void:
+	ci.draw_polyline(PackedVector2Array([Vector2(x - low, y), Vector2(x + low, y), Vector2(x + top, y - h), Vector2(x - top, y - h), Vector2(x - low, y), Vector2(x + low, y)]), col, w)
+
+
 static func _tint(id: String, normal: Color) -> Color:
 	var tier: int = Parts.part(id).get("tier", 0)
 	return Market.TIER_COLORS[tier] if tier > 0 else normal
@@ -126,7 +194,7 @@ static func _segment(ci: CanvasItem, seg: Dictionary, y: float, is_bottom: bool,
 		if seg["chute"]:
 			ci.draw_rect(Rect2(-0.25, y - 0.2, 0.5, 0.2), Style.GOLD)
 			if chute > 0.0:
-				var r := (1.0 + 4.0 * chute) * sqrt(seg["chute_size"])
+				var r := chute_radius(seg, chute)
 				var cy := y - 8.0
 				for k in [-1.0, -0.4, 0.4, 1.0]:
 					ci.draw_line(Vector2(0, y), Vector2(r * k, cy), WHITE, 0.05)
@@ -200,12 +268,16 @@ static func _leg(ci: CanvasItem, top: Vector2, side: float) -> void:
 	ci.draw_line(top + Vector2(side * 0.6, 1.4), top + Vector2(side * 1.2, 1.4), DARK.lightened(0.2), 0.16)
 
 
-static func _canopy(ci: CanvasItem, pos: Vector2, r: float, main: Color) -> void:
+static func _arch(pos: Vector2, r: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for k in 13:
 		var a := PI + PI * k / 12.0
 		pts.append(pos + Vector2(cos(a) * r, sin(a) * r * 0.7))
-	ci.draw_colored_polygon(pts, main)
+	return pts
+
+
+static func _canopy(ci: CanvasItem, pos: Vector2, r: float, main: Color) -> void:
+	ci.draw_colored_polygon(_arch(pos, r), main)
 
 
 static func _flame(ci: CanvasItem, x: float, y: float, w: float, power: float) -> void:

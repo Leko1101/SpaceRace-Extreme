@@ -37,3 +37,10 @@ const METAL := Color("c9ced8")
 const SCRAP := Color("7d6a5a")
 const SCRAP_DARK := Color("5a5f6b")
 const FLAME := Color("ff9a3d")
+
+# Schriftstufen (die nächste nach LARGE ist 48) und Abstände. Bisher nur im Flug, die übrigen Ansichten haben noch eigene Größen.
+const SMALL := 14
+const MEDIUM := 18
+const LARGE := 26
+const GAP := 8.0
+const FIELD := Color(BACK, 0.88)    # so deckend, dass auch gedämpfter Text vor weißen Wolken 4,5 Kontrast hat
