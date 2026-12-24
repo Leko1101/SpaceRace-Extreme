@@ -25,7 +25,7 @@ func run() -> void:
 	root.add_child(main)
 	await wait(0.5)
 	var parts: Array = Array(OS.get_cmdline_user_args())      # einzelne Teile laufen auch nebeneinander
-	for part in (parts if not parts.is_empty() else ["summen", "viele", "verfliegen", "haelften", "eingaben", "woche", "zufall"]):
+	for part in (parts if not parts.is_empty() else ["summen", "viele", "verfliegen", "haelften", "eingaben", "woche", "projekte", "zufall"]):
 		await call(part); print(part, " geprüft, bisher ", checks, " Prüfungen, ", errors, " Fehler")
 	quit(1 if errors > 0 else 0)
 
@@ -206,6 +206,55 @@ func woche() -> void:
 	var S = load("res://scripts/summary.gd"); var c = Campaign.new(3); var seen: Array = [S.verdict(c)[0]]
 	for id in ["s_space", "s_orbit", "s_station", "s_flyby", "s_probe", "moon"]: c.find(id)["done"] = 2; seen.append(S.verdict(c)[0])
 	for k in seen.size(): ok(seen.count(seen[k]) == 1, "Gleiche Überschrift für Verschiedenes")
+
+## Bericht und Bilanz mit Bauprojekten: Die Zeilen ergeben genau, was auf das Konto kam, auch mit Waren, Fähren, einem Lohn zum
+## Wochenende und zusammengefasst. Der längste Bericht passt auf den Schirm.
+func projekte() -> void:
+	const Report = preload("res://scripts/report.gd")
+	var Parts = load("res://scripts/parts.gd")
+	var before: Dictionary = Parts.playable.duplicate()
+	for k in Parts.playable: Parts.playable[k] = true
+	var goods := false; var bonus := 0
+	for kind in ["forschung", "industrie", "menschen"]:
+		await fresh(3); var camp = main.camp; var st = camp.team.station
+		for id in ["emeka", "ines", "bo", "juno"]: camp.team.crew.join(id)
+		# Der Station fehlt zum Ziel nur noch ein Modul, das eine Frachtlinie bringt
+		camp.team.sats = 3; camp.team.money = 30000; st.kind = kind; st.project = {"kind": kind, "lead": 0, "week": 2}; st.manual = 2; st.lines = 1
+		for l in [["solar", 2, 2], ["dock", 4, 2], ["labor", 3, 1], ["wohnen", 2, 1], ["werk", 5, 2], ["solar", 3, 3]]: st.add(l[0], Vector2i(l[1], l[2]))
+		for m in st.modules: m["state"] = "gebaut"
+		st.projects = st.projects.duplicate(true); st.projects[kind]["goal"] = {"platz": st.measure(st.built())["platz"] + 1}; st.projects[kind]["extra"] = {}
+		st.add("wohnen", Vector2i(4, 1))
+		var b = camp.team.base; b.found("ebene", "industrie", 0, 2); b.modules[0]["state"] = "gebaut"; b.pickups = 2; b.lines = 1; b.goods = {"treibstoff": 2, "bauteile": 5, "schmuck": 1}
+		for week in 3:
+			var had := [camp.team.money, camp.team.wissen]; var r: Dictionary = camp.next_week()
+			var real := [camp.team.money - had[0], camp.team.wissen - had[1]]
+			for most in [99, 6, 1]:
+				var sum := [0, 0]
+				for l in Report.rows(r, most): sum[0] += l[1]; sum[1] += l[2]
+				ok(sum == real, "%s Woche %d, höchstens %d Zeilen: %s, auf dem Konto %s" % [kind, r["week"], most, sum, real])
+			goods = goods or not Report.events(r).is_empty(); bonus += r["shares"].filter(func(s): return s["bonus"] != [0, 0]).size()
+			ok(Report.events(r).size() == r["goods"].size(), "Waren fehlen im Bericht")
+			if camp.asking() if camp.has_method("asking") else camp.plan["stage"] != "planung": camp.decide(kind)
+	ok(goods, "Kein Bericht mit Waren geprüft"); ok(bonus >= 3, "Kein Projekt wurde am Wochenende fertig: %d" % bonus)
+	# Der längste Bericht: sieben Projekte mit allem, was passieren kann
+	await fresh(5); var camp = main.camp; var names: Array = camp.team.projects.values().map(func(p): return p.name); var ferry := ["Mit der Mondfähre angekommen", "3 Treibstoff, 4 Bauteile, 2 Mondschmuck"]
+	for many in [1, 3, 7]:
+		var r := {"week": 11, "own": [["Förderung", 900], ["Satelliten (12, 8 im Netz)", 1440], ["Ines kauft einen aufblasbaren Mond", -60]], "shares": [], "missed": ["Nachschub für die Station", "Tief über dem Mond", "Sanfte Landung", "Wrack bergen"], "done": []}
+		for k in many: r["shares"].append({"name": names[k], "lines": [[names[k], 800], ["Frachtlinie bringt Wohnmodul", -650], ["Frachtlinie bringt Sternwarte", -600], ["Frachtlinie wartet: zu wenig Geld", 0]], "made": [["Hergestellt", "3 Treibstoff, 4 Bauteile"], ferry, ["Meteorit! Eine Woche still", "Sternwarte"]], "wissen": 45, "bonus": [2500, 80]})
+		for k in 5 + many * 2: r["done"].append([k % 2, "Modul angedockt: Sternwarte"])
+		main.report = r; main.report_view.open(); main.state = "bericht"; main.overlay.queue_redraw(); await wait(0.1); await pic()
+		ok(main.report_view.ends[0] <= -8.0 and main.report_view.ends[1] <= 1.0 and main.report_view.ends[0] > -400.0, "Bericht mit %d Projekten ragt hinaus: %s" % [many, main.report_view.ends])
+		await shot("bericht_%d" % many)
+	# Bilanz mit allen Projekten
+	var last: Dictionary = {}
+	for p in camp.team.projects.values():
+		last = p.projects if not p.projects.is_empty() else last
+		if p.projects.is_empty(): p.projects = last
+		p.modules = [{"uid": "q0", "type": "solar", "state": "gebaut", "x": 1, "y": 1, "name": "Solar"}]; p.finished = [["forschung", 4], ["menschen", 9]]
+	var list: Array = load("res://scripts/summary.gd").projects(camp)
+	ok(list.size() == camp.team.projects.size() and list.all(func(l): return  l[1] == "1 Modul, 2 Projekte"), "Bilanz fragt nicht jedes Projekt: %s" % [list])
+	camp.over = true; main._start(); await wait(2.0); await pic(); await shot("bilanz_alle")
+	Parts.playable = before
 
 ## Effekte dürfen den gemeinsamen Zufall nicht anfassen, sonst fallen Fundstücke und zickige Triebwerke anders aus.
 func zufall() -> void:

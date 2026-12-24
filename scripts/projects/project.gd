@@ -533,6 +533,15 @@ func finish(c, what: String) -> String:
 	return text
 
 
+## Für die Bilanz nach Woche 12: [Zahlen, der schönste Satz]. [] heißt: Hier ist nichts passiert.
+func summary() -> Array:
+	var many := built().filter(func(m: Dictionary) -> bool: return m["type"] != "kern").size()
+	if many == 0 and finished.is_empty():
+		return []
+	var best := "" if finished.is_empty() else "Fertig: %s" % projects[finished[-1][0]]["title"]
+	return ["%d Modul%s, %d Projekt%s" % [many, "" if many == 1 else "e", finished.size(), "" if finished.size() == 1 else "e"], best]
+
+
 ## Was dieses Projekt zum Sternenschiff beiträgt: rumpf, antrieb, energie, passagiere oder geld -> Wert. Nur was fertig ist, zählt.
 func ship_part(_c) -> Dictionary:
 	return {}
