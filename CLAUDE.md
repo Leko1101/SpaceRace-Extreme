@@ -6,6 +6,25 @@ It started as a copy of the competitive game "Bau und Start" and is a separate g
 
 Player-facing rules and controls are in `PLAYTEST.md`. Update it when either changes.
 
+## Working on the co-op issues
+
+The plan is in `docs/koop-plan.md`. The work is cut into issues, the pinned issue 89 on GitHub shows their order. Several agents work at the same time, so follow these rules:
+
+1. **Pick** an open issue with the label `ready`, lowest stage first. Skip `needs-human`, those are for people.
+2. **Claim** it by creating its branch on GitHub. All agents share one account, so assigning does not work as a claim. This call fails with "Reference already exists" if somebody else was faster, then take another issue:
+
+   ```bash
+   gh api repos/Leko1101/SpaceRace-Extreme/git/refs -f ref=refs/heads/feature/koop-NUMBER -f sha=$(git ls-remote origin refs/heads/koop | cut -f1)
+   ```
+
+   Do not claim with `git push`, it reports success even if the branch already exists. Then replace the label `ready` by `in-progress`.
+3. **Work** in your own git worktree from that branch, one per issue. Give every test run its own `XDG_DATA_HOME=$(mktemp -d)`, otherwise it writes into the players' saves.
+4. **Stay in your files.** The issue lists the files it owns, and issues that can run at the same time never share one. If another file has to change, write it into the pull request or open an issue.
+5. **Do not edit** `CLAUDE.md` and `PLAYTEST.md` unless your issue owns them. Help for players goes into `docs/spielhilfe/`, notes for agents into the pull request.
+6. **Open a pull request into `koop`**, never into `develop` or `main`, and name the issue in it. No force push. Run the tests locally first and push finished work instead of small steps, because every push costs Actions minutes.
+7. **Merging is up to the owner.** GitHub closes issues by itself only for the default branch, and `koop` is not that. So whoever merges closes the issue and gives every issue that no longer waits for anything the label `ready` instead of `blocked`.
+8. **Stopping halfway?** Push what you have, write a comment that says what is done and what is missing, and set the label back to `ready`. Whoever continues uses the same branch.
+
 ## Commands
 
 Run from the project root.
