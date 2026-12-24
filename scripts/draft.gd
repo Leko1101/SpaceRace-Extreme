@@ -7,6 +7,7 @@ const Market = preload("res://scripts/market.gd")
 const Parts = preload("res://scripts/parts.gd")
 const Art = preload("res://scripts/art.gd")
 const Symbols = preload("res://scripts/symbols.gd")
+const Report = preload("res://scripts/report.gd")
 const Style = preload("res://scripts/style.gd")
 const Widgets = preload("res://scripts/widgets.gd")
 
@@ -275,7 +276,7 @@ func _draw_pick(camp: Campaign) -> void:
 		if p == 0:
 			choose(list.size())])
 	var l: Dictionary = Controls.labels(p)
-	_draw_keys(0.0, size.x, size.y - 82.0, [[l["move"], "Auftrag suchen"], [l["ok"], "nehmen"]])
+	_draw_keys(p, 0.0, size.x, size.y - 82.0, [[l["move"], "Auftrag suchen"], [l["ok"], "nehmen"]])
 	var why := "Wer weniger verdient hat, wählt zuerst. Bleibt ein Auftrag liegen, wählst du nächste Woche als Zweiter."
 	if camp.lazy[0] != camp.lazy[1]:
 		why = "Spieler %d hat letzte Woche einen Auftrag liegen lassen und wählt deshalb als Zweiter." % (1 if camp.lazy[0] else 2)
@@ -306,11 +307,11 @@ func _draw_side(camp: Campaign, i: int, r: Rect2, active: bool) -> void:
 
 
 ## Tasten mit Text, mittig zwischen x und x + width.
-func _draw_keys(x: float, width: float, y: float, entries: Array) -> void:
+func _draw_keys(p: int, x: float, width: float, y: float, entries: Array) -> void:
 	var layout := Widgets.keys_layout(entries, 9999.0)
 	var last: Array = entries[-1]
 	var all: float = layout[entries.size() - 1].x + Widgets.key_width(last[0]) + 6.0 + Widgets.text_width(last[1], Style.SMALL)
-	Widgets.keys(self, Vector2(x + (width - all) * 0.5, y), entries, layout)
+	Widgets.keys(self, Vector2(x + (width - all) * 0.5, y), entries, layout, 1.0, Controls.on_pad(p))
 
 
 func _draw_tender(camp: Campaign) -> void:
@@ -361,7 +362,7 @@ func _draw_tender(camp: Campaign) -> void:
 		_text(done.position + Vector2(0, 25), "Fertig, warte auf Spieler %d" % (2 - p) if ready else "Fertig", Style.MEDIUM, TEXT, HORIZONTAL_ALIGNMENT_CENTER, w)
 		if p == 0 and not ready:
 			hits.append([done, func() -> void: finish_bids(0)])
-		_draw_keys(x, w, size.y - 60.0, [[l["move"], "Auftrag und Preis"], [l["ok"], "halten: Preis zeigen"]])
+		_draw_keys(p, x, w, size.y - 60.0, [[l["move"], "Auftrag und Preis"], [l["ok"], "halten: Preis zeigen"]])
 	_text(Vector2(0, size.y - 13), "Rechts beginnt bei 100 %%, dann in Schritten von 10 zwischen %d und %d %%. Darunter oder darüber: kein Angebot." % [Campaign.PRICE_MIN, Campaign.PRICE_MAX], Style.SMALL, DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
@@ -415,6 +416,4 @@ func _draw_result(camp: Campaign) -> void:
 			_text(Vector2(x, y + 54.0), "keine Wochenaufträge", 16, DIM)
 	_text(Vector2(0, size.y - 52), "Jeder Start kostet einen Tag. Dazu könnt ihr jederzeit Meilensteine und das Duell fliegen.", 16, DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if age > 1.0:
-		var a: String = Controls.labels(0)["ok"]
-		var b: String = Controls.labels(1)["ok"]
-		_draw_keys(0.0, size.x, size.y - 36.0, [[a, "oder"], [b, "los geht's"]])
+		Report.keys(self, size.y - 36.0, "los geht's")

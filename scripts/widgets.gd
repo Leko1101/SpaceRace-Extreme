@@ -22,6 +22,20 @@ static func fit(s: String, px: int, width: float) -> String:
 	return s.rstrip(" ,") + "…"
 
 
+## Text, der ganz in die Breite muss: Reicht der Platz nicht, werden die Buchstaben schmaler. Gibt an, wie schmal, 1 = normal.
+static func slim(ci: CanvasItem, pos: Vector2, s: String, px: int, col: Color, width: float) -> float:
+	var part := minf(1.0, width / maxf(text_width(s, px), 1.0))
+	if part >= 1.0:
+		text(ci, pos, s, px, col)
+		return 1.0
+	# nicht beliebig schmal, das könnte niemand mehr lesen
+	var used := maxf(part, SLIMMEST)
+	ci.draw_set_transform(pos, 0.0, Vector2(used, 1.0))
+	ci.draw_string(ThemeDB.fallback_font, Vector2.ZERO, fit(s, px, width / used), HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
+	ci.draw_set_transform(Vector2.ZERO)
+	return part
+
+
 ## Knopf mit mittigem Text. Trägt seine Klickfläche selbst in hits ein, damit beides immer zusammenpasst.
 static func button(ci: CanvasItem, hits: Array, r: Rect2, caption: String, px: int, base: float, fill: Color, edge: Color, action: Callable, col := Style.TEXT) -> void:
 	ci.draw_rect(r, fill)
@@ -109,8 +123,8 @@ static func key_width(label: String) -> float:
 	return maxf(text_width(label, Style.SMALL) + 12.0, 22.0)
 
 
-## Tastensymbol, pos ist die linke obere Ecke, 22 Pixel hoch. A, B, X und Y sind rund, außer mit pad = false. Gibt die Breite zurück.
-static func key(ci: CanvasItem, pos: Vector2, label: String, alpha := 1.0, pad := true) -> float:
+## Tastensymbol, pos ist die linke obere Ecke, 22 Pixel hoch. Mit pad = true sind A, B, X und Y rund wie am Controller, Tasten bleiben eckig. Gibt die Breite zurück.
+static func key(ci: CanvasItem, pos: Vector2, label: String, alpha := 1.0, pad := false) -> float:
 	var w := key_width(label)
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(Style.SELECTED, alpha)
@@ -136,14 +150,15 @@ static func keys_layout(entries: Array, width: float) -> Array:
 	return out
 
 
-static func keys(ci: CanvasItem, pos: Vector2, entries: Array, layout: Array, alpha := 1.0) -> void:
+static func keys(ci: CanvasItem, pos: Vector2, entries: Array, layout: Array, alpha := 1.0, pad := false) -> void:
 	for i in entries.size():
 		var at: Vector2 = pos + layout[i]
-		text(ci, at + Vector2(key(ci, at, entries[i][0], alpha) + 6.0, 16), entries[i][1], Style.SMALL, Color(Style.TEXT, alpha))
+		text(ci, at + Vector2(key(ci, at, entries[i][0], alpha, pad) + 6.0, 16), entries[i][1], Style.SMALL, Color(Style.TEXT, alpha))
 
 
 # --- Karten und Fließtext im Hangar --------------------------------------------------------
 
+const SLIMMEST := 0.8               # schmaler wird Text in slim() nicht
 const LINE := 18.0                  # Zeilenabstand für umbrochenen Text in SMALL
 
 

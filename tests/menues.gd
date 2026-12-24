@@ -77,7 +77,7 @@ func labels() -> void:
 	var shown := {}
 	for half in menu.CONTROLS: for part in half: for line in part[1]:
 		for source in ["keys0", "keys1", "pad"]:
-			var names: Array = menu.key_names(source, line)
+			var names: Array = K.names(source, line[1])
 			for a in line[1]:
 				shown[a] = true
 				var real: Array = []
@@ -92,12 +92,46 @@ func labels() -> void:
 				for n in real: ok(n in all, "Steuerung %s %s: %s fehlt, da steht %s" % [source, a, n, names])
 				ok(not real.is_empty() or (source == "pad" and a == "start"), "Steuerung %s %s: keine Belegung" % [source, a])
 	for a in C.KEYS[0]: ok(shown.has(a), "Steuerung zeigt %s nicht" % a)
-	# Kurznamen in Hangar und Flug
-	var short := {"thr": ["thr_up", "thr_down"], "tabs": ["tab_prev", "tab_next"], "slot": ["slot_prev", "slot_next"], "ok": ["ok"], "remove": ["remove"], "dup": ["dup"], "menu": ["menu"], "day": ["day"], "sas": ["sas"], "skip": ["skip"], "hold": ["hold"], "map": ["map"], "abort": ["abort"], "payload": ["payload"], "target": ["target"], "help": ["help"], "pan": ["pan_up", "pan_left", "pan_down", "pan_right"]}
-	for source in C.LABELS:
-		for k in short:
-			var n: String = "/".join(K.names(source, short[k]))
-			ok(C.LABELS[source][k].begins_with(n), "Kurzname %s %s: %s statt %s" % [source, k, C.LABELS[source][k], n])
+	hints()
+
+## Kurze Tastenhinweise in Hangar, Flug und Ergebnis: für beide Spieler, mit und ohne Controller genau die echte Belegung.
+func hints() -> void:
+	var had: int = C.pad
+	for with_pad in [true, false]:
+		C.pad = 0 if with_pad else -1; C.setup()
+		for p in 2:
+			var l: Dictionary = K.labels(p)
+			ok(K.on_pad(p) == (with_pad and p == 1), "runde Knöpfe beim falschen Gerät")
+			for k in K.SHORT:
+				var n := "%s Spieler %d %s: %s" % ["mit" if with_pad else "ohne", p + 1, k, l[k]]
+				var bound := 0
+				for a in K.SHORT[k]:
+					var hit := false
+					for e in InputMap.action_get_events(C.name_of(p, a)):
+						var real := ""
+						if e is InputEventKey and not K.on_pad(p): real = K.KEY_NAMES.get(e.physical_keycode, OS.get_keycode_string(e.physical_keycode))
+						elif e is InputEventJoypadButton and K.on_pad(p): real = K.BUTTON_NAMES[e.button_index]
+						elif e is InputEventJoypadMotion and K.on_pad(p): real = K.AXIS_NAMES[e.axis]
+						if real == "": continue
+						bound += 1
+						var said: Array = Array(l[k].split(" ")[0].split("/"))
+						if k == "move" and p == 0: said = Array(l[k].split(""))
+						if "Pfeile" in said: said.append_array(K.ARROWS)
+						if "Ziffernblock" in said: said.append_array(K.NUMPAD)
+						if l[k] == "rechter Stick": said = [l[k]]
+						hit = hit or real in said
+					ok(hit or bound == 0, n + " nennt die Taste für %s nicht" % a)
+				ok((bound > 0) == (l[k] != "" and l[k] != "Maus"), n + ", belegt: %d" % bound)
+				ok(p == 0 or not "Maus" in l[k], n + ": nur Spieler 1 hat eine Maus")
+			for v in main.views:
+				if v.player != p: continue
+				for t in 5:
+					v.hangar.tab = t
+					for e in v.hangar.help_entries(): ok(e[0] in l.values() and e[0] != "", "Hangar Reiter %d zeigt %s" % [t, e])
+				v.hangar.tab = 0
+		var hud = load("res://scripts/hud.gd")
+		for phase in hud.HELP: for e in hud.HELP[phase]: ok(K.SHORT.has(e[0]), "Flughilfe kennt %s nicht" % e[0])
+	C.pad = had; C.setup()
 
 ## Jeder Punkt jeder Seite ist mit jedem Eingabegerät erreichbar und löst genau sich selbst aus.
 func reach() -> void:

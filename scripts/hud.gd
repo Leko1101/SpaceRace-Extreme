@@ -15,7 +15,7 @@ const HELP_TIME := 7.0              # so lange bleibt die Tastenhilfe nach einem
 const TOAST_WIDTH := 200.0
 const G := Style.GAP
 
-## Tastenhilfe je Flugphase: [Taste in Controls.LABELS, Text]
+## Tastenhilfe je Flugphase: [Kurzname in Controls.SHORT, Text]
 const HELP := {
 	"rampe": [["ok", "Zünden"], ["thr", "Schub"], ["turn", "Drehen"], ["zoom", "Zoom"]],
 	"aufstieg": [["turn", "Drehen"], ["thr", "Schub"], ["ok", "Stufe, Schirm"], ["map", "Karte"]],
@@ -315,7 +315,7 @@ func _prompt(k: String, s: String, px: int, h: float) -> void:
 	var tw := W.text_width(s, px)
 	var r := _row(h, kw + tw + 32.0)
 	if k != "":
-		W.key(ci, r.position + Vector2(16, (h - 22.0) * 0.5), k)
+		W.key(ci, r.position + Vector2(16, (h - 22.0) * 0.5), k, 1.0, Controls.on_pad(view.player))
 	W.text(ci, r.position + Vector2(16 + kw, h * 0.5 + px * 0.36), s, px)
 
 
@@ -340,7 +340,7 @@ func _draw_bottom(ship: Ship) -> void:
 		W.text(ci, r.position + Vector2(0, 21), plan[0], Style.MEDIUM, Style.TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 		W.text(ci, r.position + Vector2(0, 41), plan[1], Style.SMALL, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	if ship.has_afterburner() and ship.thrust_now > 0.0:
-		_prompt("W" if view.player == 0 else ("RT" if Controls.has_pad() else "Hoch"), "nochmal bei Vollgas: Nachbrenner", Style.SMALL, 30.0)
+		_prompt(l["thr"].get_slice("/", 0), "nochmal bei Vollgas: Nachbrenner", Style.SMALL, 30.0)
 	elif ship.after_left > 0.0:
 		_gauge("Nachbrenner", ship.after_left / 10.0, Style.TEXT)
 	_draw_brake(ship)
@@ -366,7 +366,7 @@ func _draw_help(ship: Ship, l: Dictionary) -> void:
 		var r := Rect2(flight.size.x - G - w, flight.size.y - G - 30.0, w, 30)
 		row_end = r.position.x - 6.0
 		W.field(ci, r)
-		W.keys(ci, r.position + Vector2(8, 4), [[l["help"], "Hilfe"]], [Vector2.ZERO])
+		W.keys(ci, r.position + Vector2(8, 4), [[l["help"], "Hilfe"]], [Vector2.ZERO], 1.0, Controls.on_pad(view.player))
 		return
 	var entries: Array = HELP["alle" if help_all else phase].filter(func(e: Array) -> bool:
 		return help_all or e[0] != "sas" or ship.has_computer())
@@ -377,7 +377,7 @@ func _draw_help(ship: Ship, l: Dictionary) -> void:
 	var h: float = layout[-1] * 28.0 + 8.0
 	var r := Rect2(G, flight.size.y - G - h, width, h)
 	ci.draw_rect(r, Color(Style.FIELD, Style.FIELD.a * alpha))
-	W.keys(ci, r.position + Vector2(8, 7), entries, layout, alpha)
+	W.keys(ci, r.position + Vector2(8, 7), entries, layout, alpha, Controls.on_pad(view.player))
 	bottom_y = r.position.y - 6.0
 
 

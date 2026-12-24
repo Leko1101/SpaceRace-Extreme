@@ -42,10 +42,12 @@ const PAD_AXES := {
 	"pan_left": [JOY_AXIS_RIGHT_X, -1.0], "pan_right": [JOY_AXIS_RIGHT_X, 1.0],
 }
 
-const LABELS := {
-	"keys0": {"move": "WASD", "thr": "W/S", "turn": "A/D", "ok": "Leertaste", "tabs": "Q/E", "remove": "X", "dup": "F", "start": "T", "launch": "T oder Knopf STARTEN", "menu": "Esc", "day": "V", "slot": "1/2", "sas": "Q", "skip": "E", "hold": "C", "map": "F", "abort": "R", "payload": "V", "target": "Tab", "help": "H", "zoom": "1/2 oder Mausrad", "pan": "Pfeile oder Maus"},
-	"keys1": {"move": "Pfeile", "thr": "Hoch/Runter", "turn": "Links/Rechts", "ok": "Enter", "tabs": "I/O", "remove": "L", "dup": "K", "start": "U", "launch": "U oder Knopf STARTEN", "menu": "Rücktaste", "day": "J", "slot": "9/0", "sas": "I", "skip": "O", "hold": "L", "map": "K", "abort": "P", "payload": "J", "target": "N", "help": "M", "zoom": "9/0", "pan": "Ziffernblock"},
-	"pad": {"move": "Stick", "thr": "RT/LT", "turn": "Stick", "ok": "A", "tabs": "LB/RB", "remove": "X", "dup": "Y", "start": "", "launch": "Knopf STARTEN mit A", "menu": "Menü-Taste", "day": "B", "slot": "LT/RT", "sas": "X", "skip": "RB", "hold": "LB", "map": "Y", "abort": "View-Taste", "payload": "B", "target": "R3", "help": "L3", "zoom": "Steuerkreuz", "pan": "rechter Stick"},
+## Kurznamen für die Tastenhilfe im Spiel und die Aktionen dahinter. Die Tasten dazu liest labels() aus der Belegung.
+const SHORT := {
+	"move": ["up", "left", "down", "right"], "ok": ["ok"], "tabs": ["tab_prev", "tab_next"], "remove": ["remove"], "dup": ["dup"], "start": ["start"],
+	"menu": ["menu"], "day": ["day"], "slot": ["slot_prev", "slot_next"], "thr": ["thr_up", "thr_down"], "turn": ["left", "right"], "sas": ["sas"],
+	"skip": ["skip"], "hold": ["hold"], "map": ["map"], "abort": ["abort"], "payload": ["payload"], "target": ["target"], "help": ["help"],
+	"zoom": ["zoom_out", "zoom_in"], "pan": ["pan_up", "pan_left", "pan_down", "pan_right"],
 }
 
 ## Beschriftung der Tasten und Knöpfe für die Seite „Steuerung“. Was fehlt, benennt Godot selbst.
@@ -66,6 +68,7 @@ const AXIS_NAMES := {
 const ARROWS := ["Hoch", "Links", "Runter", "Rechts"]
 const NUMPAD := ["Num 8", "Num 4", "Num 2", "Num 6"]
 
+static var _labels := {}            # schon gebaute Kurznamen je Quelle, mit und ohne Controller
 static var pad := -1                # Gerätenummer des Gamepads von Spieler 2, -1 = keins
 
 
@@ -156,10 +159,27 @@ static func has_pad() -> bool:
 	return pad >= 0
 
 
+## Spielt dieser Spieler gerade mit dem Controller?
+static func on_pad(player: int) -> bool:
+	return player == 1 and has_pad()
+
+
+## Was dieser Spieler gerade wirklich drücken kann, kurz genug für die Tastenhilfe.
 static func labels(player: int) -> Dictionary:
-	if player == 0:
-		return LABELS["keys0"]
-	return LABELS["pad"] if has_pad() else LABELS["keys1"]
+	var source := "keys0" if player == 0 else ("pad" if has_pad() else "keys1")
+	var id := source + str(has_pad())
+	if not _labels.has(id):
+		var out := {}
+		for k in SHORT:
+			var n := names(source, SHORT[k])
+			if source == "pad" and n.size() > 1 and n[0] == "Stick":
+				n = ["Stick"]
+			out[k] = ("" if k == "move" else "/").join(n)
+		if player == 0:
+			out["zoom"] += " oder Mausrad"
+			out["pan"] = "%s oder Maus" % out["pan"] if out["pan"] != "" else "Maus"
+		_labels[id] = out
+	return _labels[id]
 
 
 static func rumble(player: int, weak: float, strong: float, time: float) -> void:
@@ -170,6 +190,9 @@ static func rumble(player: int, weak: float, strong: float, time: float) -> void
 ## Beschriftungen aller Tasten für diese Aktionen, direkt aus der Belegung gelesen. source = keys0, keys1 oder pad.
 static func names(source: String, actions: Array) -> Array:
 	var out: Array = []
+	# Die Pfeile gehören Spieler 2, solange kein Controller da ist, siehe setup()
+	if source == "keys0" and actions[0].begins_with("pan") and not has_pad():
+		return out
 	for a in actions:
 		var found: Array = []
 		if source == "pad":

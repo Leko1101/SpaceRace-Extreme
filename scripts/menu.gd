@@ -382,15 +382,6 @@ func _draw_fire(at: Vector2, rot: float, s: float, i: int) -> void:
 
 # --- Steuerung ----------------------------------------------------------------------------
 
-## Tasten dieser Zeile für eine Quelle, dazu die Maus und was sonst nicht in der Belegung steht.
-func key_names(source: String, line: Array) -> Array:
-	var out := Controls.names(source, line[1])
-	# Die Pfeile gehören Spieler 2, solange kein Controller da ist.
-	if source == "keys0" and line[1][0].begins_with("pan") and not Controls.has_pad():
-		out = []
-	return out
-
-
 func _draw_controls() -> void:
 	var wide := (size.x - 60.0) * 0.5
 	for b in 2:
@@ -419,7 +410,7 @@ func _draw_controls() -> void:
 				for k in 3:
 					var source: String = ["keys0", "pad", "keys1"][k]
 					var at: float = cols[k]
-					for n in key_names(source, line):
+					for n in Controls.names(source, line[1]):
 						at += Widgets.key(self, Vector2(at, y + (1.0 if k == 1 and ways != "" else (h - 22.0) * 0.5)), n, 1.0, k == 1) + 4.0
 					if k == 1 and ways != "":
 						_text(Vector2(cols[k], y + 38.0), ways, Style.SMALL, TEXT)
