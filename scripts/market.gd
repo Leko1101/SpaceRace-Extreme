@@ -44,6 +44,12 @@ const UNIQUES := {
 	"auge": {"name": "Das Auge", "base": "messgeraet", "min": 1500, "story": "Es blinzelt nicht.", "traits": [["yield", 2.0], ["light", 0.5], ["recover", 0.9]]},
 	"riese": {"name": "Kleiner Riese", "base": "titan", "min": 4500, "story": "Passt in keine Schublade.", "traits": [["light", 0.7], ["after", 1.0], ["recover", 0.9]]},
 }
+## Einzelstücke, die ihr euch verdient, statt sie zu kaufen, siehe directions.gd. Auf den Markt kommt so eins nur, wenn es verloren ging.
+const REWARDS := {
+	"polarstern": {"name": "Polarstern", "base": "luna", "min": 3500, "story": "Aus zwei Forschungsprojekten entstanden.", "traits": [["ve", 0.25], ["thrust", 0.5], ["recover", 0.9]]},
+	"fass": {"name": "Fass ohne Boden", "base": "tank_l", "min": 2800, "story": "Aus zwei Industrieprojekten entstanden.", "traits": [["fuel", 0.4], ["light", 0.6], ["recover", 0.9]]},
+	"stube": {"name": "Gute Stube", "base": "kapsel_l", "min": 2600, "story": "Aus zwei Wohnprojekten entstanden.", "traits": [["light", 0.5], ["luck", 0.2], ["recover", 0.9]]},
+}
 ## Welche Nachteile sich mit einem Vorteil beißen würden.
 const CONFLICTS := {"thrust": "weak", "ve": "thirsty", "light": "heavy", "fuel": "leaky"}
 
@@ -78,12 +84,16 @@ static func offers_for(week: int, seed_value: int, unique := "") -> Array:
 		var item := make_item("x%d_%d" % [week, i], base, tiers[i], rng)
 		out.append({"item": item, "price": int(BASE_PRICE[base] * [0.0, 1.0, 2.0, 3.5][tiers[i]] / 10.0) * 10, "sold": -1})
 	if unique != "":
-		out[-1] = {"item": make_unique(unique), "price": UNIQUES[unique]["min"], "sold": -1}
+		out[-1] = {"item": make_unique(unique), "price": unique_data(unique)["min"], "sold": -1}
 	return out
 
 
+static func unique_data(key: String) -> Dictionary:
+	return UNIQUES[key] if UNIQUES.has(key) else REWARDS[key]
+
+
 static func make_unique(key: String) -> Dictionary:
-	var u: Dictionary = UNIQUES[key]
+	var u := unique_data(key)
 	return {"uid": "q_" + key, "base": u["base"], "tier": 4, "name": u["name"], "unique": key, "story": u["story"],
 		"traits": u["traits"].map(func(t: Array) -> Dictionary: return {"id": t[0], "value": t[1]})}
 

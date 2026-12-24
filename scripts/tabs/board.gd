@@ -1,6 +1,8 @@
 extends "res://scripts/tabs/tab.gd"
 ## Reiter „Aufträge“: Wochenaufträge und Meilensteine, darunter die Waren, die ihr verkaufen könnt.
 
+const Directions = preload("res://scripts/directions.gd")
+
 const NAME_GAP := 6.0                # Abstand vom Auftragsnamen zu den Zeichen dahinter
 const DETAILS := 132.0              # Höhe der Beschreibung unter dem Auftragsbrett
 
@@ -201,7 +203,11 @@ func _draw_good(box: Rect2, good: String) -> void:
 	var y := box.position.y + 30.0
 	y += Widgets.para(ci, Vector2(x, y), width, use, TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2) + 4.0
 	var hot: bool = camp.wanted() == good
-	Widgets.para(ci, Vector2(x, y), width, ("Diese Woche gefragt: %d € je Stück, die Hälfte mehr als sonst." if hot else "Diese Woche %d € je Stück. Gefragt ist gerade: " + _good_name(camp.wanted()) + ".") % camp.good_price(good), GOLD if hot else DIM, HORIZONTAL_ALIGNMENT_LEFT, 2)
+	y += 4.0 + Widgets.para(ci, Vector2(x, y), width, ("Diese Woche gefragt: %d € je Stück, die Hälfte mehr als sonst." if hot else "Diese Woche %d € je Stück. Gefragt ist gerade: " + _good_name(camp.wanted()) + ".") % camp.good_price(good), GOLD if hot else DIM, HORIZONTAL_ALIGNMENT_LEFT, 2)
+	for p in Directions.pairs(camp):
+		if p["good"] in ["", good]:
+			Widgets.para(ci, Vector2(x, y), width, "%s: %s" % [p["name"], p["desc"]], GOOD, HORIZONTAL_ALIGNMENT_LEFT, 1)
+			break
 
 
 func _draw_details(box: Rect2, c: Dictionary) -> void:

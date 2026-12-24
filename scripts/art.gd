@@ -123,6 +123,17 @@ static func _decor(ci: CanvasItem, id: String, r: Rect2) -> void:
 		"phoenix":
 			for side in [-1.0, 1.0]:
 				ci.draw_colored_polygon(PackedVector2Array([c + Vector2(side * r.size.x * 0.36, 0.1), c + Vector2(side * r.size.x * 0.95, -0.75), c + Vector2(side * r.size.x * 0.75, 0.1), c + Vector2(side * r.size.x * 0.9, 0.55), c + Vector2(side * r.size.x * 0.42, 0.6)]), Color("ff7a2d"))
+		"polarstern":
+			for k in 4:
+				var d := Vector2.from_angle(k * PI / 2.0) * r.size.x * 0.42
+				ci.draw_colored_polygon(PackedVector2Array([c + d, c + d.orthogonal() * 0.22, c - d.orthogonal() * 0.22]), Style.TEXT)
+		"fass":
+			ci.draw_rect(r, Style.SHADE_WOOD)
+			for k in 3:
+				ci.draw_rect(Rect2(r.position.x, r.position.y + r.size.y * (0.12 + 0.34 * k), r.size.x, r.size.y * 0.07), Style.PAD)
+		"stube":
+			for side in [-1.0, 1.0]:
+				ci.draw_rect(Rect2(c + Vector2(side * r.size.x * 0.2 - 0.17, 0.25), Vector2(0.34, 0.34)), Style.GOLD)
 		"auge":
 			ci.draw_circle(c, r.size.y * 0.48, Color.WHITE)
 			ci.draw_circle(c, r.size.y * 0.28, Color("9b3fd1"))

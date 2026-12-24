@@ -13,6 +13,7 @@ static var stages: Array = [
 	preload("res://scripts/production/shipyard.gd"),
 	preload("res://scripts/production/mars.gd"),
 	preload("res://scripts/production/swarm.gd"),
+	preload("res://scripts/directions.gd"),
 ]
 
 
