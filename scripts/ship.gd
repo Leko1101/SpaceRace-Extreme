@@ -39,6 +39,7 @@ const TARGETS := {
 	"wrack": {"name": "Wrack", "r": 220000.0, "start": -1.2},
 	"notruf": {"name": "Notruf", "r": 190000.0, "start": 2.1},      # nur bei offenem Rettungsauftrag
 }
+const WALL_SINK := 200.0             # bei 60 Schritten je Sekunde sind das 3,3 m je Schritt
 const DOCK_DIST := 2000.0
 const DOCK_SPEED := 15.0
 const SALVAGE_MASS := 0.6
@@ -1080,8 +1081,9 @@ func _after_body_change() -> void:
 func _touch_down() -> void:
 	impact_speed = speed()
 	var level := ground_level()
-	# Tief unter dem Boden heißt: seitlich in eine Wand geflogen, etwa am Schacht der Lavahöhle
-	if altitude() < level - 4.0:
+	# Tief unter dem Boden heißt: seitlich in eine Wand geflogen, etwa am Schacht der Lavahöhle.
+	# Wer schnell fällt, ist nach einem Schritt auch ohne Wand so tief: Das ist ein Aufschlag.
+	if altitude() < level - 4.0 and vertical_speed() > -WALL_SINK:
 		_hit_wall()
 		return
 	var normal := up_angle() + ground_slope()
