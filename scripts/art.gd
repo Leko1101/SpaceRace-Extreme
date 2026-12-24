@@ -24,6 +24,14 @@ static func rocket(ci: CanvasItem, center: Vector2, rot: float, s: float, segs: 
 
 
 ## Halbe Breite samt Boostern und Seitentanks, in Metern.
+## Rakete ohne das Stationsmodul im Rumpf, für die letzten Meter: Dort sitzt es auf der Nase.
+static func without_module(segs: Array) -> Array:
+	return segs.map(func(seg: Dictionary) -> Dictionary:
+		var out := seg.duplicate()
+		out["payload"] = seg["payload"].filter(func(id: String) -> bool: return Parts.base_of(id) != "modul")
+		return out)
+
+
 static func half_width(segs: Array) -> float:
 	var w := 0.6
 	for seg in segs:
@@ -161,6 +169,11 @@ static func _segment(ci: CanvasItem, seg: Dictionary, y: float, is_bottom: bool,
 				for k in 3:
 					ci.draw_line(Vector2(-hw, y - h * (0.25 + 0.25 * k)), Vector2(-hw * 0.55, y - h * (0.25 + 0.25 * k)), Color("6fa8ff"), 0.08)
 					ci.draw_line(Vector2(hw * 0.55, y - h * (0.25 + 0.25 * k)), Vector2(hw, y - h * (0.25 + 0.25 * k)), Color("6fa8ff"), 0.08)
+			"modul":
+				ci.draw_rect(Rect2(-0.8, y - 2.15, 1.6, 2.1), Style.METAL)
+				ci.draw_rect(Rect2(0.35, y - 2.15, 0.45, 2.1), Style.METAL.darkened(0.25))
+				ci.draw_rect(Rect2(-0.8, y - 1.35, 1.6, 0.35), Style.TARGET)
+				ci.draw_circle(Vector2(0, y - 0.6), 0.28, Style.BACK)
 			"fracht":
 				ci.draw_rect(Rect2(-hw, y - h, hw * 2.0, h), _tint(id, Color("8a7a55")))
 				ci.draw_line(Vector2(-hw, y - h * 0.5), Vector2(hw, y - h * 0.5), Color(0, 0, 0, 0.3), 0.08)

@@ -6,6 +6,7 @@ extends RefCounted
 ## einzelnen 64-Bit-Floats, weil Vector2 nur 32 Bit hat und auf Mondentfernung ruckeln würde.
 
 const Parts = preload("res://scripts/parts.gd")
+const Docking = preload("res://scripts/docking.gd")
 
 const RADIUS: Array[float] = [100000.0, 25000.0]
 const MU: Array[float] = [9.81e10, 1.0125e9]
@@ -57,7 +58,13 @@ var chute_open := 0.0
 var chute_armed := false
 var target := "mond"
 var targets: Array = ["mond", "station", "wrack"]
-var depot := false                  # eigene Station kann auftanken
+var depot := 0.0                    # so voll macht die eigene Station die laufende Stufe, 0 bis 1
+var soft := 0.0                     # so viel m/s härter darf dank Besatzung die Landung sein
+var berth := Callable()             # fragt die Station nach dem Andockplatz: berth(uid) -> Dictionary aus station.gd
+var docking: Docking = null         # läuft, solange ein Modul von Hand angedockt wird
+var dock_up := 0.0
+var dock_check := 0.0
+var strafe := false                 # beim Andocken: Lenken schiebt zur Seite, statt zu drehen
 var passengers := 0                 # Gerettete an Bord
 var skip_left := 0.0                # noch vorzuspulende Flugzeit
 var skip_rate := 1.0
@@ -202,6 +209,8 @@ func vertical_speed() -> float:
 
 
 func up_angle() -> float:
+	if docking != null:
+		return dock_up      # beim Andocken bleibt das Bild stehen, sonst wandert die Lenkung unter der Hand
 	return atan2(y, x)
 
 
@@ -292,7 +301,7 @@ func has_arm() -> bool:
 
 func can_refuel() -> bool:
 	var seg := bottom()
-	return depot and not flags.has("refuel") and not seg["engines"].is_empty() and seg["fuel"] < seg["fuel_max"] * 0.95
+	return depot > 0.0 and not flags.has("refuel") and not seg["engines"].is_empty() and seg["fuel"] < seg["fuel_max"] * minf(depot, 0.95)
 
 
 ## Strecke am Boden seit der Startrampe in Metern, nach rechts positiv.
@@ -492,7 +501,7 @@ func _moon_plan() -> Array:
 ## Was beim Docken gerade zu tun ist: [Phase, Sekunden bis zum Bremsen]. Leer, wenn das Ziel weit weg ist.
 ## Phasen: fertig, bremsen, warten, hin
 func dock_phase() -> Array:
-	if computer_level() < 3 or target == "mond" or body != 0 or in_atmosphere():
+	if docking != null or computer_level() < 3 or target == "mond" or body != 0 or in_atmosphere():
 		return []
 	var rel := target_relative(target)
 	var d: float = rel[4]
@@ -530,6 +539,8 @@ static func approach_speed(d: float) -> float:
 
 ## Ansage des Dockrechners: [Text, Zusatz, dringend] oder [].
 func dock_plan() -> Array:
+	if docking != null or flags.has("dock_module") and target == "station" and target_relative("station")[4] < DOCK_DIST:
+		return []
 	var p := dock_phase()
 	if p.is_empty():
 		return []
@@ -555,12 +566,12 @@ func in_atmosphere() -> bool:
 
 
 func can_warp() -> bool:
-	return outcome == "" and not grounded and thrust_now <= 0.0 and not in_atmosphere()
+	return outcome == "" and docking == null and not grounded and thrust_now <= 0.0 and not in_atmosphere()
 
 
 ## Nichts mehr zu tun: Treibstoff leer oder Schirm draußen, und es geht zurück zur Erde.
 func hands_off() -> bool:
-	if outcome != "" or grounded or body != 0 or thrust_now > 0.0:
+	if outcome != "" or docking != null or grounded or body != 0 or thrust_now > 0.0:
 		return false
 	if not chute_armed and (delta_v() > 1.0 or bottom()["booster_fuel"] > 0.0):
 		return false
@@ -641,7 +652,10 @@ func update(real_dt: float) -> void:
 	if finishing:
 		_run_out()
 		return
-	throttle = clampf(throttle + throttle_input * 1.5 * real_dt, 0.0, 1.0)
+	if docking != null:
+		stop_skip()
+	else:
+		throttle = clampf(throttle + throttle_input * 1.5 * real_dt, 0.0, 1.0)
 	if throttle_input > 0.0 or absf(turn_input) > 0.3:
 		stop_skip()
 	var total := real_dt
@@ -686,6 +700,9 @@ func _run_out() -> void:
 
 
 func _step(dt: float) -> void:
+	if docking != null:
+		_step_docking(dt)
+		return
 	t += dt
 	_rotate(dt)
 	var acc := _burn(dt)
@@ -903,9 +920,10 @@ func _touch_down() -> void:
 	var tilt := absf(angle_difference(up_angle(), ang))
 	var legs: bool = bottom()["legs"]
 	var limit: float = bottom()["leg_limit"] if legs else 6.0
-	var max_tilt := deg_to_rad(25.0 if legs else 12.0)
+	limit += soft
+	var max_tilt := deg_to_rad((25.0 if legs else 12.0) + 2.0 * soft)
 	if chute_open > 0.5:
-		limit = maxf(limit, 13.0)
+		limit = maxf(limit, 13.0 + soft)
 		max_tilt = PI
 	var r := radius()
 	x *= RADIUS[body] / r
@@ -927,7 +945,7 @@ func _touch_down() -> void:
 ## Gibt es an diesem Ziel noch etwas zu tun?
 func _wants(id: String) -> bool:
 	match id:
-		"station": return (has_payload("fracht") and not flags.has("dock_station")) or can_refuel()
+		"station": return (has_payload("fracht") and not flags.has("dock_station")) or has_payload("modul") or can_refuel()
 		"wrack": return not flags.has("dock_wrack") or (has_arm() and not flags.has("pick_wrack"))
 	return not flags.has("dock_" + id)
 
@@ -936,6 +954,10 @@ func _dock(id: String) -> void:
 	stop_skip()
 	match id:
 		"station":
+			if has_payload("modul"):
+				_begin_docking()
+				if docking != null:
+					return
 			if has_payload("fracht") and not flags.has("dock_station"):
 				flags["dock_station"] = true
 				remove_payload("fracht")
@@ -943,7 +965,7 @@ func _dock(id: String) -> void:
 			if can_refuel():
 				flags["refuel"] = true
 				var seg := bottom()
-				seg["fuel"] = seg["fuel_max"]
+				seg["fuel"] = seg["fuel_max"] * depot
 				seg["gas"] = seg["gas_max"]
 				events.append("refuel")
 		"wrack":
@@ -970,6 +992,82 @@ func _dock(id: String) -> void:
 				events.append("pick_notruf")
 			else:
 				events.append("no_seat")
+
+
+## Das Modul kommt auf die Nase, und die letzten Meter gehen von Hand. Bis dahin holt die Station das Schiff heran.
+func _begin_docking() -> void:
+	var at: Dictionary = berth.call(find_payload("modul")) if berth.is_valid() else {}
+	if at.is_empty():
+		if not flags.has("no_berth"):
+			events.append("no_berth")
+		flags["no_berth"] = true
+		return
+	var rel := target_relative("station")
+	t += rel[4] / 20.0
+	throttle = 0.0
+	dock_up = up_angle()
+	docking = Docking.new(at, _bare_height(), atan2(-rel[1], -rel[0]), rel[5], wrapf(deg_to_rad(at["phase"] + at["spin"] * now()), -PI, PI))
+	events.append("docking")
+	_follow_docking()
+
+
+## Höhe der Rakete ohne das Modul, das beim Andocken auf der Nase sitzt.
+func _bare_height() -> float:
+	return Parts.total_height(segs) - Parts.PARTS["modul"]["h"]
+
+
+## Setzt das Schiff dorthin, wo es beim Andocken relativ zur Station gerade ist.
+func _follow_docking() -> void:
+	var s := target_state("station", now())
+	var half := docking.length * 0.5
+	ang = docking.ang
+	x = s[0] + docking.x - cos(ang) * half
+	y = s[1] + docking.y - sin(ang) * half
+	vx = s[2] + docking.vx
+	vy = s[3] + docking.vy
+	om = 0.0
+
+
+func _step_docking(dt: float) -> void:
+	t += dt
+	thrust_now = 0.0
+	dock_check -= dt
+	if dock_check <= 0.0:
+		dock_check = 0.25
+		var at: Dictionary = berth.call(docking.uid) if berth.is_valid() else {}
+		if at.is_empty():
+			docking = null
+			events.append("no_berth")
+			flags["no_berth"] = true
+			return
+		docking.refresh(at)
+	var turning := 0.0 if strafe else turn_input
+	docking.step(dt, throttle_input, turn_input if strafe else 0.0, turning)
+	_follow_docking()
+	max_alt = maxf(max_alt, earth_altitude())
+	events.append_array(docking.events.map(func(e: String) -> String: return "dock_" + e))
+	docking.events.clear()
+	if docking.crashed:
+		impact_speed = docking.hit
+		outcome = "crash"
+	elif docking.docked:
+		flags["dock_station"] = true
+		flags["dock_module"] = docking.uid
+		flags["dock_turn"] = docking.turn
+		remove_payload("modul")
+		# Das Modul bleibt, das Schiff löst sich davon und treibt langsam nach außen
+		var out := docking.normal.rotated(docking.turn)
+		var foot := docking.port_now() + out * (Docking.Station.CELL + 0.3 + Parts.total_height(segs))
+		var s := target_state("station", now())
+		ang = (-out).angle()
+		x = s[0] + foot.x
+		y = s[1] + foot.y
+		vx = s[2] + out.x * 0.4
+		vy = s[3] + out.y * 0.4
+		docking = null
+		events.append("dock_module")
+	if on_step.is_valid():
+		on_step.call(dt)
 
 
 func _check_flags() -> void:
@@ -1044,6 +1142,8 @@ func predict() -> void:
 	path_moon_pe = INF
 	event_list = []
 	closest_dist = INF
+	if docking != null:
+		return
 	_track_transfer()
 	heat_forecast = _fall(x, y, vx, vy, heat)[1] if in_atmosphere() and not grounded and vertical_speed() < 0.0 else 0.0
 	if grounded:

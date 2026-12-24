@@ -241,6 +241,7 @@ func slow() -> void:
 		await quick("Controller", "down"); await quick("Controller", "ok"); ok(main.menu.page == "neu", "%d Bilder: keine Nachfrage" % fps)
 		await wait(0.4); await quick("Controller", "down"); await quick("Controller", "ok"); await wait(0.5)
 		ok(main.state == "auswahl", "%d Bilder: kein neues Spiel" % fps)
+		main.camp.decide(); main.draft.open(); await wait(0.5)      # die Auswahl der Leute prüft tests/station.gd
 		var list: Array = main.camp.weekly()
 		for k in 3:
 			await quick(["Tastatur 1", "Controller"][k % 2], "ok"); ok(main.camp.taken().size() == [1, 0, 1][k], "%d Bilder: Druck %d zählt nicht genau einmal" % [fps, k])
@@ -300,7 +301,8 @@ func deals() -> void:
 		var camps: Array = []
 		for k in 2:
 			var c = Campaign.new(100 + week)
-			if week > 1: c.week = week; c._plan_week()
+			c.decide()
+			if week > 1: c.week = week; c._plan_week(); c.decide()
 			camps.append(c)
 		var plain = camps[1]
 		main._close_menu(); main.camp = camps[0]

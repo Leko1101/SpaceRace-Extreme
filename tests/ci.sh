@@ -1,12 +1,15 @@
 #!/bin/bash
 # Führt die automatischen Tests aus, lokal und auf GitHub. Endet mit 1 bei Fehlern.
-# Aufruf im Projektordner: tests/ci.sh logik|oberflaeche|hangar|hoehepunkte|menues
-# "oberflaeche" startet die drei letzten nebeneinander. Sie brauchen Xvfb und öffnen keine Fenster.
+# Aufruf im Projektordner: tests/ci.sh logik|oberflaeche|hangar|hoehepunkte|menues|station [TEILE des Tests]
+# "oberflaeche" startet die vier letzten nebeneinander, "hangar klicks0 wege" nur diese Teile. Sie brauchen Xvfb und öffnen keine Fenster.
 # Spielstände bleiben unberührt.
-teil=${1:?logik, oberflaeche, hangar, hoehepunkte oder menues}
+teil=${1:?logik, oberflaeche, hangar, hoehepunkte, menues oder station}
+shift
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export tmp
+export XDG_DATA_HOME=$tmp/daten       # auch Import und check.sh schreiben nichts in den echten Ordner
+mkdir -p "$XDG_DATA_HOME"
 
 # Läuft in einem eigenen Datenordner. Skriptfehler zählen auch, wenn Godot mit 0 endet.
 lauf() {
@@ -30,7 +33,7 @@ bild() {
 	Xvfb -displayfd 3 -screen 0 1280x720x24 3> "$tmp/$1.display" 2> /dev/null &
 	server=$!
 	for _ in $(seq 50); do [ -s "$tmp/$1.display" ] && break; sleep 0.1; done
-	DISPLAY=:$(cat "$tmp/$1.display") WAYLAND_DISPLAY='' ZEIT=900 lauf "$1" godot --display-driver x11 --audio-driver Dummy --path . -s "tests/$1.gd"
+	DISPLAY=:$(cat "$tmp/$1.display") WAYLAND_DISPLAY='' ZEIT=900 lauf "$1${2:+_$2}" godot --display-driver x11 --audio-driver Dummy --path . -s "tests/$1.gd" ${2:+-- "$2"}
 	kill $server
 }
 
@@ -49,10 +52,13 @@ logik)
 	} | xargs -P "$(nproc)" -I{} bash -c 'lauf {}'
 	;;
 oberflaeche)
-	for t in hangar hoehepunkte menues; do bild $t & done
+	for t in hangar hoehepunkte menues station; do bild $t & done
 	wait
 	;;
-hangar | hoehepunkte | menues) bild "$teil" ;;
+hangar | hoehepunkte | menues | station)
+	if [ $# -eq 0 ]; then bild "$teil"; fi
+	for t in "$@"; do bild "$teil" "$t"; done
+	;;
 *) echo "Unbekannt: $teil"; exit 1 ;;
 esac
 [ ! -e "$tmp/fehler" ]

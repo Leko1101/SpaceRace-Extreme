@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teil: [logik, hangar, hoehepunkte, menues]
+        teil: [logik, hangar klicks0, hangar klicks1, hangar klicks2, hangar texte wege wild team, hoehepunkte, menues, station]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6

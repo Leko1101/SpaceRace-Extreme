@@ -21,6 +21,7 @@ const HELP := {
 	"aufstieg": [["turn", "Drehen"], ["thr", "Schub"], ["ok", "Stufe, Schirm"], ["map", "Karte"]],
 	"all": [["map", "Karte"], ["skip", "Vorspulen"], ["hold", "halten: Zeitraffer"], ["target", "Ziel"], ["sas", "Lagehilfe"]],
 	"docken": [["sas", "Lagehilfe"], ["thr", "Schub"], ["turn", "Drehen"], ["target", "Ziel"], ["zoom", "Zoom"]],
+	"andocken": [["thr", "vor, zurück"], ["turn", "drehen"], ["hold", "halten und drehen: seitlich schieben"], ["sas", "mitdrehen"], ["zoom", "Zoom"]],
 	"abstieg": [["ok", "Stufe, Schirm"], ["turn", "Drehen"], ["thr", "Schub"]],
 	"mond": [["thr", "Bremsen"], ["turn", "Drehen"], ["sas", "Lagehilfe"], ["zoom", "Zoom"]],
 	"karte": [["map", "zurück"], ["target", "Ziel"], ["zoom", "Zoom"], ["pan", "Verschieben"]],
@@ -68,6 +69,8 @@ func toggle_help() -> void:
 func _phase(ship: Ship) -> String:
 	if not ship.ignited:
 		return "rampe"
+	if ship.docking != null:
+		return "andocken"
 	if flight.show_map:
 		return "karte"
 	if ship.body == 1:
@@ -81,6 +84,8 @@ func _phase(ship: Ship) -> String:
 
 ## Nah genug an Station, Wrack oder Notruf, dass die Mitte ganz frei bleiben soll.
 func docking(ship: Ship) -> bool:
+	if ship.docking != null:
+		return true
 	if ship.body != 0 or ship.target == "mond" or ship.in_atmosphere():
 		return false
 	return ship.target_relative(ship.target)[4] < 20000.0
@@ -98,7 +103,8 @@ func draw() -> void:
 		_draw_contracts(ship, small)
 	if flight.show_map:
 		_draw_course(ship)
-	_draw_orbit(ship)
+	if ship.docking == null:
+		_draw_orbit(ship)
 	if ship.body == 0 and ship.altitude() < 60000.0 and not flight.show_map and ship.outcome == "":
 		_draw_spots(ship)
 	_draw_toasts(small)
@@ -121,6 +127,9 @@ func _draw_strip(ship: Ship) -> void:
 	W.text(ci, Vector2(12, 67), "%d Stufe%s" % [ship.segs.size(), "" if ship.segs.size() == 1 else "n"], Style.SMALL, Style.DIM)
 	var x0 := 136.0
 	var col := (width - x0 - 12.0) / 3.0
+	if ship.docking != null:
+		_draw_dock_strip(ship.docking, x0, col)
+		return
 	var vs := ship.vertical_speed()
 	var falling := vs < -6.0 and ship.altitude() < 3000.0 and ship.chute_open < 0.5
 	_value(x0, "Höhe", view.dist(maxf(0.0, ship.altitude())))
@@ -132,6 +141,35 @@ func _draw_strip(ship: Ship) -> void:
 	var fuel: float = Parts.seg_fuel(seg) / maxf(seg["fuel_max"] + (seg["side_max"] if seg["sides"] > 0 else 0.0), 0.001)
 	_value(x0 + 2.0 * col, "Treibstoff", "%d %%" % ceili(fuel * 100.0), Style.TEXT if fuel > 0.25 else Style.BAD)
 	W.bar(ci, Rect2(x0 + 2.0 * col, 58, col, 10), fuel, Style.GOOD if fuel > 0.25 else Style.BAD)
+
+
+## Beim Andocken zählen nur Abstand, Tempo und Schubgas.
+func _draw_dock_strip(d: Ship.Docking, x0: float, col: float) -> void:
+	var r := d.reading()
+	_value(x0, "Abstand", "%.1f m" % r["far"])
+	W.text(ci, Vector2(x0, 67), "%s %.1f m/s" % ["näher mit" if r["closing"] >= 0.0 else "weg mit", absf(r["closing"])], Style.SMALL, Style.DIM)
+	_value(x0 + col, "Tempo", "%.1f m/s" % r["speed"], Style.GOOD if r["speed"] <= Ship.Docking.SPEED else (Style.BAD if r["speed"] > Ship.Docking.CRASH else Style.TEXT))
+	W.text(ci, Vector2(x0 + col, 67), "Station dreht %.1f°/s" % absf(rad_to_deg(d.spin)) if d.spin != 0.0 else "Station steht still", Style.SMALL, Style.DIM)
+	var gas := d.gas / Ship.Docking.GAS
+	_value(x0 + 2.0 * col, "Schubgas", "%d %%" % ceili(gas * 100.0) if gas > 0.0 else "Reserve", Style.TEXT if gas > 0.2 else Style.BAD)
+	W.bar(ci, Rect2(x0 + 2.0 * col, 58, col, 10), gas, Style.GOOD if gas > 0.2 else Style.BAD)
+
+
+## Die drei Bedingungen fürs Andocken, jede mit Haken, sobald sie stimmt.
+func _draw_dock_checks(d: Ship.Docking) -> void:
+	var r := d.reading()
+	var list := [
+		["Versatz %.1f m" % absf(r["off"]), "höchstens %.1f" % 1.0, absf(r["off"]) <= 1.0],
+		["Tempo %.1f m/s" % r["speed"], "höchstens %.1f" % Ship.Docking.SPEED, r["speed"] <= Ship.Docking.SPEED],
+		["Schief %d°" % roundi(absf(r["tilt"])), "höchstens %d" % int(Ship.Docking.ANGLE), absf(r["tilt"]) <= Ship.Docking.ANGLE]]
+	var all: bool = list.all(func(k: Array) -> bool: return k[2])
+	var box := _row(52.0, minf(480.0, flight.size.x - 2.0 * G), Style.GOOD if all else Color(1, 1, 1, 0.08), 2.0 if all else 1.0)
+	for i in 3:
+		var x := box.position.x + 10.0 + i * (box.size.x - 10.0) / 3.0
+		var col: Color = Style.GOOD if list[i][2] else Style.TEXT
+		W.mark(ci, Vector2(x + 6.0, box.position.y + 18.0), "fertig" if list[i][2] else "offen")
+		W.text(ci, Vector2(x + 18.0, box.position.y + 23.0), list[i][0], Style.SMALL, col)
+		W.text(ci, Vector2(x + 18.0, box.position.y + 42.0), list[i][1], Style.SMALL, Style.DIM)
 
 
 ## Zustand eines Auftrags für die Anzeige. Der Haken aus mission.gd heißt nur, dass die Flugbedingung erfüllt ist:
@@ -316,6 +354,8 @@ func _draw_bottom(ship: Ship) -> void:
 	if hint[1] != "":
 		_prompt(hint[0], hint[1], Style.MEDIUM, 32.0)
 
+	if ship.docking != null:
+		_draw_dock_checks(ship.docking)
 	var plan := ship.dock_plan()
 	if plan.is_empty():
 		plan = ship.nav_plan()
@@ -368,6 +408,8 @@ func _draw_help(ship: Ship, l: Dictionary) -> void:
 
 ## Was gerade zu tun ist: [Taste oder "", Text]
 func _hint(ship: Ship, l: Dictionary) -> Array:
+	if ship.docking != null:
+		return ["", "Bringt das Modul langsam in den Rahmen"]
 	if ship.finishing:
 		return ["", "Flug wird abgeschlossen ..."]
 	if ship.skip_left > 0.0:

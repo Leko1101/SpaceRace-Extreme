@@ -135,15 +135,16 @@ func weekly_sat_income() -> int:
 	return team.weekly_sat_income()
 
 
-func has_module(level_needed: int) -> bool:
-	return team.has_module(level_needed)
-
-
 ## Leerer Text heißt: startklar.
 func launch_problem() -> String:
 	for id in stack:
 		if not has_part(id):
 			return "%s ist noch nicht erforscht" % Parts.part(id)["name"]
+	var cargo := modules_aboard()
+	if cargo.size() > 1:
+		return "Nur ein Modul je Flug"
+	if cargo.size() == 1 and team.station.approach(cargo[0]) < 0:
+		return "Der Platz für dieses Modul ist gerade nicht erreichbar"
 	var segs := Parts.build_segments(stack, levels)
 	if Parts.total_mass(segs) > pad_limit() + 0.0001:
 		return "Zu schwer für die Startrampe"
@@ -153,6 +154,11 @@ func launch_problem() -> String:
 	if Parts.stage_stats(stack, levels)[0]["twr"] <= 1.05:
 		return "Zu wenig Schub zum Abheben"
 	return ""
+
+
+## Stationsmodule im aktuellen Bauplan.
+func modules_aboard() -> Array:
+	return stack.filter(func(id: String) -> bool: return Parts.base_of(id) == "modul")
 
 
 ## Schreibt Rekorde und erste Male dem Team gut und gibt die Zeilen für die Abrechnung zurück.
@@ -205,7 +211,7 @@ func from_dict(d: Dictionary) -> void:
 	for i in mini(saved.size(), BLUEPRINTS):
 		var clean: Array = []
 		for id in saved[i]:
-			if Parts.PARTS.has(id) or items.has(id):
+			if Parts.PARTS.has(id) and id != "modul" or items.has(id) or team.station.is_ready(id):
 				clean.append(id)
 		if not clean.is_empty() and Parts.base_of(clean[0]) in ["kapsel", "kapsel_l", "sonde"]:
 			blueprints[i] = clean

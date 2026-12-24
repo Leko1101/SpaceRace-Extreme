@@ -35,6 +35,7 @@ func run() -> void:
 func deal() -> void:
 	await wait(0.4)
 	if main.state != "auswahl": print("FEHLER: keine Besprechung, Zustand ", main.state, ", Seite ", main.menu.page, ", Punkt ", main.menu.cursor); quit(1); await wait(9.0)
+	main.camp.decide(); main.draft.open(); await wait(0.3)
 	await tap("p0_ok"); await tap("p0_down"); await tap("p0_ok")
 	for k in 2: await tap("p1_up")
 	await tap("p1_ok"); await tap("p1_up"); await tap("p1_ok")
@@ -45,7 +46,7 @@ func deal() -> void:
 
 ## Besprechung mit echten Controller-Tasten: Auswahl, Pause, Laden mitten in der Wahl, Zustimmung, dann Flüge und Wochenende.
 func vergabe() -> void:
-	await tap("p0_ok"); await wait(0.4); print("neu ", main.state); await shot("v1_besprechung")
+	await tap("p0_ok"); await wait(0.4); print("neu ", main.state); main.camp.decide(); main.draft.open(); await wait(0.3); await shot("v1_besprechung")
 	await tap("p0_ok"); await pad(JOY_BUTTON_DPAD_DOWN, "p1_down"); await pad(JOY_BUTTON_A, "p1_ok"); print("angenommen ", main.camp.taken().map(func(c): return c["id"]))
 	await tap("p0_menu"); await wait(0.3); print("pause ", main.state); await tap("p0_ok"); await wait(0.3); print("weiter ", main.state)
 	await tap("p0_menu"); await wait(0.3); main.load_slot(main.SAVE_PATH); await wait(0.4); print("geladen ", main.state, " angenommen ", main.camp.taken().map(func(c): return c["id"])); await shot("v2_geladen")
@@ -88,6 +89,7 @@ func hangar() -> void:
 	camp.week = 5; camp._plan_week()
 	for id in ["s_weather", "s_space", "s_orbit", "s_flyby"]: camp.find(id)["done"] = 1
 	for c in camp.weekly().slice(0, 4): camp.toggle(0, c["id"])
+	camp.decide()
 	for p in 2: camp.agree(p)
 	camp.complete(1, "s_back", 31.0)
 	var item = M.offers_for(9, 4)[2]["item"]; M.register(item); camp.progs[0].items[item["uid"]] = item
@@ -184,6 +186,7 @@ func menue() -> void:
 	await pad(JOY_BUTTON_START, "p1_menu"); await wait(0.3); var h: float = s.altitude(); var c: float = main.camp.time
 	await wait(1.0); print("PAUSE ", main.state, " steht still ", h == s.altitude(), " uhr steht ", c == main.camp.time); await shot("m3_pause")
 	await pad(JOY_BUTTON_START, "p1_menu"); await wait(0.5); print("weiter ", main.state, " fliegt wieder ", s.altitude() > h)
+	s.throttle = 0.0
 	while main.views[1].mode == "flug" and s.outcome == "": s.finish(); await process_frame
 	await wait(2.0); print("nach flug ", main.views[1].mode); await pad(JOY_BUTTON_A, "p1_ok"); await wait(0.2)
 	main.camp.progs[0].money = 1234

@@ -26,6 +26,7 @@ const PARTS := {
 	"messgeraet": {"name": "Messgerät", "kind": "payload", "mass": 0.1, "h": 0.4, "w": 1.1},
 	"satellit": {"name": "Satellit", "kind": "payload", "mass": 0.3, "h": 1.0, "w": 1.1},
 	"fracht": {"name": "Fracht", "kind": "payload", "mass": 0.5, "h": 1.1, "w": 1.2},
+	"modul": {"name": "Stationsmodul", "kind": "payload", "mass": 0.7, "h": 2.2, "w": 1.7},   # gebaute Module stehen in special, siehe station.gd
 }
 
 const INFO := {
@@ -51,7 +52,8 @@ const INFO := {
 	"schirm": "Bremst dich in der Erdatmosphäre. Öffnet unter 250 m/s.",
 	"messgeraet": "Misst unterwegs automatisch: bringt Wissen und erfüllt Messaufträge.",
 	"satellit": "Im stabilen Orbit aussetzen: bringt jede Woche Geld. Drei auf ähnlicher Höhe bilden ein Netz.",
-	"fracht": "Zur Raumstation bringen (unter 2 km und 15 m/s). Jede Lieferung baut eure Station aus.",
+	"fracht": "Zur Raumstation bringen (unter 2 km und 15 m/s). Jede Lieferung macht euer nächstes Modul halb so teuer.",
+	"modul": "Bringt es zur Station: unter 2 km und 15 m/s heran, dann von Hand an seinen Platz andocken.",
 }
 
 const PALETTE := [
@@ -83,7 +85,7 @@ const RESEARCH := [
 	{"id": "duesen", "name": "Steuerdüsen", "part": true, "costs": [[650, 15]], "desc": "Dreht schneller. Mit Flugcomputer übernimmt es die letzten 5 km zur Station."},
 	{"id": "seitentank", "name": "Seitentanks", "part": true, "costs": [[3800, 55]], "desc": "Zusatztanks, die leer abfallen: mehr Δv ohne neue Stufe."},
 	{"id": "merkur", "name": "Triebwerk Merkur", "part": true, "costs": [[800, 15]], "desc": "120 kN, starkes Triebwerk für die erste Stufe."},
-	{"id": "fracht", "name": "Fracht", "part": true, "costs": [[900, 20]], "desc": "Nutzlast: Nachschub für die Raumstation."},
+	{"id": "fracht", "name": "Fracht", "part": true, "costs": [[900, 20]], "desc": "Nachschub für die Raumstation, und ihr könnt eigene Module bauen und hinaufbringen."},
 	{"id": "kapsel_l", "name": "Große Kapsel", "part": true, "costs": [[1800, 30]], "desc": "Zwei freie Plätze: für Rettungen, und Touristen zahlen 50 % mehr. Wiegt 1,6 t."},
 	{"id": "hitzeschild", "name": "Hitzeschild", "part": true, "costs": [[1200, 25]], "desc": "Hält 70 % der Wiedereintrittshitze ab. Vom Mond kommt man sonst kaum heil zurück."},
 	{"id": "greifarm", "name": "Greifarm", "part": true, "costs": [[2000, 35]], "desc": "Holt Bergungsgut vom Wrack. Bringt einmal je Woche ein seltenes Spezialteil."},
@@ -114,16 +116,6 @@ const ZONES := [
 	{"id": "z_deep", "name": "Tiefer Weltraum", "body": 0, "lo": 250000.0, "hi": 1.0e9, "wissen": 20},
 	{"id": "z_moon", "name": "Mondnähe", "body": 1, "lo": 0.0, "hi": 100000.0, "wissen": 40},
 ]
-
-
-## Ausbau der Station: jede gelieferte Fracht schaltet das nächste Modul frei.
-const MODULES := [
-	{"name": "Labor", "desc": "+10 Wissen je Woche"},
-	{"name": "Tankdepot", "desc": "beim Andocken wird die laufende Stufe vollgetankt"},
-	{"name": "Weltraumhotel", "desc": "+300 € je Woche"},
-	{"name": "Sternwarte", "desc": "+14 Wissen je Woche"},
-]
-const DEPOT_LEVEL := 2
 
 
 static var special := {}            # Spezialteile: uid -> Teiledaten
@@ -253,7 +245,7 @@ static func total_height(segs: Array) -> float:
 ## Schub (kN) und Treibstofffluss (t/s) der Haupttriebwerke bei Vollgas.
 static func engine_output(seg: Dictionary, levels: Dictionary, air: float, boost := false) -> Array:
 	var thrust_factor: float = 1.0 + 0.08 * float(levels.get("schub", 0))
-	var ve_factor: float = 1.0 + 0.05 * float(levels.get("effizienz", 0))
+	var ve_factor: float = 1.0 + 0.05 * float(levels.get("effizienz", 0)) + float(levels.get("sparsam", 0.0))
 	var force := 0.0
 	var flow := 0.0
 	for id in seg["engines"]:

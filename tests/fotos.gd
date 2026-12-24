@@ -24,7 +24,7 @@ func fresh(week := 1, dealt := true) -> void:
 	main.camp = Campaign.new(5)
 	var camp = main.camp
 	if week > 1:
-		camp.week = week; camp.time = (week - 1) * 7.0 * Campaign.DAY; camp._plan_week()
+		camp.decide(); camp.week = week; camp.time = (week - 1) * 7.0 * Campaign.DAY; camp._plan_week()
 	for v in main.views:
 		v.camp = camp; v.reset(); v.flight.zoom = 1.0
 	if dealt:
@@ -35,6 +35,7 @@ func fresh(week := 1, dealt := true) -> void:
 
 ## Nimmt die ersten vier Aufträge an, beide sind einverstanden.
 func agreed(camp) -> void:
+	camp.decide()
 	for c in camp.weekly().slice(0, 4): camp.toggle(0, c["id"])
 	for p in 2: camp.agree(p)
 
