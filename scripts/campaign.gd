@@ -11,14 +11,18 @@ const Team = preload("res://scripts/team.gd")
 const Progress = preload("res://scripts/progress.gd")
 const Advisor = preload("res://scripts/advisor.gd")
 const Station = preload("res://scripts/station.gd")
+const Base = preload("res://scripts/base.gd")
 const Crew = preload("res://scripts/crew.gd")
 
 const WEEKS := 12                   # so lange dauert eine Runde
 const STARTS := 3                   # Starts je Person und Woche
+const RULES := 12                   # Stand der Regeln im Spielstand, 11 = Etappe 3 ohne Mondbasis
 const TAKE := 4                     # so viele Wochenaufträge nimmt das Team höchstens an
 const STORY_PAY := 0.75             # Löhne für ein gemeinsames Konto, abgestimmt mit tests/wirtschaft.gd
 const WEEKLY_PAY := 0.6
 const COMFORT_G := 4.0              # ab hier wird es Touristen ungemütlich
+const DELIVERY := 2                 # so viele Bauteile bringt eine Fracht zur Station
+const SALE := 3                     # so viele Waren gehen auf einmal weg
 const DAY := 3600.0                 # ein Kalendertag in Sekunden Flugzeit
 const DAYS: Array[String] = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 const DAY_NAMES: Array[String] = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
@@ -75,7 +79,7 @@ var used: Array[int] = [0, 0]       # Starts dieser Woche je Spieler
 var ready: Array[bool] = [false, false]   # will die Woche beenden, obwohl noch Starts übrig sind
 var time := 0.0                     # Weltzeit in Sekunden
 var aloft: Array = [{}, {}]         # laufender Flug je Spieler: {"day", "start", "items", "claims"}
-var plan := {}                      # Besprechung am Montag: stage (leute, projekt, planung, fertig), ready, turns (wer noch jemanden aussucht), votes
+var plan := {}                      # Besprechung am Montag: stage (leute, signal, projekt, basis, ort, planung, fertig), ready, turns (wer noch jemanden aussucht), votes
 var over := false                   # die zwölf Wochen sind vorbei
 var contracts: Array = []
 var events := {}                    # Tag seit Spielbeginn -> Ereignis
@@ -224,7 +228,8 @@ func next_week() -> Dictionary:
 	if team.sats > 0:
 		var linked := team.sats_in_net()
 		lines.append(["Satelliten (%d%s)" % [team.sats, ", %d im Netz" % linked if linked > 0 else ""], team.weekly_sat_income()])
-	var science := _station_week(lines)
+	var made: Array = []
+	var science := _station_week(lines) + _base_week(lines, made)
 	var total := 0
 	for l in lines:
 		total += l[1]
@@ -232,11 +237,11 @@ func next_week() -> Dictionary:
 	team.wissen += science
 	log_events.append(["week_income", -1, {"week": week, "money": total, "wissen": science}])
 	var missed: Array = []
-	for c in taken():
+	for c in taken() + extras():
 		if c["done"] == 0:
 			missed.append(c["name"])
 			log_events.append(["contract_missed", -1, {"id": c["id"], "type": c["type"], "week": week}])
-	var report := {"week": week, "lines": lines, "total": total, "wissen": science, "done": week_log, "missed": missed, "flights": used.duplicate()}
+	var report := {"week": week, "lines": lines, "total": total, "wissen": science, "goods": made, "done": week_log, "missed": missed, "flights": used.duplicate()}
 	week_log = []
 	used = [0, 0] as Array[int]
 	ready = [false, false] as Array[bool]
@@ -279,7 +284,7 @@ func launch_problem(player: int) -> String:
 	var problem := p.launch_problem()
 	if problem == "" and not is_waiting(player):
 		for id in p.stack:
-			if (team.items.has(id) or team.station.is_ready(id)) and item_aloft(id) == 1 - player:
+			if (team.items.has(id) or team.is_module(id)) and item_aloft(id) == 1 - player:
 				return "%s fliegt gerade mit Spieler %d" % [Parts.part(id)["name"], 2 - player]
 	return problem
 
@@ -372,10 +377,17 @@ func _plan_week() -> void:
 
 
 ## Was die Besprechung als Nächstes braucht: Leute aussuchen, ein Bauprojekt wählen, dann die Aufträge.
+## Nach dem ersten Stationsprojekt folgt die Mondbasis. Solange dort gebaut wird, ruht die Station.
 func _next_stage() -> void:
+	plan["votes"] = ["", ""]
+	var free: bool = team.station.project.is_empty() and team.base.project.is_empty()
 	if not plan["turns"].is_empty():
 		plan["stage"] = "leute"
-	elif team.station.project.is_empty() and find("s_orbit").get("done", 0) > 0:
+	elif team.base.signal_state == "wartet":
+		plan["stage"] = "signal"
+	elif Parts.moon and free and team.base.site == "" and not team.station.finished.is_empty():
+		plan["stage"] = "ort" if plan.get("kind", "") != "" else "basis"
+	elif free and find("s_orbit").get("done", 0) > 0:
 		plan["stage"] = "projekt"
 	else:
 		plan["stage"] = "planung"
@@ -390,7 +402,7 @@ func hire(player: int, id: String) -> bool:
 	if first and id != "rosa":
 		team.crew.assign(id, "flug%d" % player, team.station)
 	plan["turns"].pop_front()
-	if week > 1:
+	if week > 1 and team.crew.hires > 0:
 		team.crew.hires = maxi(0, team.crew.hires - 1)
 	log_events.append(["hire", player, {"id": id, "week": week}])
 	_next_stage()
@@ -399,30 +411,64 @@ func hire(player: int, id: String) -> bool:
 
 ## Wer dieses Projekt leitet, hat bei Uneinigkeit das letzte Wort. Das wechselt mit jedem Projekt.
 func lead() -> int:
-	return team.station.finished.size() % 2
+	return (team.station.finished.size() + team.base.finished.size()) % 2
 
 
-## Stimme für eine Richtung, nochmal drücken nimmt sie zurück. Haben beide gestimmt, beginnt das Projekt.
-func vote(player: int, kind: String) -> bool:
-	if plan["stage"] != "projekt" or not Station.PROJECTS.has(kind):
+## Worüber gerade abgestimmt wird, [] wenn über nichts.
+func choices() -> Array:
+	match plan["stage"]:
+		"projekt", "basis": return Station.KINDS
+		"ort": return Base.SITE_KEYS
+		"signal": return Base.SIGNAL_KEYS
+	return []
+
+
+## Stimme für eine Richtung, nochmal drücken nimmt sie zurück. Haben beide gestimmt, steht die Entscheidung.
+func vote(player: int, what: String) -> bool:
+	if not what in choices():
 		return false
-	plan["votes"][player] = "" if plan["votes"][player] == kind else kind
+	plan["votes"][player] = "" if plan["votes"][player] == what else what
 	if "" in plan["votes"]:
 		return false
 	var choice: String = plan["votes"][lead()]
-	team.station.project = {"kind": choice, "lead": lead(), "week": week}
-	log_events.append(["project", lead(), {"kind": choice, "votes": plan["votes"].duplicate(), "week": week}])
+	log_events.append([plan["stage"], lead(), {"kind": choice, "votes": plan["votes"].duplicate(), "week": week}])
+	match plan["stage"]:
+		"projekt": team.station.project = {"kind": choice, "lead": lead(), "week": week}
+		"basis": plan["kind"] = choice
+		"ort":
+			team.base.found(choice, plan["kind"], lead(), week)
+			if plan["kind"] == "menschen" and not team.crew.leftover().is_empty():
+				plan["turns"] = [lead()]
+			plan.erase("kind")
+		"signal": _answer_signal(choice)
 	_next_stage()
 	return true
 
 
+## Das Signal von der Rückseite: hinfliegen bringt Wissen und ein Teil, weiterbauen schenkt zwei Module.
+func _answer_signal(choice: String) -> void:
+	team.base.signal_state = choice
+	if choice == "bauen":
+		team.base.gifts = 2
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value, "signal"])
+	var c := {"id": "signal", "type": "signal", "name": "Das Signal", "body": 1, "hi": 15000.0, "money": 300, "wissen": 80, "req": [], "expires": week, "extra": true}
+	_add_item(c, [3, ["merkur", "tank_l", "tank_m"]], rng)
+	c = _open(c)
+	c["taken"] = true
+	contracts.append(c)
+
+
 ## Trifft alle offenen Entscheidungen der Besprechung selbst, für Tests und Bots.
-func decide(kind := "forschung") -> void:
-	while plan["stage"] == "leute":
-		hire(plan["turns"][0], team.crew.leftover()[0])
-	if plan["stage"] == "projekt":
+func decide(kind := "forschung", site := "ebene", answer := "bauen") -> void:
+	while plan["stage"] not in ["planung", "fertig"]:
+		if plan["stage"] == "leute":
+			hire(plan["turns"][0], team.crew.leftover()[0])
+			continue
+		var what: String = {"ort": site, "signal": answer}.get(plan["stage"], kind)
 		for i in 2:
-			vote(i, kind)
+			vote(i, what)
 
 
 func _doable(list: Array) -> int:
@@ -444,8 +490,13 @@ func _make_weekly(rng: RandomNumberGenerator, tier: String, used: Array, i: int)
 
 # --- Besprechung am Montag ---------------------------------------------------------
 
+## Die Tafel am Montag, ohne Sonderaufträge wie das Signal.
 func weekly() -> Array:
-	return contracts.filter(func(c: Dictionary) -> bool: return c["expires"] > 0)
+	return contracts.filter(func(c: Dictionary) -> bool: return c["expires"] > 0 and not c.get("extra", false))
+
+
+func extras() -> Array:
+	return contracts.filter(func(c: Dictionary) -> bool: return c.get("extra", false))
 
 
 func taken() -> Array:
@@ -582,6 +633,7 @@ static func describe(c: Dictionary) -> String:
 		"net": s = "%d Satelliten auf ähnlicher Höhe (höchstens 15 %% Unterschied). Ein Netz bringt 50 %% mehr Geld" % int(c["count"])
 		"rescue": s = "Mit Großer Kapsel den Gestrandeten in 90 km Höhe abholen (unter 2 km und 15 m/s)"
 		"salvage": s = "Mit Greifarm Bergungsgut vom Wrack holen (120 km, unter 2 km und 15 m/s). Eine Sonde reicht"
+		"signal": s = "Unter %s über die Rückseite des Mondes fliegen, wo man die Erde nicht sieht. Nur diese Woche" % km(c["hi"])
 		"soi": s = "Den Mond erreichen (für die Rückkehr brauchst du einen Hitzeschild)"
 		"land": s = "Heil auf dem Mond aufsetzen, eine Sonde reicht" if c["id"] != "moon" else "Mit einer Kapsel sicher auf dem Mond landen, in einem eigenen Flug nach der Landeprobe"
 	if c.get("ret", false):
@@ -641,20 +693,32 @@ func complete(player: int, id: String, at: float, bonus := 0.0, extra_science :=
 
 ## Fracht ist angekommen. Gibt die Meldung zurück.
 func deliver(player: int) -> String:
-	team.supplies += 1
+	team.goods["bauteile"] += DELIVERY
 	progs[player].stats["docks"] += 1
-	log_events.append(["station", player, {"supplies": team.supplies, "week": week}])
-	return "Fracht übergeben. Euer nächstes Modul kostet nur die Hälfte."
+	log_events.append(["station", player, {"bauteile": team.goods["bauteile"], "week": week}])
+	if not Parts.moon:
+		return "Fracht übergeben. Euer nächstes Modul kostet nur die Hälfte."
+	return "Fracht übergeben: +%d Bauteile. Damit entstehen Module ohne Flug." % DELIVERY
 
 
-## Leerer Text heißt: Dieses eingezeichnete Modul lässt sich jetzt bauen.
+## Ohne Mondbasis macht jede gelieferte Fracht ein Modul halb so teuer. Danach sind ihre Bauteile verbraucht.
+func delivery_helps(uid := "") -> bool:
+	return not Parts.moon and team.goods["bauteile"] >= DELIVERY and not (uid != "" and team.home(uid).find(uid)["again"])
+
+
+## So viel kostet ein eingezeichnetes Modul gerade.
+func module_price(uid: String) -> int:
+	return int(team.home(uid).price(uid) * (0.5 if delivery_helps(uid) else 1.0))
+
+
+## Leerer Text heißt: Dieses eingezeichnete Modul lässt sich jetzt als Fracht bauen.
 func build_problem(uid: String) -> String:
-	var m := team.station.find(uid)
+	var m := team.home(uid).find(uid)
 	if m.is_empty() or m["state"] != "plan":
 		return "Dieses Modul ist schon gebaut"
 	if team.level("fracht") == 0:
 		return "Erforscht zuerst Fracht im Labor"
-	if team.money < team.station.price(uid, team.supplies > 0):
+	if team.money < module_price(uid):
 		return "Nicht genug Geld"
 	return ""
 
@@ -664,59 +728,125 @@ func build_module(player: int, uid: String) -> String:
 	var problem := build_problem(uid)
 	if problem != "":
 		return problem
-	var m := team.station.find(uid)
-	var cost := team.station.price(uid, team.supplies > 0)
+	var home := team.home(uid)
+	var m := home.find(uid)
+	var cost := module_price(uid)
 	team.money -= cost
-	if team.supplies > 0 and not m["again"]:
-		team.supplies -= 1
+	if delivery_helps(uid):
+		team.goods["bauteile"] -= DELIVERY
+	log_events.append(["module_built", player, {"type": m["type"], "money": cost, "week": week}])
+	if home == team.base and team.base.gifts > 0:
+		team.base.gifts -= 1
+		# Das erste Geschenk nach dem Signal packen alle zusammen gleich auf dem Mond aus
+		if team.base.gifts == 1 and home.approach(uid) >= 0:
+			_settle(player, uid)
+			return ""
 	m["state"] = "bereit"
 	m["again"] = false
-	team.station.register(m)
+	home.register(m)
 	news.append([1 - player, "Spieler %d hat gebaut: %s" % [player + 1, m["name"]]])
-	log_events.append(["module_built", player, {"type": m["type"], "money": cost, "week": week}])
 	return ""
 
 
+## So viele Bauteile liegen dort, wo dieses Modul hinsoll.
+func parts_at(uid: String) -> int:
+	return team.base.goods["bauteile"] if team.home(uid) == team.base else team.goods["bauteile"]
+
+
+func parts_price(uid: String) -> int:
+	return team.home(uid).parts_price(uid, team.base.kind == "forschung")
+
+
+## Leerer Text heißt: Das Modul kann gleich an Ort und Stelle aus Bauteilen entstehen.
+func parts_problem(uid: String) -> String:
+	var home := team.home(uid)
+	var m := home.find(uid)
+	if m.is_empty() or m["state"] != "plan" or uid == "l0":
+		return "Das geht nur mit einem eingezeichneten Modul"
+	if home.approach(uid) < 0:
+		return "Erst muss der Nachbar fertig sein"
+	if parts_at(uid) < parts_price(uid):
+		return "Dafür braucht ihr dort %d Bauteile" % parts_price(uid)
+	return ""
+
+
+func build_from_parts(player: int, uid: String) -> String:
+	var problem := parts_problem(uid)
+	if problem != "":
+		return problem
+	var pile: Dictionary = team.base.goods if team.home(uid) == team.base else team.goods
+	pile["bauteile"] -= parts_price(uid)
+	log_events.append(["module_parts", player, {"type": team.home(uid).find(uid)["type"], "week": week}])
+	_settle(player, uid)
+	return ""
+
+
+## Ein Modul steht an seinem Platz, ohne dass es jemand geflogen hat.
+func _settle(player: int, uid: String) -> void:
+	var m := team.home(uid).find(uid)
+	m["by"] = player
+	_fix(uid)
+	week_log.append([maxi(player, 0), "Gebaut: %s" % m["name"]])
+	news.append([1 - player, "Spieler %d hat an Ort und Stelle gebaut: %s" % [player + 1, m["name"]]])
+	_check_project(player, team.home(uid))
+
+
+## Macht ein Modul fertig. Die Reihenfolge entscheidet, wer bei zu wenig Strom dunkel bleibt: das neueste zuerst.
+func _fix(uid: String, now := time, lie := INF) -> void:
+	var home := team.home(uid)
+	var m := home.find(uid)
+	if lie == INF:
+		lie = home.angle_at(now)
+	m["state"] = "gebaut"
+	home.modules.erase(m)
+	home.modules.insert(home.built().size(), m)
+	home.hold_turn(lie, now)
+	_unload(uid)
+
+
 ## Zeichnet ein Modul ein, versetzt es oder nimmt es weg. Was gerade jemand anfliegt, bleibt dabei erreichbar.
-func add_module(player: int, type: String, at: Vector2i) -> String:
-	var problem := team.station.place_problem("", at)
-	if problem == "" and not type in team.station.allowed():
+func add_module(player: int, type: String, at: Vector2i, home: Station = team.station) -> String:
+	var problem := home.place_problem("", at)
+	if problem == "" and not type in home.allowed():
 		problem = "Das könnt ihr gerade nicht bauen"
 	if problem == "":
-		team.station.add(type, at)
+		if home.add(type, at) == "":
+			return "Eine Mine muss auf dem Fels stehen"
 		log_events.append(["module_plan", player, {"type": type, "x": at.x, "y": at.y, "week": week}])
 	return problem
 
 
 func move_module(player: int, uid: String, at: Vector2i) -> String:
+	var home := team.home(uid)
 	var problem := move_problem(uid, at)
 	if problem == "":
-		var m := team.station.find(uid)
-		var lie := team.station.angle_at(time)
+		var m := home.find(uid)
+		var lie := home.angle_at(time)
 		m["x"] = at.x
 		m["y"] = at.y
-		team.station.hold_turn(lie, time)
+		home.hold_turn(lie, time)
 		log_events.append(["module_move", player, {"type": m["type"], "x": at.x, "y": at.y, "week": week}])
 		if m["state"] == "gebaut":
-			_check_project(player)
+			_check_project(player, home)
 	return problem
 
 
 ## Geht das, ohne jemandem den Anflug zu verbauen? Ändert nichts.
 func move_problem(uid: String, at: Vector2i) -> String:
-	var problem := team.station.place_problem(uid, at)
+	var home := team.home(uid)
+	var problem := home.place_problem(uid, at)
 	if problem != "":
 		return problem
-	var busy := range(2).filter(func(i: int) -> bool: return module_aloft(i) != "")
+	var busy := range(2).filter(func(i: int) -> bool: return module_aloft(i) != "" and team.home(module_aloft(i)) == home)
 	if busy.is_empty():
 		return ""
-	var m := team.station.find(uid)
+	var m := home.find(uid)
 	var was := Station.cell(m)
-	var before := busy.map(func(i: int) -> Dictionary: return team.station.berth(module_aloft(i)))
+	var before := busy.map(func(i: int) -> Dictionary: return home.berth(module_aloft(i)))
 	m["x"] = at.x
 	m["y"] = at.y
 	for k in busy.size():
-		var after := team.station.berth(module_aloft(busy[k]))
+		var after := home.berth(module_aloft(busy[k]))
 		if uid == module_aloft(busy[k]) or after.get("port") != before[k].get("port") or after.get("normal") != before[k].get("normal"):
 			problem = "Hier fliegt gerade Spieler %d ein Modul an" % (busy[k] + 1)
 	m["x"] = was.x
@@ -725,16 +855,17 @@ func move_problem(uid: String, at: Vector2i) -> String:
 
 
 func remove_module(player: int, uid: String) -> String:
+	var home := team.home(uid)
 	if module_aloft(0) == uid or module_aloft(1) == uid:
 		return "Dieses Modul fliegt gerade"
-	var problem := team.station.remove_problem(uid)
+	var problem := home.remove_problem(uid)
 	if problem == "":
-		var m := team.station.find(uid)
+		var m := home.find(uid)
 		if m["state"] == "bereit":
-			team.add_money(team.station.price(uid) / 2)
-			team.earned -= team.station.price(uid) / 2
+			team.add_money(home.price(uid) / 2)
+			team.earned -= home.price(uid) / 2
 			_unload(uid)
-		team.station.modules.erase(m)
+		home.modules.erase(m)
 		log_events.append(["module_drop", player, {"type": m["type"], "week": week}])
 	return problem
 
@@ -742,7 +873,7 @@ func remove_module(player: int, uid: String) -> String:
 ## Kennung des Moduls, das dieser Spieler gerade fliegt.
 func module_aloft(player: int) -> String:
 	for id in aloft[player].get("items", []):
-		if not team.items.has(id) and not team.station.find(id).is_empty():
+		if not team.items.has(id) and not team.home(id).find(id).is_empty():
 			return id
 	return ""
 
@@ -753,16 +884,8 @@ func dock_module(player: int, uid: String, now := time, lie := INF) -> String:
 	var m := team.station.find(uid)
 	if m.is_empty() or m["state"] == "gebaut":
 		return ""
-	if lie == INF:
-		lie = team.station.angle_at(now)
-	m["state"] = "gebaut"
 	m["by"] = player
-	# Die Reihenfolge entscheidet, wer bei zu wenig Strom dunkel bleibt: zuletzt Angedocktes zuerst.
-	var list := team.station.modules
-	list.erase(m)
-	list.insert(team.station.built().size(), m)
-	team.station.hold_turn(lie, now)
-	_unload(uid)
+	_fix(uid, now, lie)
 	if player >= 0:
 		team.station.manual += 1
 		progs[player].stats["docks"] += 1
@@ -771,16 +894,48 @@ func dock_module(player: int, uid: String, now := time, lie := INF) -> String:
 		if team.station.manual == Station.LINE_AFTER:
 			news.append([-1, "Zwei Module von Hand angedockt: Ab jetzt könnt ihr Frachtlinien einrichten"])
 	log_events.append(["module_docked", player, {"type": m["type"], "week": week}])
-	_check_project(player)
+	_check_project(player, team.station)
 	return "Angedockt: %s sitzt fest!" % m["name"]
+
+
+## Ein Modul steht auf dem Mond, off Meter neben dem Landeplatz. Wie nah, entscheidet, was es taugt. Gibt die Meldung zurück.
+func land_module(player: int, uid: String, off: float) -> String:
+	var base := team.base
+	var m := base.find(uid)
+	if m.is_empty() or m["state"] != "bereit":
+		return ""
+	var how := Base.rating(base.site, off)
+	m["by"] = player
+	m["fine"] = how == 3
+	base.manual += 1
+	progs[player].stats["docks"] += 1
+	week_log.append([player, "Auf dem Mond gelandet: %s" % m["name"]])
+	news.append([1 - player, "Spieler %d hat auf dem Mond gelandet: %s" % [player + 1, m["name"]]])
+	log_events.append(["module_landed", player, {"type": m["type"], "off": roundi(off), "rating": how, "week": week}])
+	if how == 1:
+		m["state"] = "unterwegs"
+		_unload(uid)
+		return "%s steht %s neben dem Landeplatz. Der Rover holt es bis zum Wochenende." % [m["name"], km(absf(off)) if absf(off) >= 1000.0 else "%d m" % int(absf(off))]
+	_fix(uid)
+	_check_project(player, base)
+	_check_signal()
+	return "Punktlandung! %s arbeitet dafür 10 %% besser." % m["name"] if how == 3 else "%s steht. Bis %d m am Landeplatz wäre es eine Punktlandung." % [m["name"], int(Base.CLOSE)]
+
+
+## Ist das Projekt auf dem Mond halb fertig, meldet sich am nächsten Montag etwas von der Rückseite.
+func _check_signal() -> void:
+	var base := team.base
+	if base.signal_state == "" and not base.project.is_empty() and base.open() and base.built().size() > Base.HALF:
+		base.signal_state = "wartet"
+		news.append([-1, "Von der Rückseite des Mondes kommt ein seltsames Signal. Am Montag sprecht ihr darüber."])
 
 
 ## Das Modul ging mit dem Flug verloren. Der Ersatz kostet die Hälfte.
 func lose_module(uid: String) -> void:
-	var m := team.station.find(uid)
+	var m := team.home(uid).find(uid)
 	if m.is_empty() or m["state"] != "bereit":
 		return
-	m["state"] = "plan"
+	m["state"] = "plan" if uid != "l0" else "bereit"      # ein neues Basislager steht sofort bereit
 	m["again"] = true
 	_unload(uid)
 
@@ -791,19 +946,19 @@ func _unload(uid: String) -> void:
 			b.erase(uid)
 
 
-func _check_project(player: int) -> void:
-	var st := team.station
+func _check_project(player: int, st: Station) -> void:
 	if not st.complete():
 		return
 	var kind: String = st.project["kind"]
-	var title: String = Station.PROJECTS[kind]["title"]
+	var title: String = st.projects[kind]["title"]
 	st.finished.append([kind, week])
 	st.project = {}
 	var got := ""
 	match kind:
 		"forschung":
-			team.wissen += 60
-			got = "+60 Wissen"
+			var gain := 80 if st == team.base else 60
+			team.wissen += gain
+			got = "+%d Wissen" % gain
 			var open := Parts.RESEARCH.filter(func(r: Dictionary) -> bool: return r.get("part", false) and team.level(r["id"]) == 0)
 			open.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["costs"][0][0] < b["costs"][0][0])
 			if not open.is_empty():
@@ -823,31 +978,33 @@ func _check_project(player: int) -> void:
 
 
 ## Leerer Text heißt: Eine weitere Frachtlinie ist möglich.
-func line_problem() -> String:
-	if team.station.manual < Station.LINE_AFTER:
+func line_problem(home: Station = team.station) -> String:
+	if home == team.base:
+		if team.base.pickups < Base.PICKUPS:
+			return "Holt erst zweimal selbst Waren vom Mond ab, dann geht es auch automatisch"
+	elif home.manual < Station.LINE_AFTER:
 		return "Erst zwei Module von Hand andocken, dann geht es auch automatisch"
-	if team.station.lines >= team.station.measure(team.station.built())["docks"]:
-		return "Jede Frachtlinie braucht ein eigenes Dock"
+	if home.lines >= home.measure(home.built())["docks"]:
+		return "Jede Frachtlinie braucht %s" % ("eine eigene Rampe" if home == team.base else "ein eigenes Dock")
 	return ""
 
 
-func set_lines(player: int, by: int) -> String:
+func set_lines(player: int, by: int, home: Station = team.station) -> String:
 	if by > 0:
-		var problem := line_problem()
+		var problem := line_problem(home)
 		if problem != "":
 			return problem
-	team.station.lines = maxi(0, team.station.lines + by)
-	log_events.append(["lines", player, {"lines": team.station.lines, "week": week}])
+	home.lines = maxi(0, home.lines + by)
+	log_events.append(["lines", player, {"lines": home.lines, "moon": home == team.base, "week": week}])
 	return ""
 
 
 ## Was Station und Besatzung in dieser Woche bringen und kosten. Gibt das Wissen zurück.
 func _station_week(lines: Array) -> int:
 	var st := team.station
-	var out := st.measure(st.built(), team.crew.staff(week), team.crew)
+	var out := st.measure(st.built(), st.here(team.crew.staff(week)), team.crew)
 	if out["geld"] > 0:
 		lines.append(["Station", out["geld"]])
-	team.crew.week_end(week)
 	if "ines" in team.crew.members:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([seed_value, "unsinn", week])
@@ -868,6 +1025,120 @@ func _station_week(lines: Array) -> int:
 		lines.append(["Frachtlinie bringt %s" % m["name"], -cost])
 		dock_module(-1, uid)
 	return out["wissen"]
+
+
+## Die Woche auf dem Mond: Ketten liefern, Frachtlinien holen ab, der Rover bringt Module, und auf der Ebene fallen Meteoriten.
+## made bekommt Zeilen für den Wochenbericht: [Text, Waren]. Gibt das Wissen zurück.
+func _base_week(lines: Array, made: Array) -> int:
+	var base := team.base
+	var there := base.here(team.crew.staff(week))
+	team.crew.week_end(week)
+	if base.site == "":
+		return 0
+	var out := base.measure(base.built(), there, team.crew)
+	if base.open():
+		if out["geld"] > 0:
+			lines.append(["Mondbasis", out["geld"]])
+		var fresh := base.produce(there, team.crew)
+		if Base.list_text(fresh) != "":
+			made.append(["Auf dem Mond hergestellt", Base.list_text(fresh)])
+		base.lines = mini(base.lines, base.measure(base.built())["docks"])
+		var spare: int = team.money + lines.reduce(func(sum: int, l: Array) -> int: return sum + l[1], 0)
+		for i in base.lines:
+			if base.waiting() == 0:
+				break
+			if spare < Base.FERRY_COST:
+				lines.append(["Mondfähre wartet: zu wenig Geld", 0])
+				break
+			spare -= Base.FERRY_COST
+			lines.append(["Mondfähre", -Base.FERRY_COST])
+			var cargo := base.take(Base.FERRY_LOAD)
+			_store(cargo)
+			made.append(["Mit der Mondfähre angekommen", Base.list_text(cargo)])
+	base.meteor = ""
+	for m in base.modules.duplicate():
+		m["hit"] = 0
+		if m["state"] == "unterwegs" and base.approach(m["uid"]) >= 0:
+			_fix(m["uid"])
+			made.append(["Der Rover hat gebracht", m["name"]])
+			_check_project(m["by"], base)
+	_check_signal()
+	if base.site == "ebene" and base.open():
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([seed_value, "meteor", week])
+		var bare: Array = base.built().filter(func(m: Dictionary) -> bool: return m["type"] != "kern" and Station.find_at(base.built(), Station.cell(m) - Vector2i(0, 1)).is_empty())
+		if not bare.is_empty() and rng.randf() < 0.5:
+			var m: Dictionary = bare[rng.randi_range(0, bare.size() - 1)]
+			m["hit"] = 1
+			base.meteor = m["name"]
+			made.append(["Meteorit! Eine Woche still", m["name"]])
+	return out["wissen"]
+
+
+## Was ein Schiff am Mond von der Basis wissen muss, siehe ship.gd.
+func moon_info() -> Dictionary:
+	return {"open": team.base.open(), "boxes": team.base.boxes(), "tank": 50}
+
+
+# --- Waren vom Mond ---------------------------------------------------------------
+
+func _store(what: Dictionary) -> void:
+	for g in what:
+		team.goods[g] += int(what[g])
+
+
+## Belädt ein Schiff an der Basis. Gibt zurück, was an Bord kommt. tank heißt: Ein Treibstoff davon füllt gleich die Tanks.
+func load_goods(player: int, room: int, tank := false) -> Dictionary:
+	var out := {"fuel": tank and team.base.goods["treibstoff"] > 0}
+	if out["fuel"]:
+		team.base.goods["treibstoff"] -= 1
+	out["goods"] = team.base.take(room)
+	if not aloft[player].is_empty():
+		var held: Dictionary = aloft[player].get_or_add("goods", {})
+		for g in out["goods"]:
+			held[g] = held.get(g, 0) + out["goods"][g]
+	return out
+
+
+## Waren sind auf der Erde oder an der Station angekommen. Gibt die Meldung zurück.
+func bring_home(player: int, what: Dictionary) -> String:
+	_store(what)
+	aloft[player].erase("goods")
+	team.base.pickups += 1
+	week_log.append([player, "Waren geholt: %s" % Base.list_text(what)])
+	news.append([1 - player, "Spieler %d bringt vom Mond: %s" % [player + 1, Base.list_text(what)]])
+	if team.base.pickups == Base.PICKUPS:
+		news.append([-1, "Zweimal Waren geholt: Ab jetzt kann eine Mondfähre fliegen, ihr richtet sie im Basislager ein"])
+	log_events.append(["pickup", player, {"goods": what, "week": week}])
+	return "Abgeliefert: %s" % Base.list_text(what)
+
+
+## Die Waren stehen noch auf dem Mond, etwa weil der Flug dort endete.
+func return_goods(player: int, what: Dictionary) -> void:
+	team.base.put(what)
+	aloft[player].erase("goods")
+
+
+## Diese Ware ist in dieser Woche besonders gefragt.
+func wanted() -> String:
+	return Base.GOODS[absi(hash([seed_value, "gefragt", week])) % Base.GOODS.size()]
+
+
+func good_price(good: String) -> int:
+	return int(Base.PRICES[good] * (1.5 if good == wanted() else 1.0) * (1.25 if team.base.kind == "forschung" else 1.0) * (1.4 if "ines" in team.crew.members else 1.0) / 5.0) * 5
+
+
+## Verkauft bis zu SALE Stück. Gibt das Geld zurück, 0 wenn nichts da ist.
+func sell(player: int, good: String) -> int:
+	var n := mini(SALE, team.goods[good])
+	var money := n * good_price(good)
+	if n == 0:
+		return 0
+	team.goods[good] -= n
+	team.add_money(money)
+	news.append([1 - player, "Spieler %d hat verkauft: %d %s" % [player + 1, n, Base.GOOD_NAMES[good]]])
+	log_events.append(["sell", player, {"good": good, "count": n, "money": money, "week": week}])
+	return money
 
 
 ## Heil gelandetes Bergungsgut enthält einmal je Woche ein seltenes Spezialteil. {} wenn nicht.
@@ -958,10 +1229,16 @@ func buy(player: int, r: Dictionary) -> bool:
 
 ## Ein laufender Flug wird nicht gespeichert, sein Start zählt dann als nicht verbraucht.
 func to_dict() -> Dictionary:
-	return {"rules": 11, "week": week, "over": over, "time": time, "seed": seed_value, "ready": ready, "plan": plan,
+	var shared := team.to_dict()
+	var pile: Dictionary = shared["base"]["goods"].duplicate()
+	for i in 2:
+		for g in aloft[i].get("goods", {}):
+			pile[g] += aloft[i]["goods"][g]
+	shared["base"]["goods"] = pile
+	return {"rules": RULES, "week": week, "over": over, "time": time, "seed": seed_value, "ready": ready, "plan": plan,
 		"used": range(2).map(func(i: int) -> int: return used[i] - int(not aloft[i].is_empty())),
 		"contracts": contracts, "events": events, "offers": offers, "lost": lost_uniques, "week_log": week_log, "chronicle": chronicle,
-		"team": team.to_dict(), "players": [progs[0].to_dict(), progs[1].to_dict()]}
+		"team": shared, "players": [progs[0].to_dict(), progs[1].to_dict()]}
 
 
 func from_dict(d: Dictionary) -> void:

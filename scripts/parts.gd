@@ -55,6 +55,11 @@ const INFO := {
 	"fracht": "Zur Raumstation bringen (unter 2 km und 15 m/s). Jede Lieferung macht euer nächstes Modul halb so teuer.",
 	"modul": "Bringt es zur Station: unter 2 km und 15 m/s heran, dann von Hand an seinen Platz andocken.",
 }
+## Andere Texte, sobald es die Mondbasis gibt.
+const MOON_INFO := {
+	"fracht": "Zur Raumstation bringen (unter 2 km und 15 m/s). Jede Lieferung bringt 2 Bauteile, daraus entstehen Module ohne Flug.",
+	"modul": "Zur Station: unter 2 km und 15 m/s heran, dann von Hand andocken. Zur Mondbasis: nah am Landeplatz aufsetzen.",
+}
 
 const PALETTE := [
 	["Tanks", ["tank_s", "tank_m", "tank_l", "tank_xl", "seitentank"]],
@@ -118,6 +123,9 @@ const ZONES := [
 ]
 
 
+## Schalter für die Mondbasis. Solange er aus ist, spielt sich alles wie Etappe 3: Es fehlen noch die Bildschirme dazu.
+## Die Bots schalten ihn für ihre Prüfungen selbst ein.
+static var moon := false
 static var special := {}            # Spezialteile: uid -> Teiledaten
 
 
@@ -288,3 +296,8 @@ static func stage_stats(stack: Array, levels: Dictionary) -> Array:
 		out.append({"mass": start_mass, "dv": dv, "twr": force / (start_mass * 9.81)})
 		segs.pop_back()
 	return out
+
+
+## Was ein Teil kann, in einem Satz.
+static func info(id: String) -> String:
+	return MOON_INFO[id] if moon and MOON_INFO.has(id) else INFO.get(id, "")

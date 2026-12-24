@@ -53,12 +53,17 @@ const PROJECTS := {
 		"desc": "Viel Platz, ein Garten und eine Aussichtskuppel.", "reward": "Zum Abschluss: noch jemand für eure Besatzung und 800 €"},
 }
 const KINDS: Array[String] = ["forschung", "industrie", "menschen"]
-const GOAL_NAMES := {"platz": "Plätze", "docks": "Docks", "wissen": "Wissen je Woche", "geld": "€ je Woche", "tank": " % Tankfüllung", "strom": "Strom reicht"}
+const GOAL_NAMES := {"platz": "Plätze", "docks": "Docks", "wissen": "Wissen je Woche", "geld": "€ je Woche", "tank": " % Tankfüllung", "ketten": "Produktionsketten", "waren": "Waren je Woche", "strom": "Strom reicht"}
 const COLORS := 6                   # Farben zum Aussuchen, siehe craft.gd
 
 const LINE_AFTER := 2               # so viele Module müsst ihr von Hand bringen, dann gibt es Frachtlinien
 const LINE_COST := 250              # je Linie und Woche
 
+var types: Dictionary = TYPES       # die Mondbasis in base.gd baut mit eigenen Arten
+var order: Array = ORDER
+var loud: Array = LOUD
+var projects: Dictionary = PROJECTS
+var prefix := "m"                   # Anfang der Kennungen, auf dem Mond "l"
 var modules: Array = []
 var count := 0                      # vergebene Kennungen
 var project := {}                   # {"kind", "lead", "week"}, leer solange keins läuft
@@ -73,6 +78,11 @@ func _init() -> void:
 
 
 # --- Raster --------------------------------------------------------------------
+
+## Feld des Kerns.
+func core() -> Vector2i:
+	return CORE
+
 
 static func cell(m: Dictionary) -> Vector2i:
 	return Vector2i(m["x"], m["y"])
@@ -105,9 +115,9 @@ func built() -> Array:
 
 
 ## Hängen alle Module eines Grundrisses am Kern?
-static func connected(list: Array) -> bool:
-	var open: Array = [CORE]
-	var seen := {CORE: true}
+func connected(list: Array) -> bool:
+	var open: Array = [core()]
+	var seen := {core(): true}
 	while not open.is_empty():
 		var c: Vector2i = open.pop_back()
 		for d in DIRS:
@@ -156,14 +166,14 @@ func add(type: String, c: Vector2i) -> String:
 	if place_problem("", c) != "" or not type in allowed():
 		return ""
 	count += 1
-	var uid := "m%d" % count
-	modules.append({"uid": uid, "type": type, "x": c.x, "y": c.y, "name": TYPES[type]["name"], "color": 0, "state": "plan", "by": -1, "side": -1, "again": false})
+	var uid := "%s%d" % [prefix, count]
+	modules.append({"uid": uid, "type": type, "x": c.x, "y": c.y, "name": types[type]["name"], "color": 0, "state": "plan", "by": -1, "side": -1, "again": false})
 	return uid
 
 
 ## Diese Arten könnt ihr gerade bauen. Das besondere Modul gibt es nur, während sein Projekt läuft.
 func allowed() -> Array:
-	return ORDER.filter(func(t: String) -> bool: return not TYPES[t].has("only") or project.get("kind", "") == TYPES[t]["only"])
+	return order.filter(func(t: String) -> bool: return not types[t].has("only") or project.get("kind", "") == types[t]["only"])
 
 
 # --- Anfliegen ---------------------------------------------------------------------
@@ -229,13 +239,13 @@ func hold_turn(angle: float, time: float) -> void:
 
 ## Rechnet einen Grundriss durch. staff ordnet Modulen zu, wer dort arbeitet (uid -> Name aus crew.gd), crew ihre Eigenheiten.
 ## Ohne crew gilt überall eine Durchschnittskraft, so zählen die Projekte.
-static func measure(list: Array, staff := {}, crew = {}) -> Dictionary:
+func measure(list: Array, staff := {}, crew = {}) -> Dictionary:
 	var plain: bool = crew is Dictionary
 	var out := {"strom": 2, "bedarf": 0, "platz": 0, "docks": 0, "wissen": 0.0, "geld": 0.0, "tank": 0, "spin": 0.0, "yield": {}, "dark": [], "notes": {}}
 	var room := "" if plain else room_of(list, staff, "emeka")
 	var power := {}
 	for m in list:
-		var need: int = TYPES[m["type"]]["need"]
+		var need: int = types[m["type"]]["need"]
 		if not plain and staff.has(m["uid"]):
 			need = maxi(0, need - crew.count_pick(staff[m["uid"]], "modul", "spar"))
 		power[m["uid"]] = need
@@ -255,9 +265,9 @@ static func measure(list: Array, staff := {}, crew = {}) -> Dictionary:
 	var weight := 0.0
 	var pull := Vector2.ZERO
 	for m in list:
-		var t: Dictionary = TYPES[m["type"]]
+		var t: Dictionary = types[m["type"]]
 		weight += t["mass"]
-		pull += Vector2(cell(m) - CORE) * t["mass"]
+		pull += Vector2(cell(m) - core()) * t["mass"]
 		var uid: String = m["uid"]
 		var notes: Array = out["notes"].get(uid, [])
 		out["notes"][uid] = notes
@@ -266,7 +276,7 @@ static func measure(list: Array, staff := {}, crew = {}) -> Dictionary:
 			out["yield"][uid] = 0.0
 			continue
 		var around: Array = DIRS.map(func(d: Vector2i) -> Dictionary: return find_at(list, cell(m) + d)).filter(func(o: Dictionary) -> bool: return not o.is_empty())
-		var noise: Array = around.filter(func(o: Dictionary) -> bool: return o["type"] in LOUD or o["uid"] == room)
+		var noise: Array = around.filter(func(o: Dictionary) -> bool: return o["type"] in loud or o["uid"] == room)
 		var f := 1.0
 		if m["type"] in QUIET and not noise.is_empty():
 			f -= NOISE * noise.size()
@@ -274,7 +284,7 @@ static func measure(list: Array, staff := {}, crew = {}) -> Dictionary:
 				notes.append("Lärm von nebenan: %s" % ("Emeka schnarcht" if o["uid"] == room else o["name"]))
 		if FRIENDS.has(m["type"]) and around.any(func(o: Dictionary) -> bool: return o["type"] == FRIENDS[m["type"]][0]):
 			f *= FRIENDS[m["type"]][1]
-			notes.append("%s daneben hilft" % TYPES[FRIENDS[m["type"]][0]]["name"])
+			notes.append("%s daneben hilft" % types[FRIENDS[m["type"]][0]]["name"])
 		if t.has("job") and not plain:
 			f *= crew.output(m, around, staff, notes)
 		out["yield"][uid] = maxf(0.0, f)
@@ -311,6 +321,15 @@ static func measure(list: Array, staff := {}, crew = {}) -> Dictionary:
 	return out
 
 
+## Nur die Leute, die hier arbeiten. Station und Mondbasis teilen sich eine Besatzung.
+func here(staff: Dictionary) -> Dictionary:
+	var out := {}
+	for uid in staff:
+		if not find(uid).is_empty():
+			out[uid] = staff[uid]
+	return out
+
+
 ## Wo jemand schläft: im ersten Wohnmodul, sonst im Kern. "" wenn diese Person nicht auf der Station ist.
 static func room_of(list: Array, staff: Dictionary, who: String) -> String:
 	if not who in staff.values():
@@ -326,9 +345,9 @@ static func room_of(list: Array, staff: Dictionary, who: String) -> String:
 ## Was eine Projektart gerade verlangt: Eigenschaft -> Wert.
 func goal(kind: String) -> Dictionary:
 	var n := finished.filter(func(f: Array) -> bool: return f[0] == kind).size()
-	var out: Dictionary = PROJECTS[kind]["goal"].duplicate()
-	for k in PROJECTS[kind]["extra"]:
-		out[k] += PROJECTS[kind]["extra"][k] * n
+	var out: Dictionary = projects[kind]["goal"].duplicate()
+	for k in projects[kind]["extra"]:
+		out[k] += projects[kind]["extra"][k] * n
 	return out
 
 
@@ -351,15 +370,20 @@ func complete() -> bool:
 
 # --- Module als Fracht ------------------------------------------------------------------
 
-func price(uid: String, cheap := false) -> int:
+func price(uid: String) -> int:
 	var m := find(uid)
-	return int(TYPES[m["type"]]["cost"] * (0.5 if m["again"] or cheap else 1.0))
+	return int(types[m["type"]]["cost"] * (0.5 if m["again"] else 1.0))
+
+
+## So viele Bauteile vom Mond ersetzen Geld und Flug: Das Modul entsteht gleich an seinem Platz.
+func parts_price(uid: String, fine := false) -> int:
+	return maxi(1, ceili(types[find(uid)["type"]]["cost"] / 100.0) - int(fine))
 
 
 ## Trägt ein fertiges Modul in den Teilekatalog ein, damit es in Baupläne passt.
 func register(m: Dictionary) -> void:
-	var t: Dictionary = TYPES[m["type"]]
-	Parts.special[m["uid"]] = {"name": m["name"], "kind": "payload", "base": "modul", "module": m["type"], "color": m["color"], "mass": t["mass"], "h": 2.2, "w": 1.7}
+	var t: Dictionary = types[m["type"]]
+	Parts.special[m["uid"]] = {"name": m["name"], "kind": "payload", "base": "modul", "module": m["type"], "color": m["color"], "mass": t["mass"], "place": prefix, "h": 2.2, "w": 1.7}
 
 
 func ready_modules() -> Array:
@@ -367,13 +391,13 @@ func ready_modules() -> Array:
 
 
 func is_ready(uid: String) -> bool:
-	return uid.begins_with("m") and find(uid).get("state", "") == "bereit"
+	return uid.begins_with(prefix) and find(uid).get("state", "") == "bereit"
 
 
 ## Nächstes eingezeichnetes Modul, das eine Frachtlinie bringen könnte. "" wenn keins erreichbar ist.
 func next_for_line() -> String:
 	for m in modules:
-		if m["state"] != "gebaut" and approach(m["uid"]) >= 0:
+		if m["state"] in ["plan", "bereit"] and approach(m["uid"]) >= 0:
 			return m["uid"]
 	return ""
 

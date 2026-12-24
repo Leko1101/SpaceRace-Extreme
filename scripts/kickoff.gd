@@ -104,7 +104,7 @@ func _draw_people(area: Rect2) -> void:
 		var y := r.position.y + 86.0
 		for k in ["good", "bad"]:
 			Symbols.draw(draft, "haken" if k == "good" else "kreuz", Vector2(r.position.x + 18.0, y + 9.0), 6.0, Style.GOOD if k == "good" else Style.BAD)
-			y += W.para(draft, Vector2(r.position.x + 34.0, y), r.size.x - 46.0, p[k], Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 3) + 6.0
+			y += W.para(draft, Vector2(r.position.x + 34.0, y), r.size.x - 46.0, Crew.about(id, k), Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 3) + 6.0
 		if taken:
 			draft.draw_rect(r.grow(-1.0), Color(Style.BACK_MENU, 0.72))
 			W.value(draft, r.get_center().x - W.value_width("schon dabei", Style.MEDIUM) * 0.5, r.get_center().y + 6.0, "haken", "schon dabei", Style.MEDIUM, Style.GOOD, Style.GOOD)

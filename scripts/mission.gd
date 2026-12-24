@@ -96,7 +96,8 @@ func _check(c: Dictionary, ship: Ship, dt: float) -> bool:
 		"rescue": return ship.flags.has("pick_notruf")
 		"salvage": return ship.flags.has("pick_wrack")
 		"net": return campaign.progs[player].net_size() >= int(c["count"])
-		"land": return ship.outcome == "moon" and (c["id"] != "moon" or ship.crewed() and not done.has("s_probe"))
+		"signal": return ship.body == 1 and ship.altitude() <= c["hi"] and ship.far_side()
+		"land": return ship.flags.has("moon") and (c["id"] != "moon" or ship.crewed() and not done.has("s_probe"))
 		"spot": return ship.outcome == "recovered" and absf(ship.ground_pos() - c["pos"]) <= c["radius"]
 		"tour": return ship.max_alt >= c["alt"] and ship.crewed()
 	return false
@@ -145,6 +146,8 @@ func progress_text(c: Dictionary, ship: Ship) -> Array:
 		s += "  %s bis %s" % [Campaign.km(c["lo"]), Campaign.km(c["hi"])]
 	elif c["type"] == "alt":
 		s += "  ab %s" % Campaign.km(c["alt"])
+	elif c["type"] == "signal":
+		s += "  unter %s auf der Rückseite" % Campaign.km(c["hi"])
 	elif c["type"] == "tour":
 		s += "  ab %s, Komfort %d %%" % [Campaign.km(c["alt"]), roundi(comfort(ship) * 100.0)]
 	elif c["type"] == "spot":
