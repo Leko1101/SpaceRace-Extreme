@@ -32,19 +32,24 @@ func play(skill: String, sd: int, verbose: bool) -> Dictionary:
 	seed(sd)
 	var c = Campaign.new(sd); var kinds := ["industrie", "forschung", "menschen", "industrie", "forschung"]; c.decide()
 	var order := ORDER.duplicate()
-	var out := {"orbit": 99, "station": 99, "moon": 99, "flights": 0, "done": 0, "tech": 99, "project": 99, "modules": 0, "projects": 0}
+	var out := {"orbit": 99, "station": 99, "moon": 99, "flights": 0, "done": 0, "tech": 99, "project": 99, "modules": 0, "projects": 0, "base": 99, "basedone": 99, "landed": 0, "pickups": 0, "goods": 0}
+	c.log_events.clear()
 	var plans: Array = STRATEGIES.map(func(t): return t.new())
 	deal(c, skill)
 	while not c.over:
 		if c.week_finished():
 			if verbose: print("  W%d: verdient %d, Geld %d, Wissen %d, Technik bis %s, gelungen %s" % [c.week, c.team.earned, c.team.money, c.team.wissen, order[0] if order.size() > 0 else "fertig", c.week_log.map(func(l): return l[1])])
 			c.next_week()
+			for k in [["base", c.team.base.open()], ["basedone", not c.team.base.finished.is_empty()], ["project", not c.team.station.finished.is_empty()]]:
+				if out[k[0]] == 99 and k[1]: out[k[0]] = c.week - 1      # über das Wochenende, mit Rover oder Frachtlinie
 			if c.over: break
-			c.decide(kinds[c.team.station.finished.size() % 5])
+			# Richtung und Ort der Mondbasis wechseln von Runde zu Runde, damit keine Strategie unbemerkt feststeckt
+			c.decide(kinds[(sd / 3 if c.plan["stage"] == "basis" else c.team.station.finished.size()) % 5], ["suedpol", "ebene", "hoehle"][sd % 3])
 			deal(c, skill)
 		var i := 0 if c.starts_left(0) >= c.starts_left(1) else 1
 		var p = c.progs[i]
 		while order.size() > 0:
+			if c.team.level(order[0]) > 0 and Parts.RESEARCH.filter(func(q): return q["id"] == order[0])[0]["costs"].size() == c.team.level(order[0]): order.pop_front(); continue      # schon geschenkt
 			var r = Parts.RESEARCH.filter(func(q): return q["id"] == order[0])[0]
 			if not c.buy(i, r): break
 			order.pop_front()
@@ -88,9 +93,11 @@ func play(skill: String, sd: int, verbose: bool) -> Dictionary:
 			if out[q[0]] == 99 and c.find(q[1])["done"] > 0: out[q[0]] = c.week
 	out["done"] = c.contracts.filter(func(k): return k["expires"] == 0 and k["done"] > 0).size()
 	out["earned"] = c.team.earned; out["modules"] = c.team.station.built().size() - 1; out["projects"] = c.team.station.finished.size()
+	out["goods"] = c.log_events.filter(func(e): return e[0] == "sell").reduce(func(sum, e): return sum + e[2]["money"], 0)
 	return out
 
 func _initialize() -> void:
+	Parts.moon = true
 	var only := OS.get_cmdline_user_args()
 	for skill in (Array(only) if only.size() > 0 else SKILL.keys()):
 		print("== ", skill); play(skill, 3, true)
@@ -98,5 +105,5 @@ func _initialize() -> void:
 		var mid := func(k: String) -> String:
 			var v: Array = all.map(func(r): return r[k]); v.sort()
 			return "%d (%d bis %d)" % [v[20], v[4], v[35]]
-		print("  40 Runden, Mitte (übliche Spanne), 99 = nie: Orbit W%s | Station W%s | Mondlandung W%s | Technik fertig W%s | Flüge %s | Meilensteine %s von 20 | verdient %s | erstes Projekt W%s | Module %s | Projekte %s" % ["orbit", "station", "moon", "tech", "flights", "done", "earned", "project", "modules", "projects"].map(func(k): return mid.call(k)))
+		print("  40 Runden, Mitte (übliche Spanne), 99 = nie: Orbit W%s | Station W%s | Mondlandung W%s | Technik fertig W%s | Flüge %s | Meilensteine %s von 20 | verdient %s | erstes Projekt W%s | Module %s | Projekte %s | Basislager W%s | Mondbasis fertig W%s | Module auf dem Mond %s | Abholungen %s | Waren verkauft für %s" % ["orbit", "station", "moon", "tech", "flights", "done", "earned", "project", "modules", "projects", "base", "basedone", "landed", "pickups", "goods"].map(func(k): return mid.call(k)))
 	quit()

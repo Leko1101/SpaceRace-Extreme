@@ -101,7 +101,7 @@ func bauplatz() -> void:
 	for a in ["p0_ok", "p1_ok"]: Input.action_release(a)
 	await frame(3); ok(st.modules.size() == 4 and st.at(Vector2i(4, 2))["type"] == "dock", "Zwei Module auf einem Feld: %s" % st.modules.size())
 	# Bauen, Name, Farbe über das Menü
-	y[0].mode = "raster"; y[0].at = Vector2i(4, 2); var money: int = main.camp.team.money; await press(0, "ok"); ok(y[0].mode == "menue", "Kein Menü"); await shot("t3_menue"); await press(0, "ok"); ok(st.is_ready("m3") and main.camp.team.money == money - 250, "Bauen über das Menü")
+	y[0].mode = "raster"; y[0].at = Vector2i(4, 2); var money: int = main.camp.team.money; await press(0, "ok"); ok(y[0].mode == "menue", "Kein Menü"); await shot("t3_menue"); await press(0, "ok"); ok(st.is_ready("m3") and main.camp.team.money == money - st.TYPES["dock"]["cost"], "Bauen über das Menü")
 	ok("m3" in main.views[1].hangar.palette_rows()[-1][1], "Modul fehlt beim anderen in der Werkstatt")
 	y[1].mode = "raster"; y[1].at = Vector2i(3, 1); await press(1, "ok"); y[1].button = 2; await press(1, "ok"); ok(y[1].mode == "name", "Namen ändern geht nicht: %s" % y[1].mode); await press(1, "up"); await shot("t4_name"); await press(1, "ok"); ok(st.at(Vector2i(3, 1))["name"] == "KABOR", "Name falsch: %s" % st.at(Vector2i(3, 1))["name"])
 	# Mit der Maus: Feld wählen, nochmal klicken, versetzen

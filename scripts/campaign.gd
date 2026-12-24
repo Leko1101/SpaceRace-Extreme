@@ -242,6 +242,7 @@ func next_week() -> Dictionary:
 	for p in team.projects.values():
 		var had := [lines.size(), made.size(), team.money, team.wissen]
 		var got: int = p.week(self, staff, lines, made)
+		check_project(-1, p)            # auch ohne neues Modul, etwa in alten Ständen mit damals höheren Zielen
 		science += got
 		shares.append({"name": p.name, "lines": lines.slice(had[0]), "made": made.slice(had[1]), "wissen": got, "bonus": [team.money - had[2], team.wissen - had[3]]})
 	team.crew.week_end(week)
@@ -1155,3 +1156,6 @@ func from_dict(d: Dictionary) -> void:
 		ready[i] = d["ready"][i]
 		progs[i].from_dict(d["players"][i])
 	Production.refresh(self)
+	# In älteren Ständen steht vielleicht noch eine Frage offen, die heute anders heißt. Dann kommt die von heute.
+	if asking() and plan["stage"] != "leute" and question().is_empty():
+		_next_stage()

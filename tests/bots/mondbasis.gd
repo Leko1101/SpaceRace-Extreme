@@ -157,3 +157,13 @@ func t_mondsturz() -> void:
 	check(c.build_module(0, "l1") == "", "Neu bauen"); a = make(stack, {}); s = a[0]; var h = s.challenges["moonbase"]; h.site = "ebene"; h.moon = c.moon_info
 	s.body = 1; s.x = 0.0; s.y = -Base.MOON; check(not h.landed(s) and s.find_payload("modul") == "l1", "Weit weg wird ausgeladen"); s.outcome = "moon"
 	check(h.result(s, {"camp": c}).any(func(l: Array) -> bool: return "zu weit weg" in l[1]), "Kein Wort in der Abrechnung"); verdict("MONDSTURZ")
+
+## Ein Meteorit legt ein Modul still, bis Sonntag. Das Projekt wird trotzdem fertig, wenn das letzte Modul landet.
+func t_mondmeteor() -> void:
+	var c := with_base("ebene", "industrie"); var b := c.team.base; b.project = {"kind": "industrie", "lead": 0, "week": 1}
+	for m in [["bergwerk", 2], ["werk", 1], ["raffinerie", 4], ["mine", 5]]: check(c.add_module(0, m[0], Vector2i(m[1], b.SITES["ebene"]["ground"][m[1]] - 1), b) == "", "Einzeichnen geht nicht: %s" % m[0])
+	check(c.add_module(0, "solar", Vector2i(3, 2), b) == "", "Solar geht nicht")
+	var last: String = b.modules[-1]["uid"]
+	for m in b.modules: if m["uid"] != last: m["state"] = "gebaut"
+	b.at(Vector2i(2, 3))["hit"] = 1; check(b.measure(b.built())["ketten"] < 2, "Der Treffer hat keine Folge")
+	b.find(last)["state"] = "bereit"; b.register(b.find(last)); c.land_module(0, last, 5.0); check(b.finished.size() == 1, "Projekt hängt wegen eines Meteoriten: %s" % [b.checklist(b.built())]); verdict("MONDMETEOR")

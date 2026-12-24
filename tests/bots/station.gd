@@ -20,9 +20,9 @@ func t_grundriss() -> void:
 	check(st.approaches("m2") == [0] and st.approaches("m1") == [], "Anflugseiten falsch: %s" % [st.approaches("m2")])
 	var plan := st.add("solar", Vector2i(2, 2)); check(st.approach(plan) == 2, "Links angebaut heißt von links kommen: %s" % st.approach(plan))
 	check(st.add("sternwarte", Vector2i(3, 1)) == "", "Sternwarte ohne Projekt")
-	# Jedes Projekt ist mit sechs bis acht Modulen zu schaffen
+	# Jedes Projekt ist mit fünf bis sieben Modulen zu schaffen
 	var plans := {
-		"forschung": [["solar", 3, 3], ["labor", 2, 2], ["sternwarte", 3, 1], ["dock", 4, 3], ["wohnen", 2, 1], ["solar", 1, 2], ["labor", 4, 1]],
+		"forschung": [["solar", 3, 3], ["labor", 2, 2], ["dock", 4, 3], ["wohnen", 2, 1], ["sternwarte", 3, 1]],
 		"industrie": [["solar", 2, 2], ["dock", 4, 2], ["tank", 5, 2], ["werk", 5, 1], ["raffinerie", 3, 1], ["dock", 3, 3], ["solar", 2, 3]],
 		"menschen": [["solar", 3, 3], ["wohnen", 2, 2], ["garten", 2, 1], ["wohnen", 3, 1], ["kuppel", 4, 2], ["dock", 5, 2]]}
 	for kind in plans:
@@ -74,6 +74,7 @@ func t_besatzung() -> void:
 
 ## Projektwahl, Bau, Gleichzeitiges, Frachtlinie, Abschluss und Speichern über mehrere Wochen.
 func t_projekt() -> void:
+	Parts.moon = false      # Regeln der Station allein, der Schalter kommt unten
 	var c := Campaign.new(21); check(c.plan["stage"] == "leute" and not c.hire(1, "bo"), "Spieler 2 darf vordrängeln")
 	for k in [[0, "juno"], [1, "bo"], [0, "sanna"], [1, "ines"]]: check(c.hire(k[0], k[1]), "Auswahl klappt nicht")
 	check(c.plan["stage"] == "planung" and c.team.crew.pilot(0, 1) == "juno" and c.team.crew.pilot(1, 1) == "bo", "Nach der Auswahl: %s" % c.plan)
@@ -81,8 +82,8 @@ func t_projekt() -> void:
 	check(c.plan["stage"] == "projekt" and not c.vote(0, "industrie") and c.vote(1, "forschung") and c.team.station.project["kind"] == "industrie", "Leitung entscheidet nicht: %s" % c.team.station.project)
 	var st := c.team.station; c.agree(0); c.agree(1)
 	check(c.add_module(0, "dock", Vector2i(4, 2)) == "" and c.add_module(1, "dock", Vector2i(4, 2)) != "" and c.add_module(1, "solar", Vector2i(2, 2)) == "", "Beide setzen aufs selbe Feld")
-	check(c.build_problem("m1") != "", "Bauen ohne Forschung"); c.team.levels["fracht"] = 1; c.team.money = 5000; c.team.goods["bauteile"] = Campaign.DELIVERY
-	check(c.build_module(0, "m1") == "" and c.team.money == 5000 - 125 and c.build_module(1, "m1") != "" and c.build_module(1, "m2") == "" and c.team.money == 5000 - 125 - 200, "Bauen kostet falsch: %d" % c.team.money)
+	c.team.levels.erase("fracht"); check(c.build_problem("m1") != "", "Bauen ohne Forschung"); c.team.levels["fracht"] = 1; c.team.money = 5000; c.team.goods["bauteile"] = Campaign.DELIVERY; var cost: Dictionary = st.TYPES
+	check(c.build_module(0, "m1") == "" and c.team.money == 5000 - cost["dock"]["cost"] / 2 and c.build_module(1, "m1") != "" and c.build_module(1, "m2") == "" and c.team.money == 5000 - cost["dock"]["cost"] / 2 - cost["solar"]["cost"], "Bauen kostet falsch: %d" % c.team.money)
 	c.progs[0].stack = ["kapsel", "m1", "tank_m", "merkur"]; c.progs[1].stack = ["kapsel", "m1", "tank_m", "merkur"]; c.team.levels["rampe"] = 3
 	c.launch(0, ["m1"]); check("fliegt gerade" in c.launch_problem(1), "Ein Modul fliegt zweimal"); check(c.remove_module(1, "m1") != "" and c.move_module(1, "m1", Vector2i(3, 1)) != "", "Fliegendes Modul lässt sich versetzen")
 	var e := Campaign.new(1); e.from_dict(JSON.parse_string(JSON.stringify(c.to_dict()))); check(e.team.station.is_ready("m1") and e.progs[0].stack == c.progs[0].stack and e.team.station.project["lead"] == 0 and e.starts_left(0) == 3, "Mitten im Flug gespeichert")
@@ -90,9 +91,9 @@ func t_projekt() -> void:
 	c.launch(1, ["m2"]); c.dock_module(0, "m1"); c.dock_module(1, "m2"); c.land(0, 900.0); c.land(1, 950.0)
 	check(st.built().size() == 3 and st.manual == 2 and c.progs[1].stack == ["kapsel", "tank_m", "merkur"] and c.line_problem() == "", "Gleichzeitig angedockt: %s" % [st.modules])
 	# Absturz: das Modul kommt zum halben Preis wieder
-	c.add_module(0, "tank", Vector2i(5, 2)); c.build_module(0, "m3"); c.lose_module("m3"); check(st.find("m3")["state"] == "plan" and st.price("m3") == 150, "Verlorenes Modul falsch")
+	c.add_module(0, "tank", Vector2i(5, 2)); c.build_module(0, "m3"); c.lose_module("m3"); check(st.find("m3")["state"] == "plan" and st.price("m3") == cost["tank"]["cost"] / 2, "Verlorenes Modul falsch")
 	# Frachtlinie bringt je Woche eins, solange Geld da ist
-	c.set_lines(0, 1); var money: int = c.team.money; var r := c.next_week(); check(st.find("m3")["state"] == "gebaut" and r["lines"].any(func(l): return l[1] == -400), "Frachtlinie: %s" % [r["lines"]])
+	c.set_lines(0, 1); var money: int = c.team.money; var r := c.next_week(); check(st.find("m3")["state"] == "gebaut" and r["lines"].any(func(l): return l[1] == -250 - cost["tank"]["cost"] / 2), "Frachtlinie: %s" % [r["lines"]])
 	check(c.team.money == money + r["total"] and r["lines"].any(func(l): return l[0].begins_with("Ines") and l[1] < 0), "Wochensumme falsch"); c.decide(); check(st.dilemma_state == "weg", "Zur Hälfte kommt kein Satellit"); c.agree(0); c.agree(1)
 	for l in [["werk", 5, 1], ["raffinerie", 3, 1], ["dock", 3, 3]]: check(c.add_module(1, l[0], Vector2i(l[1], l[2])) == "", "Setzen: %s" % [l])
 	for uid in ["m4", "m5", "m6"]: st.find(uid)["state"] = "gebaut"

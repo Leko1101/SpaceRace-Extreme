@@ -109,6 +109,9 @@ func answer(c, stage: String, choice: String, who: int) -> void:
 		"basis": c.plan["kind"] = choice
 		"ort":
 			found(choice, c.plan["kind"], who, c.week)
+			if c.team.level("beine") == 0:
+				c.team.levels["beine"] = 1
+				c.news.append([-1, "Baubeginn auf dem Mond: Die Landebeine bekommt ihr geschenkt"])
 			if kind == "menschen" and not c.team.crew.leftover().is_empty():
 				c.plan["turns"] = [who]
 			c.plan.erase("kind")
@@ -329,6 +332,11 @@ func measure(list: Array, staff := {}, crew = {}) -> Dictionary:
 	out["wissen"] = roundi(out["wissen"])
 	out["geld"] = roundi(out["geld"])
 	return out
+
+
+## Für das Projekt zählt, was gebaut ist. Ein Meteorit, der gerade etwas lahmlegt, hält es nicht auf.
+func checklist(list: Array) -> Array:
+	return super.checklist(list.map(func(m: Dictionary) -> Dictionary: return m.merged({"hit": 0}, true)))
 
 
 # --- Ankommen und Wochenende --------------------------------------------------------------

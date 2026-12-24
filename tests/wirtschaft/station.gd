@@ -1,10 +1,12 @@
 extends RefCounted
 ## So nutzt das Team die Raumstation: Grundriss nach den Projektzielen, Module bauen, fliegen und besetzen.
 const Advisor = preload("res://scripts/advisor.gd")
+const Parts = preload("res://scripts/parts.gd")
 const Campaign = preload("res://scripts/campaign.gd")
 const Skill = preload("res://tests/wirtschaft.gd")
 
-var flown := [0, 0]        # Woche, in der jeder zuletzt ein Modul geflogen hat
+const PER_WEEK := 2        # so viele Module fliegt jeder höchstens in einer Woche
+var flown := [[0, 0], [0, 0]]     # je Person: Woche und Modulflüge darin
 static var memo := {}
 
 ## Wie nah ein Grundriss an den Zielen ist. Fehlender Strom zählt dagegen.
@@ -35,7 +37,8 @@ func turn(c, i: int) -> void:
 	if st.modules.size() == st.built().size() and not st.complete():
 		var n: Array = next_module(st)
 		if not n.is_empty(): c.add_module(i, n[0], n[1])
-	for m in st.modules:
+	for m in st.modules.duplicate():
+		if m["state"] == "plan" and Parts.moon and c.parts_problem(m["uid"]) == "": c.build_from_parts(i, m["uid"]); break
 		if m["state"] == "plan" and c.team.money > c.module_price(m["uid"]) + 200: c.build_module(i, m["uid"]); break
 	if st.lines < 1 and st.manual >= 2 and c.team.money > 2500: c.set_lines(i, 1)
 	for m in st.built():
@@ -46,8 +49,8 @@ func turn(c, i: int) -> void:
 ## Wartet ein Modul, fliegt es mit, sobald die Rakete zur Station reicht und kein wertvollerer Auftrag offen ist.
 func fly(c, i: int, skill: String, score: float, out: Dictionary) -> bool:
 	var chance: float = Skill.SKILL[skill][2]; var cargo: Array = c.team.station.ready_modules()
-	if cargo.is_empty() or Advisor.best_dv(c.team, "fracht") < 2000.0 or score >= 1500.0 * chance or flown[i] == c.week: return false
-	flown[i] = c.week; var at: int = c.day(); c.launch(i, [cargo[0]]); out["flights"] += 1
+	if cargo.is_empty() or Advisor.best_dv(c.team, "fracht") < 2000.0 or score >= 1500.0 * chance or flown[i] == [c.week, PER_WEEK]: return false
+	flown[i] = [c.week, flown[i][1] + 1 if flown[i][0] == c.week else 1]; var at: int = c.day(); c.launch(i, [cargo[0]]); out["flights"] += 1
 	if randf() < chance: c.dock_module(i, cargo[0]); if c.is_open(c.find("s_station")): c.complete(i, "s_station", at)
 	else: c.lose_module(cargo[0])
 	c.progs[i].settle_flight(60000.0, {"orbit": true}); c.land(i, 0.5 * Campaign.DAY)

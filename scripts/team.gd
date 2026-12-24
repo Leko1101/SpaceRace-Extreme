@@ -13,7 +13,7 @@ const NET_SIZE := 3                 # so viele Satelliten auf ähnlicher Höhe b
 const NET_SPREAD := 0.15
 const NET_BONUS := 0.5
 ## Damit startet jede Runde: Eine zweistufige Rakete in den Orbit geht sofort.
-const START_LEVELS := {"schirm": 1, "tank_m": 1, "trenner": 1, "merkur": 1, "rampe": 2}
+const START_LEVELS := {"schirm": 1, "tank_m": 1, "trenner": 1, "merkur": 1, "rampe": 2, "fracht": 1}
 const START_MONEY := 300
 
 var money := START_MONEY

@@ -121,7 +121,7 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 - **First arrival counts.** Both may fly for the same contract, `complete()` pays once. A special part exists once: both may plan it, `item_aloft()` blocks the second launch, the forge refuses it in flight.
 - **Research in flight.** A ship gets a copy of the levels at launch, so what the partner buys never changes a flying rocket.
 - **World time** (`Campaign.time`, seconds) only moves forward. A flight starts at it and pushes it on landing.
-- **The moon landing is a milestone.** It needs `s_probe` and never counts in the same flight. The run ends after week 12 (`over`), and the save then opens the summary. Early milestones must not give legs or Luna as special parts.
+- **The moon landing is a milestone.** It needs `s_probe` and never counts in the same flight. The run ends after week 12 (`over`), and the save then opens the summary. Early milestones must not give legs or Luna as special parts, the legs come with the start of the moon base.
 - **Per-step checks.** Mission checks hang on `ship.on_step`, so they also run during time skip. Do not move them to `_process`.
 - **Precision.** `ship.gd` keeps position and velocity in separate floats (64-bit) because `Vector2` is 32-bit and jitters at moon distance.
 - **Saves are JSON**, so every number loads as a float. Convert to `int` in `from_dict`, give new fields a default, and handle old saves. Rule changes that break saves go through `"rules"` and `_upgrade()` in `campaign.gd`.
@@ -137,7 +137,7 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 - **Saves of other versions.** A save with a higher `"rules"` number is refused and stays as it is, one with a lower number is kept as `kampagne_regeln_N.json` before the upgrade. Whatever would replace a save with other rules goes through `Menu._ask()`. `tests/menues.gd -- versionen` checks it.
 - **Controls page.** `Menu.CONTROLS` lists actions, the key names come from `Controls.names()`, so they follow the real bindings. The short names in hangar, flight and result come from the same place through `Controls.labels()`, `Controls.SHORT` only lists the actions. Pass `Controls.on_pad(player)` when drawing a key: only pad buttons are round. `tests/menues.gd` checks both.
 - **Input.** Read it through `Controls` or `view.pressed()`, which ignores the key press that caused a view change. New actions need keys for both players, a pad binding and labels.
-- **Balance.** After changing costs, rewards or parts, run `wirtschaft.gd` for all three skills and compare. Baseline (72 flights): "partie" moon landing week 9, first station project week 6, "mensch" moon week 10 and a project in fewer than half of the runs. The only real measurement is 44 flights in 122 minutes of the competitive game.
+- **Balance.** After changing costs, rewards or parts, run `wirtschaft.gd` for all three skills and compare. Baseline (40 runs, medians, 72 flights, at most two project flights per person and week): "partie" station week 4, first base module week 5, moon base done week 7. "mensch" station week 7, base started week 9 in 30 of 40 runs, done in 12 of 40. "perfekt" base done week 5. Before the tuning "partie" needed until week 5 and 8, and "mensch" started the base in 25 of 40 runs. Module prices hardly change the pace, the size of the first station goal, freight from the start and the free landing legs do. The only real measurement is 44 flights in 122 minutes of the competitive game.
 
 ## Conventions
 
