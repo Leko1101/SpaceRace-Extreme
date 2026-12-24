@@ -3,6 +3,7 @@ extends RefCounted
 
 const Parts = preload("res://scripts/parts.gd")
 const Art = preload("res://scripts/art.gd")
+const Controls = preload("res://scripts/controls.gd")
 const Style = preload("res://scripts/style.gd")
 const Symbols = preload("res://scripts/symbols.gd")
 const Messages = preload("res://scripts/messages.gd")
@@ -13,6 +14,7 @@ const LEFT := 184.0                 # Breite der linken Spalte mit Rakete und Me
 const TOP := 112.0
 const BOTTOM := 128.0               # unten: Tage und Knöpfe
 const EDGE := 20.0
+const WIDE := 116.0                 # so viel Platz muss unter den Beträgen frei sein, damit die Meldungen dort stehen
 
 var view                            # player_view.gd (ohne Typ wegen gegenseitigem Laden)
 var rows: Array = []                # gezeichnete Beträge [Geld, Wissen, y] je Zeile, für den Test
@@ -38,9 +40,16 @@ func draw() -> void:
 	view.draw_rect(Rect2(Vector2.ZERO, size), Style.BACK)
 	_draw_head(size)
 	var room := Rect2(EDGE, TOP, LEFT - EDGE, size.y - TOP - BOTTOM)
-	var toasts := _draw_toasts(room)
-	_draw_rocket(Rect2(room.position, Vector2(room.size.x, minf(minf(toasts - 12.0, room.end.y) - room.position.y, 320.0))))
 	var list := Rect2(LEFT + 14.0, TOP, size.x - LEFT - 14.0 - EDGE, size.y - TOP - BOTTOM)
+	# Meldungen stehen breit unter den Beträgen. Nur bei sehr langen Listen kommen sie in die Spalte unter der Rakete.
+	# Das hängt allein an der Zahl der Zeilen, damit nichts springt, wenn eine Meldung kommt oder geht.
+	var under := list.position.y + _lines_height(list) + 18.0
+	var toasts := room.end.y + 12.0
+	if list.end.y - under >= WIDE:
+		_draw_toasts(Rect2(list.position.x, under, list.size.x, list.end.y - under), false)
+	else:
+		toasts = _draw_toasts(room, true)
+	_draw_rocket(Rect2(room.position, Vector2(room.size.x, minf(minf(toasts - 12.0, room.end.y) - room.position.y, 320.0))))
 	if view.simulation:
 		W.para(view, list.position + Vector2(0, 8), list.size.x, "Simulatorflug: zählt nicht, kostet nichts.", Style.GOLD)
 	elif view.result_lines.is_empty():
@@ -153,10 +162,21 @@ func _draw_wreck(r: Rect2, foot: float) -> void:
 		Art.piece(view, at, turn, s, ids[i], view.color)
 
 
+func _gap(r: Rect2) -> float:
+	return minf(28.0, (r.size.y - 42.0) / view.result_lines.size())
+
+
+## So hoch sind die Zeilen samt Summe.
+func _lines_height(r: Rect2) -> float:
+	if view.simulation or view.result_lines.is_empty():
+		return 30.0
+	return view.result_lines.size() * _gap(r) + 40.0
+
+
 ## Jede Zeile bleibt stehen: Bei langen Listen werden Abstand und Schrift kleiner.
 func _draw_lines(r: Rect2) -> void:
 	var lines: Array = view.result_lines
-	var gap := minf(28.0, (r.size.y - 42.0) / lines.size())
+	var gap := _gap(r)
 	var px := 17 if gap >= 23.0 else clampi(int(gap * 0.82), 10, 15)
 	var wissen_x := r.end.x
 	var geld_x := r.end.x - 74.0
@@ -200,20 +220,22 @@ func _amount(right: float, y: float, kind: String, n: int, px: int) -> float:
 	return x
 
 
-## Meldungen unten in der linken Spalte, damit sie keine Zeile verdecken. Was nicht passt, wartet.
-func _draw_toasts(r: Rect2) -> float:
+## Meldungen, das Wichtigste zuerst. Was nicht passt, wartet und rückt nach.
+## column: unten in der linken Spalte, darüber bleibt Platz für die Rakete. Sonst von oben nach unten. Gibt die Oberkante zurück.
+func _draw_toasts(r: Rect2, column: bool) -> float:
 	var shown: Array = []
-	var y := r.end.y
+	var used := 0.0
 	for m in view.messages.ordered():
 		var h := ThemeDB.fallback_font.get_multiline_string_size(Messages.label(m).replace(" €", char(0xa0) + "€"), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0, Style.SMALL).y + 14.0
-		m["visible"] = shown.is_empty() or y - h > r.position.y + 150.0
+		m["visible"] = shown.is_empty() or used + h <= r.size.y - (150.0 if column else 0.0)
 		if m["visible"]:
-			y -= h
+			used += h
 			shown.append(m)
-	var at := y
+	var top := r.end.y - used if column else r.position.y
+	var at := top
 	for m in shown:
 		at += W.toast(view, Vector2(r.position.x, at), r.size.x, Messages.label(m), view.color, clampf(m["left"], 0.0, 1.0)) + 4.0
-	return y
+	return top
 
 
 func _draw_buttons(size: Vector2) -> void:
@@ -225,6 +247,6 @@ func _draw_buttons(size: Vector2) -> void:
 		var kw := W.key_width(l[b[0]])
 		var w := kw + 10.0 + W.text_width(b[1], Style.MEDIUM)
 		W.card(view, r, false, Style.PANEL, Color(view.color, 0.7))
-		W.key(view, Vector2(r.get_center().x - w * 0.5, r.position.y + 10.0), l[b[0]])
+		W.key(view, Vector2(r.get_center().x - w * 0.5, r.position.y + 10.0), l[b[0]], 1.0, Controls.on_pad(view.player))
 		W.text(view, Vector2(r.get_center().x - w * 0.5 + kw + 10.0, r.position.y + 27.0), b[1], Style.MEDIUM)
 		x += wide + 12.0
