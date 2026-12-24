@@ -474,11 +474,11 @@ func _draw_calendar(camp: Campaign) -> void:
 			draw_rect(r.grow(-1.0), view.color, false, 2.5)
 		if d == int(floorf(camp.clocks[1 - p] + 0.0001)) - first:
 			Widgets.player_sign(self, Vector2(r.end.x - 12.0, r.end.y - 12.0), 5.0, 1 - p)
-	var line := "Jeder Start kostet einen Tag. Noch %d Starts diese Woche." % camp.starts_left(p)
+	var line := "Jeder Start kostet einen Tag. Noch %d Start%s diese Woche." % [camp.starts_left(p), "" if camp.starts_left(p) == 1 else "s"]
 	if over:
 		line = "Deine Woche ist vorbei. Montag geht es weiter, sobald Spieler %d fertig ist." % (2 - p)
 	elif camp.starts_today(p) > 1:
-		line = "Heute 2 Starts möglich (Bodencrew). Noch %d Starts diese Woche." % camp.starts_left(p)
+		line = "Heute 2 Starts möglich (Bodencrew). Noch %d Start%s diese Woche." % [camp.starts_left(p), "" if camp.starts_left(p) == 1 else "s"]
 	elif camp.starts_left(p) == 1:
 		line = "Letzter Start dieser Woche. Lange Flüge enden spätestens am Sonntag."
 	Widgets.text(self, Vector2(M, 104), line, Style.SMALL)

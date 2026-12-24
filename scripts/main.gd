@@ -328,7 +328,8 @@ func save_info(path: String) -> String:
 	if data.is_empty():
 		return ""
 	var when: String = data.get("saved", "")
-	return "Woche %d, %d Minuten gespielt" % [int(data["campaign"]["week"]), int(float(data.get("time", 0.0)) / 60.0)] + (", %s.%s. %s" % [when.substr(8, 2), when.substr(5, 2), when.substr(11, 5)] if when.length() >= 16 else "")
+	var minutes := int(float(data.get("time", 0.0)) / 60.0)
+	return "Woche %d, %d Minute%s gespielt" % [int(data["campaign"]["week"]), minutes, "" if minutes == 1 else "n"] + (", %s.%s. %s" % [when.substr(8, 2), when.substr(5, 2), when.substr(11, 5)] if when.length() >= 16 else "")
 
 
 func load_game() -> bool:
