@@ -3,6 +3,7 @@ extends Control
 
 const Parts = preload("res://scripts/parts.gd")
 const Ship = preload("res://scripts/ship.gd")
+const Bodies = preload("res://scripts/bodies.gd")
 const Campaign = preload("res://scripts/campaign.gd")
 const Mission = preload("res://scripts/mission.gd")
 const Controls = preload("res://scripts/controls.gd")
@@ -189,7 +190,7 @@ func _fly(delta: float) -> void:
 				view.toast("Triebwerk zündet nicht! %s nochmal drücken" % view.labels()["ok"], 5.0, Messages.ANTWORT)
 				view.sound("click")
 			"chute": view.toast("Fallschirm bereit: öffnet unter %d m/s" % int(ship.segs[0]["chute_speed"]))
-			"soi": view.toast("Im Einflussbereich: " + Ship.NAMES[ship.body])
+			"soi": view.toast("Im Einflussbereich: " + Bodies.LIST[ship.body]["name"])
 			"dock_station":
 				view.toast("Fracht übergeben!" if view.simulation else view.camp.deliver(view.player), 7.0)
 				view.sound("buy")
@@ -238,7 +239,7 @@ func _fly(delta: float) -> void:
 	if predict_timer <= 0.0:
 		predict_timer = 0.25
 		ship.predict()
-		if ship.body == 0 and ship.altitude() < 80000.0 and spot_targets().size() > 0:
+		if Bodies.is_home(ship.body) and ship.altitude() < 80000.0 and spot_targets().size() > 0:
 			forecast = ship.landing_forecast()
 			view.mission.landing = forecast
 	if ship.outcome in ["crash", "moon"]:
@@ -304,7 +305,7 @@ func _move_dropped(delta: float) -> void:
 		ship.dropped.clear()
 	for d in ship.dropped:
 		var r := sqrt(d["x"] * d["x"] + d["y"] * d["y"])
-		var g: float = -Ship.MU[ship.body] / (r * r * r)
+		var g: float = -Bodies.mu(ship.body) / (r * r * r)
 		d["life"] -= delta
 		d["vx"] += g * d["x"] * delta
 		d["vy"] += g * d["y"] * delta
@@ -440,7 +441,7 @@ func _draw_close() -> void:
 		camx = st[0] + mid.x
 		camy = st[1] + mid.y
 	var camr := sqrt(camx * camx + camy * camy)
-	var big_r: float = Ship.RADIUS[body]
+	var big_r: float = Bodies.radius(body)
 	var arc_pos := (PI / 2.0 - up) * big_r
 	var top := c.y + (camr - big_r) * s
 	world.draw_back(ship, c, top, s)
@@ -448,7 +449,7 @@ func _draw_close() -> void:
 		_draw_wind(up, air)
 	world.draw_ground(ship, c, camr, top, s)
 	world.draw_rain()
-	if body == 0 and alt < 60000.0:
+	if Bodies.is_home(body) and alt < 60000.0:
 		_draw_spots(c, top, arc_pos, s)
 
 	var cam := [camx, camy, ux, uy, s, c]
@@ -458,7 +459,7 @@ func _draw_close() -> void:
 		var pos := _to_screen(d["x"] + cos(d["ang"]) * h, d["y"] + sin(d["ang"]) * h, camx, camy, ux, uy, s, c)
 		Art.rocket(self, pos, -angle_difference(up, d["ang"]), s, [d["seg"]], 0.0, 0.0, view.color)
 
-	if ship.body == 0:
+	if Bodies.is_home(ship.body):
 		for id in ship.targets.slice(1):
 			var rel := ship.target_relative(id)
 			if rel[4] * s < size.y and (id != "notruf" or view.camp.claimed_by("notruf") < 0):
@@ -505,7 +506,7 @@ func _draw_close() -> void:
 		return
 	if ship.outcome == "" and ship.speed() > 2.0:
 		_arrow(c, -angle_difference(up, atan2(ship.vy, ship.vx)) - PI / 2.0, 150.0, GOOD, "")
-	if ship.outcome == "" and ship.target != "mond" and ship.body == 0:
+	if ship.outcome == "" and ship.target != "mond" and Bodies.is_home(ship.body):
 		var rel := ship.target_relative(ship.target)
 		if framed:
 			# Ziel im Bild: Abstand direkt darunter statt Pfeil
@@ -710,15 +711,15 @@ func _draw_map() -> void:
 	var ship: Ship = view.ship
 	draw_rect(Rect2(Vector2.ZERO, size), Style.SPACE)
 	world.draw_stars(0.0)
-	var reach: float = Ship.RADIUS[ship.body] * 1.4
-	for p in (ship.path_moon if ship.body == 1 else ship.path_earth):
+	var reach: float = Bodies.radius(ship.body) * 1.4
+	for p in (ship.path_earth if Bodies.is_home(ship.body) else ship.path_moon):
 		reach = maxf(reach, p.length())
-	if ship.body == 0:
+	if Bodies.is_home(ship.body):
 		if ship.target != "mond":
 			reach = maxf(reach, Ship.TARGETS[ship.target]["r"] * 1.05)
-		elif reach > Ship.MOON_DIST * 0.4:
-			reach = maxf(reach, Ship.MOON_DIST * 1.05)
-	reach = minf(reach, Ship.MOON_DIST * 1.3)
+		elif reach > Bodies.dist(Bodies.MOND) * 0.4:
+			reach = maxf(reach, Bodies.dist(Bodies.MOND) * 1.05)
+	reach = minf(reach, Bodies.dist(Bodies.MOND) * 1.3)
 	var room := map_low - map_top
 	var want := minf(size.x, room) * 0.46 / reach * map_zoom
 	map_scale = exp(lerpf(log(map_scale), log(want), 0.2))
@@ -727,16 +728,16 @@ func _draw_map() -> void:
 	var focus := Vector2(ship.x, ship.y) * follow + map_pan
 	var c := Vector2(size.x * 0.5, map_top + room * 0.5) + Vector2(-focus.x, focus.y) * s
 
-	if ship.body == 0:
+	if Bodies.is_home(ship.body):
 		# Lufthülle bis zur Grenze zum Weltraum, nach innen dichter
 		_air_ring(c, s)
-		_ring(c, (Ship.RADIUS[0] + Ship.ATMO) * s, Color(Style.AIR_GLOW, 0.3))
-		world.disc(c, Ship.RADIUS[0] * s, Tex.earth())
+		_ring(c, (Bodies.radius(Bodies.ERDE) + Bodies.atmo(Bodies.ERDE)) * s, Color(Style.AIR_GLOW, 0.3))
+		world.disc(c, Bodies.radius(Bodies.ERDE) * s, Tex.earth())
 		var moon := Ship.moon_state(ship.now())
-		_ring(c, Ship.MOON_DIST * s, Color(1, 1, 1, 0.15))
+		_ring(c, Bodies.dist(Bodies.MOND) * s, Color(1, 1, 1, 0.15))
 		var mp := c + Vector2(moon[0], -moon[1]) * s
-		world.disc(mp, maxf(Ship.RADIUS[1] * s, 3.0), Tex.moon())
-		_ring(mp, Ship.MOON_SOI * s, Color(1, 1, 1, 0.2))
+		world.disc(mp, maxf(Bodies.radius(Bodies.MOND) * s, 3.0), Tex.moon())
+		_ring(mp, Bodies.soi(Bodies.MOND) * s, Color(1, 1, 1, 0.2))
 		_draw_contract_rings(c, s)
 		_draw_sats(c, s)
 		for id in ship.targets.slice(1):
@@ -756,19 +757,19 @@ func _draw_map() -> void:
 		var window := ship.window_time() if ship.computer_level() >= 2 else INF
 		if window < INF:
 			var o := ship.orbit()
-			var r1: float = (o[0] + o[1]) * 0.5 + Ship.RADIUS[0]
-			var a := atan2(ship.y, ship.x) - sqrt(Ship.MU[0] / (r1 * r1 * r1)) * window
+			var r1: float = (o[0] + o[1]) * 0.5 + Bodies.radius(Bodies.ERDE)
+			var a := atan2(ship.y, ship.x) - sqrt(Bodies.mu(Bodies.ERDE) / (r1 * r1 * r1)) * window
 			var bp := c + Vector2(cos(a), -sin(a)) * r1 * s
 			draw_arc(bp, 7.0, 0, TAU, 24, CONTOUR, 6.5)
 			draw_arc(bp, 7.0, 0, TAU, 24, TEXT, 2.5)
 			Widgets.plate(self, bp + Vector2(12, -11), "hier zünden")
 		if not ship.encounter.is_empty():
 			var ep := c + Vector2(ship.encounter[0], -ship.encounter[1]) * s
-			_circle(ep, maxf(Ship.RADIUS[1] * s, 3.0), Color(1, 1, 1, 0.35))
-			_ring(ep, Ship.MOON_SOI * s, GOOD, true)
+			_circle(ep, maxf(Bodies.radius(Bodies.MOND) * s, 3.0), Color(1, 1, 1, 0.35))
+			_ring(ep, Bodies.soi(Bodies.MOND) * s, GOOD, true)
 			_path(ship.path_moon, ep, s, GOOD)
 	else:
-		world.disc(c, Ship.RADIUS[1] * s, Tex.moon())
+		world.disc(c, Bodies.radius(Bodies.MOND) * s, Tex.moon())
 		_draw_contract_rings(c, s)
 		_draw_sats(c, s)
 		_path(ship.path_moon, c, s, view.color, true)
@@ -786,7 +787,7 @@ func _draw_sats(c: Vector2, s: float) -> void:
 		if int(o[0]) != view.ship.body:
 			continue
 		var col: Color = Style.PLAYERS[int(o[4])]
-		_ring(c, (Ship.RADIUS[view.ship.body] + o[1]) * s, Color(col, 0.22))
+		_ring(c, (Bodies.radius(view.ship.body) + o[1]) * s, Color(col, 0.22))
 		var st := _sat_state(o)
 		var at := c + Vector2(st[0], -st[1]) * s
 		draw_rect(Rect2(at - Vector2(7.0, 2.5), Vector2(14, 5)), CONTOUR)
@@ -795,7 +796,7 @@ func _draw_sats(c: Vector2, s: float) -> void:
 
 
 func _sat_state(o: Array) -> Array:
-	return Ship.circle_state(int(o[0]), Ship.RADIUS[int(o[0])] + o[1], o[3], view.ship.now())
+	return Ship.circle_state(int(o[0]), Bodies.radius(int(o[0])) + o[1], o[3], view.ship.now())
 
 
 ## Zielbahnen angehefteter Satellitenaufträge.
@@ -805,14 +806,14 @@ func _draw_contract_rings(c: Vector2, s: float) -> void:
 		if k.is_empty() or k["type"] != "sat" or not view.camp.is_open(k) or k["body"] != view.ship.body:
 			continue
 		for h in [k["lo"], k["hi"]]:
-			_ring(c, (Ship.RADIUS[view.ship.body] + h) * s, Color(GOLD, 0.5), true)
+			_ring(c, (Bodies.radius(view.ship.body) + h) * s, Color(GOLD, 0.5), true)
 
 
 ## Weicher Verlauf vom Weltraum bis zum Boden, stark vergrößert nur der sichtbare Bogen.
 func _air_ring(c: Vector2, s: float) -> void:
 	const STEPS := 6
 	var a := (size / 2.0 - c).angle()
-	var span := minf(size.length() * 1.5 / (Ship.RADIUS[0] * s), PI)
+	var span := minf(size.length() * 1.5 / (Bodies.radius(Bodies.ERDE) * s), PI)
 	var pts := PackedVector2Array()
 	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
@@ -820,7 +821,7 @@ func _air_ring(c: Vector2, s: float) -> void:
 		var dir := Vector2.from_angle(a + span * (i / 48.0 - 1.0))
 		for k in STEPS + 1:
 			var deep := float(k) / STEPS
-			pts.append(c + dir * (Ship.RADIUS[0] + Ship.ATMO * (1.0 - deep)) * s)
+			pts.append(c + dir * (Bodies.radius(Bodies.ERDE) + Bodies.atmo(Bodies.ERDE) * (1.0 - deep)) * s)
 			cols.append(Color(Style.SKY, 1.0 - pow(0.955, 12.0 * deep)))
 			if i > 0 and k > 0:
 				var n := i * (STEPS + 1) + k
@@ -893,7 +894,7 @@ func tracked() -> Array:
 	if not pinned.is_empty():
 		return pinned
 	open = open.filter(func(c: Dictionary) -> bool: return c["id"] != "moon")
-	var space: bool = not view.ship.in_atmosphere() or view.ship.body == 1
+	var space: bool = not view.ship.in_atmosphere() or not Bodies.has_air(view.ship.body)
 	open.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var away: bool = a["type"] in SPACE_TYPES
 		if space and away != (b["type"] in SPACE_TYPES):

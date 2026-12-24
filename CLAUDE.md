@@ -78,6 +78,7 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 | `player_view.gd` | One screen half, switches between `hangar`, `flug` and `ergebnis`, starts and settles flights |
 | `hangar.gd` / `flight.gd` | Workshop, lab, contracts, market and forge tabs / flight view, map and camera |
 | `world.gd` / `craft.gd` | Sky, horizon, ground, moon and re-entry glow of the close view / station, wreck and rescue ship. Both draw on `flight`, before the rocket |
+| `bodies.gd` | Table of celestial bodies. The views ask it (`has_air()`, `is_home()`, `"craters"`), never for a body number. Mars, asteroid and Sun are data only so far |
 | `textures.gd` | Clouds, craters, earth and moon map, computed once in a background thread. `biome()` gives the ground colour for the map and the flight |
 | `effects.gd` | Smoke, moon dust, explosion, second life ring, flag, landing title. Reads the flight, never changes it |
 | `hud.gd` | Flight display: instruments, contracts, messages, key help per flight phase. Draws on `flight.panel`, its own layer above the world |

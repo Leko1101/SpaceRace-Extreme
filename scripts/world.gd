@@ -7,6 +7,7 @@ extends RefCounted
 
 const Parts = preload("res://scripts/parts.gd")
 const Ship = preload("res://scripts/ship.gd")
+const Bodies = preload("res://scripts/bodies.gd")
 const Style = preload("res://scripts/style.gd")
 const Tex = preload("res://scripts/textures.gd")
 
@@ -32,6 +33,8 @@ var alt := 0.0
 var turn := 0.0                     # Ort als Winkel ab der Rampe im Uhrzeigersinn
 var arc := 0.0                      # derselbe Ort in Metern
 var body := 0
+var place: Dictionary = Bodies.LIST[0]
+var airy := true                    # hat dieser Himmelskörper Luft?
 var radius := 100000.0
 var line := 0.0                     # Bildhöhe des Horizonts in der Mitte
 var bend := 1000.0                  # sichtbarer Radius des Horizonts
@@ -76,11 +79,11 @@ func step(delta: float) -> void:
 	var ship: Ship = view.ship
 	var up := ship.up_angle()
 	var high := ship.altitude()
-	var goal := 1.0 if ship.body == 0 and _stormy(ship) else 0.0
+	var goal := 1.0 if Bodies.LIST[ship.body]["biome"] and _stormy(ship) else 0.0
 	if fresh or delta <= 0.0:
 		storm = goal
 	else:
-		var moved := absf(angle_difference(last_up, up)) * Ship.RADIUS[ship.body] + absf(high - last_alt)
+		var moved := absf(angle_difference(last_up, up)) * Bodies.radius(ship.body) + absf(high - last_alt)
 		flow = lerpf(flow, minf(moved / delta, 300000.0), 1.0 - exp(-10.0 * delta))
 		storm = move_toward(storm, goal, delta * 0.4)
 	fresh = false
@@ -112,18 +115,20 @@ func draw_back(ship: Ship, c: Vector2, top: float, s: float) -> void:
 	h = flight.size.y
 	alt = maxf(ship.altitude(), 0.0)
 	body = ship.body
-	radius = Ship.RADIUS[body]
+	place = Bodies.LIST[body]
+	airy = Bodies.has_air(body)
+	radius = Bodies.radius(body)
 	var up := ship.up_angle()
 	turn = wrapf(PI / 2.0 - up, -PI, PI)
 	arc = turn * radius
-	space = smoothstep(8000.0, 20000.0, alt) if body == 0 else 1.0
+	space = smoothstep(8000.0, 20000.0, alt) if airy else 1.0
 	var q := alt / radius
 	var sunk := clampf(log(maxf(q, 0.1) / 0.1) / log(40.0), 0.0, 1.0)
 	line = minf(top, h * (HORIZON + (1.06 - HORIZON) * pow(sunk, 1.2)))
 	bend = minf(h * 3.6 * pow(0.2 / maxf(q, 0.0001), 0.6), 200000.0)
 	var high := Style.SPACE
 	haze = Style.SPACE
-	if body == 0:
+	if airy:
 		var sky := _sky(alt)
 		high = sky[0]
 		haze = sky[1]
@@ -131,12 +136,12 @@ func draw_back(ship: Ship, c: Vector2, top: float, s: float) -> void:
 	var dark := 1.0 - clampf(high.get_luminance() * 4.5, 0.0, 1.0)
 	if dark > 0.0:
 		draw_stars(up, dark)
-	if body == 1:
+	if place["parent"] == Bodies.ERDE:
 		_draw_earth(ship, up)
 	if sunk < 1.0:
 		_draw_floor()
 		_draw_marks()
-	if body == 0:
+	if place["biome"]:
 		_draw_sky_clouds()
 		_ridge(0.03, 46.0, 20.0, 74.0, near.lerp(haze, 0.72), 1.0 - smoothstep(1500.0, 5000.0, alt), 3)
 		_ridge(0.075, 34.0, 8.0, 34.0, near.lerp(haze, 0.55), 1.0 - smoothstep(1000.0, 3500.0, alt), 8)
@@ -185,16 +190,17 @@ func _sag(x: float) -> float:
 func _draw_floor() -> void:
 	var edge: Color
 	var middle: Color
-	if body == 0:
+	if place["biome"]:
 		var ground: Color = Tex.biome(turn).darkened(0.35 * storm)
 		near = ground.lerp(haze, lerpf(0.3, 0.55, smoothstep(300.0, 8000.0, alt)) * (1.0 - space))
 		near = near.lerp(ground.darkened(0.45).lerp(Style.SEA_DEEP, 0.3), space)
 		edge = near.lerp(haze, 0.75).lerp(Style.AIR_GLOW.darkened(0.25), space)
 		middle = near.lerp(haze, 0.35).lerp(Style.SEA_DEEP, space)
 	else:
-		near = Style.MARE.darkened(0.42)
-		edge = Style.MARE.darkened(0.2)
-		middle = Style.MARE.darkened(0.36)
+		var far: Color = place["far"]
+		near = far.darkened(0.42)
+		edge = far.darkened(0.2)
+		middle = far.darkened(0.36)
 	var reach := minf(w * 0.5, bend * 0.999)
 	var xs := []
 	var rows := [[], [], [], []]
@@ -209,7 +215,7 @@ func _draw_floor() -> void:
 		rows[1].append(y + 3.0)
 		rows[2].append(y + 34.0)
 		rows[3].append(maxf(y + 35.0, h + 4.0))
-	if body == 0 and space > 0.0:
+	if airy and space > 0.0:
 		_grid(xs, [sky, rows[0]], [Color(Style.AIR_GLOW, 0.0), Color(Style.AIR_GLOW, 0.5 * space)])
 	_grid(xs, rows, [edge, edge, middle, near])
 
@@ -244,7 +250,7 @@ func _draw_marks() -> void:
 			var wide := cell * scale * (0.35 + 0.5 * ((r >> 16) % 100) / 100.0)
 			var tall := wide * clampf(dy / LENS * 1.3, 0.04, 0.5)
 			var rect := Rect2(w * 0.5 + x - wide * 0.5, line + _sag(x) + dy - tall * 0.5, wide, tall)
-			if body == 1:
+			if place["craters"]:
 				flight.draw_texture_rect_region(Tex.sheet(), rect, Tex.CRATER, Color(1, 1, 1, a * 0.8))
 			else:
 				var tint := near.darkened(0.4) if r % 2 == 0 else near.lightened(0.22)
@@ -279,7 +285,7 @@ func _ridge(scale: float, pitch: float, low: float, tall: float, col: Color, alp
 		xs.append(w * 0.5 + x)
 		crest.append(y - (low + (tall - low) * (big * 0.75 + _height(i, count, salt + 50) * 0.25)) * shrink)
 		foot.append(y)
-	_grid(xs, [crest, foot], [Color(col, alpha), Color(col.lerp(haze if body == 0 else near, 0.35), alpha)])
+	_grid(xs, [crest, foot], [Color(col, alpha), Color(col.lerp(haze if airy else near, 0.35), alpha)])
 
 
 ## Bildhöhe einer Ebene mit diesen Pixeln je Meter: am Boden auf der Bodenlinie, beim Steigen sinkt sie nach unten.
@@ -428,7 +434,7 @@ func _draw_clouds(c: Vector2, s: float) -> void:
 ## Regen am Sturmtag, vor der Landschaft und hinter der Rakete.
 func draw_rain() -> void:
 	var a := storm * (1.0 - smoothstep(6000.0, 9000.0, alt))
-	if body != 0 or a <= 0.01:
+	if not place["biome"] or a <= 0.01:
 		return
 	var pts := PackedVector2Array()
 	# kurz, dicht und immer gleich schräg, anders als die langen Tempostreifen in Flugrichtung
@@ -486,7 +492,7 @@ func disc(pos: Vector2, r: float, tex: Texture2D, col := Color.WHITE) -> void:
 func draw_ground(ship: Ship, c: Vector2, camr: float, top: float, s: float) -> void:
 	if top >= h + 40.0:
 		return
-	var ground: Color = Tex.biome(turn).darkened(0.35 * storm) if body == 0 else Style.MOON_GROUND
+	var ground: Color = Tex.biome(turn).darkened(0.35 * storm) if place["biome"] else place["ground"]
 	var half := w / s * 0.5
 	var xs := []
 	var rows := [[], [], [], []]
@@ -500,7 +506,7 @@ func draw_ground(ship: Ship, c: Vector2, camr: float, top: float, s: float) -> v
 		rows[2].append(y + 90.0)
 		rows[3].append(maxf(h, y + 90.0) + 300.0)
 	_grid(xs, rows, [ground.lightened(0.28), ground.lightened(0.04), ground.darkened(0.14), ground.darkened(0.4)])
-	if body == 1:
+	if place["craters"]:
 		for tier in 5:
 			_draw_craters(14.0 * pow(4.5, tier), top, s, tier)
 	else:
@@ -677,6 +683,6 @@ func draw_bow(ship: Ship, c: Vector2, a: float, long: float, wide: float) -> voi
 
 
 func heat_of(ship: Ship) -> float:
-	if ship.body != 0 or ship.air() <= 0.0:
+	if not Bodies.has_air(ship.body) or ship.air() <= 0.0:
 		return 0.0
 	return pow(clampf(Ship.heating(ship.speed(), ship.air(), false, ship.vertical_speed() > 0.0) * 9.0, 0.0, 1.0), 0.75)
