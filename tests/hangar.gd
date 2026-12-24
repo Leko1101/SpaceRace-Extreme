@@ -89,6 +89,7 @@ func run() -> void:
 		elif only[0] == "wege":
 			for kind in 3: await ways(kind)
 		elif only[0] == "team": await shared()
+		elif only[0] == "plaetze": await sites()
 		else: await monkeys()
 		print("%s: %d Prüfungen, %d Fehler" % [only[0], checks, errors]); quit(1 if errors > 0 else 0); return
 	for px in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
@@ -104,6 +105,8 @@ func run() -> void:
 	print("Texte gemessen, ", errors, " Fehler")
 	await shared()
 	print("Gemeinsame Käufe geprüft, ", errors, " Fehler")
+	await sites()
+	print("Bauplätze geprüft, ", errors, " Fehler")
 	await monkeys()
 	print("%d Prüfungen, %d Fehler" % [checks, errors])
 	quit(1 if errors > 0 else 0)
@@ -177,6 +180,41 @@ func ways(kind: int) -> void:
 		for k in 20: await tap("p%d_down" % p)
 		ok(h.on_launch, n + "aus dem Stapel zum Startknopf")
 		for t in 7: h.set_tab(t); await tap("p%d_tab_next" % p); ok(h.tab == (t + 1) % 7, n + "Reiter")
+
+## Alle sieben Projekte haben einen Bauplatz: Die Reiter bleiben lesbar, umgeschaltet wird mit Tasten und Maus, jeder für sich.
+func sites() -> void:
+	await setup(2)
+	var keys: Array = main.camp.team.projects.keys()
+	var before: Dictionary = Parts.playable.duplicate()
+	for v in main.views:
+		v.hangar.set_tab(5); ok(v.hangar.tabs["sites"].open() == ["station"], "Bauplätze ohne passenden Editor")
+		var y = preload("res://tests/attrappen/bauplatz.gd").new()
+		y.hangar = v.hangar; v.hangar.tabs["sites"].yard = y
+	for k in keys:
+		Parts.playable[k] = true
+		if main.camp.team.projects[k].modules.is_empty(): main.camp.team.projects[k].modules = [{"uid": "x1"}]
+	await drawn()
+	for v in main.views:
+		var h = v.hangar
+		var s = h.tabs["sites"]
+		var p := "p%d_" % v.player
+		ok(s.open() == keys and h.TABS.size() == 7, "Nicht alle Bauplätze offen: %s" % [s.open()])
+		for name in h.TABS + (["Bauplätze"] as Array[String]): ok(W.text_width(name, 14) <= (h.size.x - 24.0) / h.TABS.size() - 8.0, "Reiter zu schmal für " + name)
+		for k in keys: ok(W.text_width(s.title(k), 14) <= h.hits[7 + keys.find(k)][0].size.x - 6.0, "Bauplatz zu schmal für " + s.title(k))
+		for k in keys.size():
+			ok(s.site == keys[k] and s.yard.site == keys[k], "Umschalten auf %s zeigt %s" % [keys[k], s.site]); await tap(p + "slot_next")
+		ok(s.site == "station", "Umschalten läuft nicht reihum")
+		s.yard.mode = "greifen"; s.yard.held = "m1"; await tap(p + "slot_next"); ok(s.site == "station", "Umschalten verliert das getragene Modul"); s.yard.mode = "raster"
+		ok(W.keys_layout(h.help_entries(), h.size.x - 24.0)[-1] <= 2, "Tastenhilfe zu lang mit Bauplätzen")
+	var h = main.views[0].hangar
+	await drawn()
+	for k in keys.size():
+		await click(h, h.hits[7 + k][0].get_center()); await frame(1); ok(h.tabs["sites"].site == keys[k] and main.views[1].hangar.tabs["sites"].site == "station", "Klick auf Bauplatz %s" % keys[k]); await drawn()
+	if OS.get_environment("SHOTS") != "": await drawn(); root.get_texture().get_image().save_png(OS.get_environment("SHOTS") + "/bauplaetze.png")
+	# Neues Spiel und Verschwinden eines Projekts führen zurück zur Station
+	Parts.playable[keys[-1]] = false; await drawn(); await frame(2); ok(h.tabs["sites"].site == "station", "Bauplatz ohne Projekt bleibt offen")
+	Parts.playable = before
+	for v in main.views: v.hangar.reset(); v.hangar.tabs["sites"].yard = v.hangar.Yard.new(); v.hangar.yard.hangar = v.hangar
 
 ## Die längsten Texte passen in ihre Felder.
 func texts() -> void:

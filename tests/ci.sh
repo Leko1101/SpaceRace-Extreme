@@ -67,6 +67,7 @@ teile() {
 		schirm blind hangar wild
 		schirm bild hangar texte
 		schirm blind hangar team
+		schirm blind hangar plaetze
 	ENDE
 	# Jede Datei in tests/ui/ ist ein Test. Die Zeile "## lauf: takt bild" darin bestimmt die Art, ohne sie gilt "takt blind".
 	for f in tests/ui/*.gd; do

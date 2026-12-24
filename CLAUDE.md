@@ -44,7 +44,7 @@ python3 tools/auswertung.py       # report on the latest session, --alle for all
 UI tests drive the real scene, so they need a display and open windows. `tests/alle.sh` runs several side by side, each with its own data folder, and exits 1 on failure:
 
 ```bash
-tests/alle.sh ORDNER "hangar klicks0" "hangar klicks1" "hangar klicks2" "hangar wege" "hangar wild" "hangar team" "hangar texte"
+tests/alle.sh ORDNER "hangar klicks0" "hangar klicks1" "hangar klicks2" "hangar wege" "hangar wild" "hangar team" "hangar plaetze" "hangar texte"
 tests/alle.sh ORDNER "hoehepunkte summen" "hoehepunkte viele" "hoehepunkte verfliegen" "hoehepunkte haelften zufall" "hoehepunkte eingaben" "hoehepunkte woche"
 tests/alle.sh ORDNER "menues wege" "menues neu" "menues versionen" "menues rest" "menues verteilung"
 tests/alle.sh ORDNER "station besprechung" "station bauplatz" "station besatzung" "station andocken"   # people, editor, crew, both docking at once
@@ -76,7 +76,8 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 |---|---|
 | `main.gd` | Split screen, state machine (`titel, spiel, bericht, auswahl, bilanz, pause`), save and load |
 | `player_view.gd` | One screen half, switches between `hangar`, `flug` and `ergebnis`, starts and settles flights |
-| `hangar.gd` / `flight.gd` | Workshop, lab, contracts, market and forge tabs / flight view, map and camera |
+| `hangar.gd` / `flight.gd` | Tab bar, calendar, messages and key help between flights / flight view, map and camera |
+| `tabs/` | One file per hangar tab with `step`, `draw`, `help` and `hint`, listed in `tabs/index.gd`. `sites.gd` holds all building sites and switches between them. `hangar.tabs["lab"]` reaches a tab |
 | `world.gd` / `craft.gd` | Sky, horizon, ground, moon and re-entry glow of the close view / station, wreck and rescue ship. Both draw on `flight`, before the rocket |
 | `bodies.gd` | Table of celestial bodies. The views ask it (`has_air()`, `is_home()`, `"craters"`), never for a body number. Mars, asteroid and Sun are data only so far |
 | `textures.gd` | Clouds, craters, earth and moon map, computed once in a background thread. `biome()` gives the ground colour for the map and the flight |
@@ -123,7 +124,7 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 - **Saves are JSON**, so every number loads as a float. Convert to `int` in `from_dict`, give new fields a default, and handle old saves. Rule changes that break saves go through `"rules"` and `_upgrade()` in `campaign.gd`.
 - **Special parts** have their own uid and live in `Parts.special`. Use `Parts.part(id)` and `Parts.base_of(id)`, not `Parts.PARTS[id]`, for anything in a player's stack.
 - **Circular loading.** `hangar`, `flight`, `menu` and `draft` hold `view` or `main` untyped on purpose.
-- **Hangar layout.** Each view adds its hit areas to `hits` while drawing, and `lab_layout()` is the one source for picture, mouse and movement in the lab. Messages, hold bars and hints share the strip above the key help, so nothing covers content.
+- **Hangar layout.** Each view adds its hit areas to `hits` while drawing, and `lab_layout()` in `tabs/lab.gd` is the one source for picture, mouse and movement in the lab. Messages, hold bars and hints share the strip above the key help, so nothing covers content.
 - **Contract names.** The board always shows the full name, `Widgets.slim()` narrows only the longest. The fullest board has four weekly contracts, thirteen milestones and the moon. `tests/hangar.gd` checks every name, the gaps and overlaps on it.
 - **Settlement sum.** `view.earned` adds up the lines of this flight, because the shared account also moves through the partner. Every credit needs a line, `tests/hoehepunkte.gd` checks that both settlements together equal the change of the account.
 - **Effects.** They use their own random generator, stay in their half and never hold input. Shaking moves only `flight`, not `flight.panel`.
