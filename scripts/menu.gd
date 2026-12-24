@@ -15,6 +15,7 @@ const DIM := Style.DIM
 const GOLD := Style.GOLD
 const GOOD := Style.GOOD
 const ROW := 52.0
+const NUDGE := 8.0                  # so weit muss die Maus wandern, bevor sie den gewählten Punkt verstellt
 const GAP := 16.0                   # Abstand um den riskanten Punkt in der Pause
 const LEFT := 80.0                  # linker Rand auf dem Titelbild
 const ROCKET := ["kapsel", "schirm", "tank_m", "merkur"]  # die beiden Raketen auf dem Titelbild
@@ -28,7 +29,7 @@ const CONTROLS := [
 		["Bauplan wechseln", ["slot_prev", "slot_next"], {}], ["Einen Tag warten (halten)", ["day"], {}], ["Woche beenden (halten)", ["abort"], {}]]],
 	["Karte", [
 		["Karte öffnen und schließen", ["map"], {}], ["Karte verschieben", ["pan_up", "pan_left", "pan_down", "pan_right"], {"keys0": "Maus ziehen"}],
-		["Zoom, auch im Flug", ["zoom_out", "zoom_in"], {"keys0": "Mausrad"}]]]],
+		["Zoom rein, raus, auch im Flug", ["zoom_in", "zoom_out"], {"keys0": "Mausrad"}]]]],
 	[["Flug", [
 		["Schub mehr, weniger", ["thr_up", "thr_down"], {}], ["Drehen", ["left", "right"], {}], ["Zünden, nächste Stufe, Fallschirm", ["ok"], {}],
 		["Vorspulen, Flug abschließen", ["skip"], {}], ["Zeitraffer (halten)", ["hold"], {}], ["Lagehilfe", ["sas"], {}],
@@ -45,6 +46,7 @@ var age := 0.0
 var message := ""
 var time := 0.0                     # läuft auf allen Seiten weiter, damit Sterne und Raketen nicht springen
 var loss: Array = []                # Zeilen der Nachfrage: [Symbol, Was, Angaben, Folge, Farbe]
+var mouse_way := 0.0                # Weg der Maus seit dem letzten Tastendruck
 var seen := 0.0                     # so lange sind die gerechneten Bilder schon fertig
 
 
@@ -61,6 +63,7 @@ func open(p: String, note := "") -> void:
 	visible = p != ""
 	cursor = 0
 	age = 0.0
+	mouse_way = 0.0
 	message = note
 	_build()
 	queue_redraw()
@@ -161,6 +164,7 @@ func step(delta: float) -> void:
 	var dy := int(_any("down")) - int(_any("up"))
 	if dy != 0:
 		cursor = posmod(cursor + dy, items.size())
+		mouse_way = 0.0
 		main.sfx.play("click")
 	var dx := int(_any("right")) - int(_any("left"))
 	if dx != 0 and items[cursor].size() > 3:
@@ -200,10 +204,14 @@ func _row_rect(i: int) -> Rect2:
 func _gui_input(event: InputEvent) -> void:
 	if not (event is InputEventMouse) or page == "":
 		return
+	# Auch eine ruhende Maus meldet sich, wenn ein Fenster auf- oder zugeht. Nur echte Bewegung oder ein Klick wählt.
+	if event is InputEventMouseMotion:
+		mouse_way += event.relative.length()
+	var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
 	for i in items.size():
-		if _row_rect(i).has_point(event.position):
+		if (click or mouse_way >= NUDGE) and _row_rect(i).has_point(event.position):
 			cursor = i
-			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and age > 0.15:
+			if click and age > 0.15:
 				main.sfx.play("click")
 				items[i][1].call()
 			break
@@ -403,15 +411,18 @@ func _draw_controls() -> void:
 			for i in part[1].size():
 				var line: Array = part[1][i]
 				var two := Widgets.para_lines(line[0], 160.0) > 1
-				var h := 40.0 if two else 34.0
+				var ways := Controls.pad_ways(line[1])
+				var h := 44.0 if ways != "" else (40.0 if two else 34.0)
 				if i % 2 == 0:
 					draw_rect(Rect2(x - 6.0, y, wide + 6.0, h), Color(Style.PANEL, 0.85))
-				Widgets.para(self, Vector2(x, y + (0.0 if two else 7.0)), 160.0, line[0], TEXT)
+				Widgets.para(self, Vector2(x, y + (h - 40.0) * 0.5 if two else y + (h - 20.0) * 0.5), 160.0, line[0], TEXT)
 				for k in 3:
 					var source: String = ["keys0", "pad", "keys1"][k]
 					var at: float = cols[k]
 					for n in key_names(source, line):
-						at += Widgets.key(self, Vector2(at, y + (h - 22.0) * 0.5), n, 1.0, k == 1) + 4.0
+						at += Widgets.key(self, Vector2(at, y + (1.0 if k == 1 and ways != "" else (h - 22.0) * 0.5)), n, 1.0, k == 1) + 4.0
+					if k == 1 and ways != "":
+						_text(Vector2(cols[k], y + 38.0), ways, Style.SMALL, TEXT)
 					if line[2].has(source):
 						_text(Vector2(at, y + h * 0.5 + 5.0), line[2][source], Style.SMALL, DIM)
 				y += h

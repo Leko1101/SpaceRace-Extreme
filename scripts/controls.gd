@@ -186,3 +186,13 @@ static func names(source: String, actions: Array) -> Array:
 	if out == ARROWS:
 		return ["Pfeile"]
 	return ["Ziffernblock"] if out == NUMPAD else out
+
+
+## Richtungen, wenn von Stick oder Steuerkreuz nur ein Teil gemeint ist, sonst leer.
+static func pad_ways(actions: Array) -> String:
+	const WAYS := {JOY_BUTTON_DPAD_UP: "hoch", JOY_BUTTON_DPAD_DOWN: "runter", JOY_BUTTON_DPAD_LEFT: "links", JOY_BUTTON_DPAD_RIGHT: "rechts"}
+	var out: Array = []
+	for a in actions:
+		if PAD_BUTTONS.has(a) and WAYS.has(PAD_BUTTONS[a]):
+			out.append(WAYS[PAD_BUTTONS[a]])
+	return ", ".join(out) if out.size() == 2 else ""
