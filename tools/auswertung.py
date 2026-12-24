@@ -11,7 +11,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-FOLDER = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "godot/app_userdata/Bau und Start/playtest"
+FOLDER = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "godot/app_userdata/SpaceRace Koop/playtest"
 
 
 def load(paths):

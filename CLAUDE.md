@@ -36,7 +36,7 @@ tests/fotos.sh ZIELORDNER 1280x720            # third argument "ohnepad" for the
 GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/fotos.gd
 ```
 
-**Protect the real save.** The game and `tests/ui.gd` write to `user://` (`~/.local/share/godot/app_userdata/Bau und Start/`), which holds the players' campaign, save slots and playtest recordings. Set `XDG_DATA_HOME` to a temporary folder for any automated run that loads the main scene.
+**Protect the real save.** The game and `tests/ui.gd` write to `user://` (`~/.local/share/godot/app_userdata/SpaceRace Koop/`), which holds the players' campaign, save slots and playtest recordings. Set `XDG_DATA_HOME` to a temporary folder for any automated run that loads the main scene.
 
 ## Reading test results
 
