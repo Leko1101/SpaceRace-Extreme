@@ -1,0 +1,9 @@
+#!/bin/bash
+# Verhindert direkte Pushes auf main und develop. Änderungen kommen über Pull Requests.
+while read -r _ _ ziel _; do
+	case $ziel in
+	refs/heads/main | refs/heads/develop)
+		echo "Gesperrt: ${ziel#refs/heads/} ändert sich nur über einen Pull Request (siehe CLAUDE.md)." >&2
+		exit 1 ;;
+	esac
+done
