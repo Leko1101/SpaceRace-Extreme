@@ -3,6 +3,8 @@ extends "res://scripts/views/view.gd"
 
 const Moon = preload("res://scripts/production/moon.gd")
 
+const Goods = preload("res://scripts/goods.gd")
+
 const ORE := {"eis": Craft.GLASS, "metall": Style.FLAME, "kristall": Style.DUEL}
 
 func rows() -> Array:
@@ -10,7 +12,24 @@ func rows() -> Array:
 
 
 func words() -> Dictionary:
-	return super.words().merged({"unterwegs": "gelandet, der Rover holt es", "blocked": "Noch kein Halt: erst muss stehen, woran es hängt"}, true)
+	return super.words().merged({"unterwegs": "gelandet, der Rover holt es", "lines": "Mondfähren", "line": "Fähre einrichten", "line_off": "Fähre beenden",
+		"line_less": "Eine Mondfähre weniger", "line_done": "Mondfähre steht: Sie holt zum Wochenende bis zu %d Waren" % Goods.FERRY_LOAD,
+		"blocked": "Noch kein Halt: erst muss stehen, woran es hängt"}, true)
+
+
+## Stand der Mondfähre auf der Karte des Basislagers.
+func line_text(y) -> String:
+	var st: Project = y.st()
+	var left: int = Goods.PICKUPS - st.pickups
+	if left > 0:
+		return "Mondfähre: Holt vorher noch %s selbst Waren ab" % ("einmal" if left == 1 else "%d-mal" % left)
+	if st.lines == 0:
+		return "Mondfähre: %d € je Woche, bringt bis zu %d Waren nach Hause" % [Goods.FERRY_COST, Goods.FERRY_LOAD]
+	return "%d Mondfähre%s, je %d € und bis zu %d Waren. Bei zu wenig Geld wartet sie." % [st.lines, "" if st.lines == 1 else "n", Goods.FERRY_COST, Goods.FERRY_LOAD]
+
+
+func ground(st: Project, c: Vector2i) -> float:
+	return 1.5 if st.steep(c) else 1.0
 
 
 func hint(y) -> String:

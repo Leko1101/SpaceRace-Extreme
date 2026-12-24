@@ -24,7 +24,7 @@ func rows() -> Array:
 func words() -> Dictionary:
 	return {
 		"plan": "eingezeichnet", "bereit": "gebaut, wartet auf den Flug", "gebaut": "steht", "unterwegs": "noch unterwegs",
-		"line": "Linie einrichten", "line_off": "Linie beenden", "line_done": "Frachtlinie steht: Sie bringt zum Wochenende das nächste Modul",
+		"lines": "Linien", "line": "Linie einrichten", "line_off": "Linie beenden", "line_less": "Eine Frachtlinie weniger", "line_done": "Frachtlinie steht: Sie bringt zum Wochenende das nächste Modul",
 		"blocked": "Dorthin führt noch kein Weg",
 	}
 
@@ -50,6 +50,11 @@ func actions(y, m: Dictionary) -> Array:
 		return []
 	var n: int = camp.parts_price(m["uid"])
 	return [["%d Bauteil%s" % [n, "" if n == 1 else "e"], func() -> void: y._answer(camp.build_from_parts(y.hangar.view.player, m["uid"]), "%s steht schon, gebaut aus %d Bauteil%s" % [m["name"], n, "" if n == 1 else "en"])]]
+
+
+## So viel mal mehr kostet ein Modul auf diesem Feld.
+func ground(_st: Project, _c: Vector2i) -> float:
+	return 1.0
 
 
 ## 1 = die beiden helfen einander, -1 = einer stört den anderen, 0 = egal.

@@ -391,8 +391,8 @@ func week(c, staff: Dictionary, lines: Array, made: Array) -> int:
 
 func line_problem() -> String:
 	if pickups < Goods.PICKUPS:
-		return "Holt erst zweimal selbst Waren vom Mond ab, dann geht es auch automatisch"
-	return "" if lines < measure(built())["docks"] else "Jede Frachtlinie braucht eine eigene Rampe"
+		return "Holt erst noch %s selbst Waren vom Mond, dann fliegt die Mondfähre" % ("einmal" if Goods.PICKUPS - pickups == 1 else "%d-mal" % (Goods.PICKUPS - pickups))
+	return "" if lines < measure(built())["docks"] else "Jede Mondfähre braucht eine eigene Rampe"
 
 
 ## Was auf dem Mond liegt, baut auf dem Mond.

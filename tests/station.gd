@@ -158,7 +158,7 @@ func mondbasis() -> void:
 	for l in [["solar", 3, 2], ["mine", 2, 3], ["werk", 1, 3], ["wohnen", 2, 2], ["mine", 0, 3], ["atelier", 1, 2], ["labor", 3, 1]]: ok(base.add(l[0], Vector2i(l[1], l[2])) != "", "Geht nicht: %s" % [l])
 	for m in base.modules.slice(0, 5): m["state"] = "gebaut"
 	base.modules[5]["state"] = "unterwegs"; y[0].mode = "raster"; y[0].at = Vector2i(1, 3); y[1].mode = "raster"; y[1].at = base.core()
-	await press(1, "ok"); ok(y[1].actions()[0][0] == "Linie einrichten", "Keine Linie am Basislager"); await shot("m3_gebaut"); await press(1, "remove")
+	await press(1, "ok"); ok(y[1].actions()[0][0] == "Fähre einrichten", "Keine Fähre am Basislager"); await shot("m3_gebaut"); await press(1, "remove")
 	y[0].at = Vector2i(0, 3); await press(0, "ok"); ok(not y[0].actions().any(func(a: Array) -> bool: return a[0] == "Wegnehmen"), "Ein gelandetes Modul lässt sich wegnehmen"); await press(0, "remove")
 	y[0].at = Vector2i(3, 1); await press(0, "ok"); await press(0, "ok"); ok(base.find(base.modules[7]["uid"])["state"] == "bereit", "Bauen auf dem Mond: %s" % camp.build_problem(base.modules[7]["uid"])); await shot("m4_bereit")
 	# Besatzung: Aufgaben aller Projekte, das Werk nennt seine Waren

@@ -138,7 +138,7 @@ func actions() -> Array:
 	if st().is_core(m["uid"]) and m["state"] == "gebaut":
 		out.append([words["line"], func() -> void: _answer(camp.set_lines(p, 1, st()), words["line_done"])])
 		if st().lines > 0:
-			out.append([words["line_off"], func() -> void: _answer(camp.set_lines(p, -1, st()), "Eine Frachtlinie weniger")])
+			out.append([words["line_off"], func() -> void: _answer(camp.set_lines(p, -1, st()), words["line_less"])])
 	elif not st().is_core(m["uid"]):
 		if m["state"] == "plan":
 			out.append(["Bauen %d €" % camp.module_price(m["uid"]), func() -> void: _answer(camp.build_module(p, m["uid"]), "%s ist gebaut. Es liegt in der Werkstatt bei den Spezialteilen." % m["name"])])
@@ -341,7 +341,7 @@ func _draw_values(r: Rect2, now: Dictionary, then: Dictionary) -> void:
 		if goals.has(row[0]):
 			var met: bool = a >= goals[row[0]]
 			W.text(ci, Vector2(cols[2] - 60.0, y), _show(row[0], goals[row[0]]), Style.SMALL, Style.GOOD if met else Style.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 60.0)
-	W.para(ci, Vector2(x, r.end.y - 42.0), r.size.x - 18.0, "Linien: %d. " % st().lines + "Erträge gelten, wenn überall jemand arbeitet.", Style.DIM, HORIZONTAL_ALIGNMENT_LEFT, 2)
+	W.para(ci, Vector2(x, r.end.y - 42.0), r.size.x - 18.0, "%s: %d. " % [look.words()["lines"], st().lines] + "Erträge gelten, wenn überall jemand arbeitet.", Style.DIM, HORIZONTAL_ALIGNMENT_LEFT, 2)
 
 
 static func _amount(m: Dictionary, key: String) -> float:
@@ -444,10 +444,15 @@ func _draw_choice(r: Rect2) -> void:
 	var y := r.position.y + (118.0 if named else 88.0)
 	W.text(ci, Vector2(r.position.x + 14.0, y), d["name"], Style.MEDIUM)
 	var x := r.position.x + 28.0 + W.text_width(d["name"], Style.MEDIUM)
-	x += W.value(ci, x, y, "geld", "%d €" % (d["cost"] * (0.5 if hangar.view.camp.delivery_helps() else 1.0))) + 14.0
+	x += W.value(ci, x, y, "geld", "%d €" % choice_price(type)) + 14.0
 	x += W.value(ci, x, y, "gewicht", "%.1f t" % d["mass"]) + 14.0
 	W.text(ci, Vector2(x, y), "braucht %d Strom" % d["need"], Style.SMALL, Style.DIM)
 	W.para(ci, Vector2(r.position.x + 14.0, y + 10.0), r.size.x - 28.0, d["desc"], Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2)
+
+
+## Was diese Art auf dem gewählten Feld kostet, mit Stützen am Hang, Geschenken und Fracht.
+func choice_price(type: String) -> int:
+	return 0 if st().gifts > 0 else int(st().types[type]["cost"] * look.ground(st(), at) * (0.5 if hangar.view.camp.delivery_helps() else 1.0))
 
 
 func _draw_name(pos: Vector2) -> void:
