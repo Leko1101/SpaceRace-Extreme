@@ -14,6 +14,8 @@
 | Verdoppeln, schmieden | F | Y |
 | Station: einzeichnen, Menü zum Modul | Leertaste, zurück mit X | A, zurück mit X |
 | Reiter wechseln | Q / E | LB / RB |
+| Bauplätze: zwischen Station und Mondbasis wechseln | 1 / 2 | LT / RT |
+| Mondtreibstoff an oder aus (Werkstatt, auf dem Knopf STARTEN) | F | Y |
 | Bauplan wechseln | 1 / 2 | LT / RT |
 | **Rakete starten** | **Knopf STARTEN mit Leertaste, oder T** | **Knopf STARTEN mit A** (ganz nach unten gehen) |
 | Für diese Woche fertig (halten, nochmal halten nimmt es zurück) | R halten | View-Taste halten (klein, links vom Xbox-Logo) |
@@ -31,6 +33,8 @@
 | Karte verschieben | Maus ziehen, mit Controller für Spieler 2 auch Pfeile | rechter Stick |
 | Ziel wechseln | Tab | R3 |
 | Satellit aussetzen | V | B |
+| An der Mondbasis: Waren laden und tanken | V | B |
+| An der Mondbasis: wieder starten, oder dableiben | W, oder R halten | RT, oder View-Taste halten |
 | **Modul andocken:** vor und zurück | W / S | RT / LT |
 | Modul andocken: seitlich schieben | C halten und A / D | LB halten und Stick |
 | Modul andocken: mit der Station mitdrehen (Flugcomputer 2) | Q | X |
@@ -57,9 +61,12 @@
   - Die Spalte „geplant“ zeigt jede Wirkung, bevor ihr bestätigt.
 - **Andocken:** Fliegt mit dem Modul bis auf 2 km und unter 15 m/s an die Station, dann beginnt der Anflug von Hand. Das Modul muss in den Rahmen: höchstens 1 m/s und 10° schief. Leichte Stöße prallen ab, über 4 m/s ist es ein Absturz. Ist das Schubgas leer, drücken die Düsen nur noch schwach. Flugcomputer 3 oder Bo an Bord zeigen eine Linie, steuern müsst ihr immer selbst. Wer keine Starts mehr hat, kann mit einem gebauten Modul üben.
 - **Frachtlinien:** Nach zwei Modulen von Hand könnt ihr am Kern eine Linie einrichten. Sie bringt zum Wochenende das nächste Modul für 250 € plus Modulpreis. Normale Fracht zur Station bringt 2 Bauteile, aus genug davon entstehen Module ohne Flug. Ein verlorenes Modul kostet im Ersatz auch nur die Hälfte.
+- **Der alte Satellit:** Ist die Station halb fertig, treibt ein Satellit auf sie zu. Weicht ihr aus, dreht sich die Station, bis zwei neue Module dran sind. Fangt ihr ihn ein, muss noch diese Woche eine Fracht zur Station, sonst reißt er ein Modul ab.
 - **Mondbasis:** Ist das erste Stationsprojekt fertig, entscheidet ihr in der Besprechung über Richtung und Ort der Basis: Südpol, Ebene oder Lavahöhle. Das Basislager liegt dann in der Werkstatt, und die Landebeine bekommt ihr geschenkt, falls ihr sie noch nicht habt.
   - Das Basislager landet als Erstes, danach alles andere. Ihr landet immer von Hand, siehe [Landen an der Mondbasis](docs/spielhilfe/mondlandung.md).
   - Eine **Kette** ist eine Mine über einem Vorkommen und die passende Fabrik. Arbeitet dort jemand, entstehen jede Woche Waren: Treibstoff, Bauteile oder Schmuck. Die ersten zwei Ladungen holt ihr selbst, danach fliegt die Mondfähre. Mehr dazu in der [Hilfe zur Mondbasis](docs/spielhilfe/mondbasis.md).
+  - Waren verkauft ihr im Reiter **Aufträge**, jede Woche ist eine besonders gefragt. Aus Bauteilen entstehen Module ohne Flug, Treibstoff vom Mond macht eine Rakete stärker.
+  - **Das Signal:** Ist die Basis halb fertig, funkt etwas von der Rückseite des Mondes. Ihr entscheidet zusammen, ob ihr hinfliegt oder weiterbaut.
   - **Bleiben oder mischen:** Zweimal dieselbe Richtung bringt ein Einzelstück, verschiedene Richtungen bringen der Produktion für immer eine Kleinigkeit.
 - **Besatzung:** Am Anfang sucht ihr abwechselnd vier von acht Leuten aus. Im Reiter **Besatzung** teilt ihr jeden ein: bei einem von euch mitfliegen oder in einem Modul arbeiten. Ohne jemanden darin bringt ein Modul nur 40 %. Wer geflogen ist, zählt erst ab der nächsten Woche im Modul. Wer oft dasselbe macht, lernt dazu, ihr wählt eine von zwei Verbesserungen. Nach einem Absturz fällt die Person bis zum Ende der nächsten Woche aus. Gerettete bleiben bei euch.
 - **Ereignisse** gelten für den Starttag: Messe (+50 % Geld aus Aufträgen), Forschung (doppelt Wissen aus Aufträgen), Rabatt (Labor 25 % günstiger), Sturm (der Tag fällt aus).
@@ -93,5 +100,9 @@ Was gekauft, geflogen und verdient wurde, zeichnet das Spiel selbst auf. Notiert
 - War das Andocken schwer, aber fair? Wie viele Anläufe hat das erste Modul gebraucht?
 - Habt ihr über den Grundriss geredet oder hat einer allein gebaut?
 - Ist euch jemand aus der Besatzung ans Herz gewachsen, war jemand nutzlos?
-- Reichen die Wochen für Station und Mond, oder kommt eins zu kurz?
+- Reichen die Wochen für Station und Mond, oder kommt eins zu kurz? In welcher Woche war die Station fertig, in welcher die Mondbasis?
+- Kam die erste Mondlandung zu früh?
+- War das Landen an der Basis schwer, aber fair? Haben die Anzeigen dabei geholfen?
+- Waren beim Signal und beim Satelliten beide Antworten verlockend?
+- Haben sich die Waren gelohnt, oder waren sie nur Arbeit?
 - Welches Teil oder welcher Auftrag war unfair oder nutzlos?
