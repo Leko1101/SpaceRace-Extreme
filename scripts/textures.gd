@@ -31,6 +31,12 @@ static func _get_texture(i: int) -> ImageTexture:
 	return _textures[i]
 
 
+## Fertig gerechnet? Das Titelbild wartet nicht darauf, es blendet Mond und Sterne danach ein.
+static func ready() -> bool:
+	warm()
+	return not _textures.is_empty() or WorkerThreadPool.is_task_completed(_task)
+
+
 static func sheet() -> ImageTexture:
 	return _get_texture(0)
 

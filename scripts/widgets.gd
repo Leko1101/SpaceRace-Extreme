@@ -109,14 +109,14 @@ static func key_width(label: String) -> float:
 	return maxf(text_width(label, Style.SMALL) + 12.0, 22.0)
 
 
-## Tastensymbol, pos ist die linke obere Ecke, 22 Pixel hoch. Gibt die Breite zurück.
-static func key(ci: CanvasItem, pos: Vector2, label: String, alpha := 1.0) -> float:
+## Tastensymbol, pos ist die linke obere Ecke, 22 Pixel hoch. A, B, X und Y sind rund, außer mit pad = false. Gibt die Breite zurück.
+static func key(ci: CanvasItem, pos: Vector2, label: String, alpha := 1.0, pad := true) -> float:
 	var w := key_width(label)
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(Style.SELECTED, alpha)
 	box.border_color = Color(Style.DIM, alpha)
 	box.set_border_width_all(1)
-	box.set_corner_radius_all(11 if label.length() == 1 and label in "ABXY" and w <= 22.0 else 4)
+	box.set_corner_radius_all(11 if pad and label.length() == 1 and label in "ABXY" and w <= 22.0 else 4)
 	ci.draw_style_box(box, Rect2(pos, Vector2(w, 22)))
 	text(ci, pos + Vector2(0, 16), label, Style.SMALL, Color(Style.TEXT, alpha), HORIZONTAL_ALIGNMENT_CENTER, w)
 	return w

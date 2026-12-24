@@ -4,13 +4,37 @@ extends Control
 
 const Controls = preload("res://scripts/controls.gd")
 const Style = preload("res://scripts/style.gd")
+const Symbols = preload("res://scripts/symbols.gd")
+const Parts = preload("res://scripts/parts.gd")
+const Art = preload("res://scripts/art.gd")
+const Tex = preload("res://scripts/textures.gd")
 const Widgets = preload("res://scripts/widgets.gd")
 
 const TEXT := Style.TEXT
 const DIM := Style.DIM
 const GOLD := Style.GOLD
 const GOOD := Style.GOOD
-const ROW := 46.0
+const ROW := 52.0
+const GAP := 16.0                   # Abstand um den riskanten Punkt in der Pause
+const LEFT := 80.0                  # linker Rand auf dem Titelbild
+const ROCKET := ["kapsel", "schirm", "tank_m", "merkur"]  # die beiden Raketen auf dem Titelbild
+
+## Seite „Steuerung“: [Bereich, [[Text, Aktionen in Controls, Zusatz je Quelle], …]]. Die Tasten kommen aus der echten Belegung.
+const CONTROLS := [
+	[["Hangar", [
+		["Auswählen", ["up", "left", "down", "right"], {"keys0": "Maus"}], ["Bestätigen, anbauen, kaufen", ["ok"], {}],
+		["Rakete starten", ["start"], {"keys0": "oder STARTEN", "pad": "Knopf STARTEN", "keys1": "oder STARTEN"}], ["Teil entfernen", ["remove"], {}],
+		["Verdoppeln, schmieden, Spion", ["dup"], {}], ["Reiter wechseln", ["tab_prev", "tab_next"], {}],
+		["Bauplan wechseln", ["slot_prev", "slot_next"], {}], ["Einen Tag warten (halten)", ["day"], {}], ["Woche beenden (halten)", ["abort"], {}]]],
+	["Karte", [
+		["Karte öffnen und schließen", ["map"], {}], ["Karte verschieben", ["pan_up", "pan_left", "pan_down", "pan_right"], {"keys0": "Maus ziehen"}],
+		["Zoom, auch im Flug", ["zoom_out", "zoom_in"], {"keys0": "Mausrad"}]]]],
+	[["Flug", [
+		["Schub mehr, weniger", ["thr_up", "thr_down"], {}], ["Drehen", ["left", "right"], {}], ["Zünden, nächste Stufe, Fallschirm", ["ok"], {}],
+		["Vorspulen, Flug abschließen", ["skip"], {}], ["Zeitraffer (halten)", ["hold"], {}], ["Lagehilfe", ["sas"], {}],
+		["Ziel wechseln", ["target"], {}], ["Satellit aussetzen", ["payload"], {}], ["Tastenhilfe zeigen", ["help"], {}], ["Flug beenden (halten)", ["abort"], {}]]],
+	["Überall", [["Menü und Pause", ["menu"], {}]]]],
+]
 
 var main                            # main.gd (ohne Typ wegen gegenseitigem Laden)
 var page := ""                      # "" = geschlossen, titel, pause, speichern, laden, neu, steuerung
@@ -19,11 +43,15 @@ var items: Array = []               # [Text, Callable, Zusatz, Callable für lin
 var cursor := 0
 var age := 0.0
 var message := ""
+var time := 0.0                     # läuft auf allen Seiten weiter, damit Sterne und Raketen nicht springen
+var loss: Array = []                # Zeilen der Nachfrage: [Symbol, Was, Angaben, Folge, Farbe]
+var seen := 0.0                     # so lange sind die gerechneten Bilder schon fertig
 
 
 func _ready() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func open(p: String, note := "") -> void:
@@ -74,7 +102,8 @@ func _build() -> void:
 				message = "Noch kein Spielstand vorhanden"
 			items.append(["Zurück", _back])
 		"neu":
-			items.append(["Nein, zurück", _back])
+			loss = _losses()
+			items.append(["Abbrechen", _back])
 			items.append(["Ja, neu anfangen", main.start_new])
 		"steuerung":
 			items.append(["Zurück", _back])
@@ -123,6 +152,9 @@ func _any(action: String) -> bool:
 ## Wird von main.gd aufgerufen, damit eine Taste nie zugleich öffnet und schließt.
 func step(delta: float) -> void:
 	age += delta
+	time += delta
+	if Tex.ready():
+		seen += delta
 	queue_redraw()
 	if age < 0.15 or items.is_empty():
 		return
@@ -144,12 +176,25 @@ func step(delta: float) -> void:
 			_back()
 
 
+## Ersetzt dieser Punkt einen vorhandenen Stand? Ohne Spielstand auf dem Titelbild geht nichts verloren.
+func risky(i: int) -> bool:
+	return items[i][0] == "Ja, neu anfangen" or items[i][0] == "Neues Spiel" and (home == "pause" or main.has_save)
+
+
 func _row_rect(i: int) -> Rect2:
-	var w := minf(620.0, size.x - 40.0)
-	var top := size.y * 0.5 - items.size() * ROW * 0.5 + 60.0
-	if page == "steuerung":
-		top = size.y - 74.0
-	return Rect2((size.x - w) * 0.5, top + i * ROW, w, ROW - 6.0)
+	if page == "titel":
+		return Rect2(LEFT, 176.0 + i * ROW, 560.0, ROW - 8.0)
+	var w := 740.0
+	var x := (size.x - w) * 0.5
+	var top := 190.0
+	match page:
+		"steuerung": return Rect2(size.x * 0.5 - 160.0, size.y - 58.0, 320.0, 44.0)
+		"neu": top = 190.0 + loss.size() * 80.0
+		"pause":
+			for k in i + 1:
+				if risky(k):
+					top += GAP * (1.0 if k == i else 2.0)
+	return Rect2(x, top + i * ROW, w, ROW - 8.0)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -172,63 +217,203 @@ func _text(pos: Vector2, s: String, px: int, col: Color, align := HORIZONTAL_ALI
 func _draw() -> void:
 	if page == "":
 		return
-	draw_rect(Rect2(Vector2.ZERO, size), Style.BACK_MENU if home == "titel" else Color(Style.VEIL, 0.93))
-	var center := HORIZONTAL_ALIGNMENT_CENTER
+	# Deckt ganz: Dahinter können Gebote und Preise stehen, die nur einer sehen darf.
+	draw_rect(Rect2(Vector2.ZERO, size), Style.BACK_MENU)
+	_draw_stars()
 	if page == "titel":
-		draw_circle(Vector2(size.x * 0.82, size.y * 0.16), 56, Style.MOON)
-		draw_circle(Vector2(size.x * 0.8, size.y * 0.14), 11, Style.CRATER)
-		draw_circle(Vector2(size.x * 0.84, size.y * 0.19), 8, Style.CRATER)
-		_text(Vector2(0, 104), "BAU UND START", 60, TEXT, center, size.x)
-		_text(Vector2(0, 142), "Aufträge, Schwarzmarkt und ein Ziel: als Erster auf dem Mond landen", 20, DIM, center, size.x)
-		_text(Vector2(0, 184), "Spieler 1: Tastatur und Maus", 18, main.COLORS[0], center, size.x)
-		var pad := "Controller (%s)" % Controls.pad_name() if Controls.has_pad() else "kein Controller gefunden, Ersatztasten rechts auf der Tastatur"
-		_text(Vector2(0, 210), "Spieler 2: " + pad, 18, main.COLORS[1], center, size.x)
-		_text(Vector2(0, size.y - 14), "Playtest-Daten werden nur auf diesem Rechner gespeichert", 13, Style.FOOTNOTE, center, size.x)
+		_draw_title()
+	elif page == "steuerung":
+		_text(Vector2(0, 46), "STEUERUNG", 34, TEXT, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_draw_controls()
 	else:
-		var title: String = {"pause": "PAUSE", "speichern": "SPEICHERN", "laden": "SPIELSTAND LADEN", "neu": "NEUES SPIEL?", "steuerung": "STEUERUNG"}[page]
-		_text(Vector2(0, 74), title, 40, TEXT, center, size.x)
-	match page:
-		"pause": _text(Vector2(0, 110), "Das Spiel speichert auch automatisch: nach jedem Flug, Kauf und Tag und beim Beenden", 16, DIM, center, size.x)
-		"speichern": _text(Vector2(0, 110), "Ein laufender Flug wird nicht mitgespeichert", 16, DIM, center, size.x)
-		"laden": _text(Vector2(0, 110), "Der jetzige Stand bleibt als „Stand davor“ erhalten", 16, DIM, center, size.x)
-		"neu": _text(Vector2(0, 110), "Der jetzige Stand bleibt als „Stand davor“ erhalten", 16, DIM, center, size.x)
-		"steuerung": _draw_controls()
-	if message != "":
-		_text(Vector2(0, 146 if page != "titel" else 238), message, 18, GOOD if message.begins_with("Gesp") else GOLD, center, size.x)
+		_draw_page()
 	for i in items.size():
-		var r := _row_rect(i)
-		draw_rect(r, Style.SELECTED if i == cursor else Style.PANEL)
-		if i == cursor:
-			draw_rect(r, GOLD, false, 2.0)
-		var extra: String = items[i][2] if items[i].size() > 2 else ""
-		if page == "speichern" and extra == "" and i < items.size() - 1:
-			extra = "leer"
-		_text(r.position + Vector2(18, 27), items[i][0], 19, TEXT)
-		_text(r.position + Vector2(0, 27), extra, 15, DIM, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 18)
+		_draw_row(i)
+
+
+func _draw_stars() -> void:
+	if seen <= 0.0:
+		return
+	var a := smoothstep(0.0, 0.8, seen) * (0.6 if page == "titel" else 0.3)
+	for m in main.views[0].flight.world.stars:
+		draw_mesh(m, Tex.sheet(), Transform2D(0.0, size * 0.5), Color(1, 1, 1, a))
+
+
+## Menüpunkt. Gewählt heißt heller Rand, Fläche und Pfeil, riskant heißt Warnzeichen, Text und roter Rand.
+func _draw_row(i: int) -> void:
+	var r := _row_rect(i)
+	var chosen := i == cursor
+	var risk := risky(i)
+	draw_rect(r, Style.SELECTED if chosen else Style.PANEL)
+	draw_rect(r.grow(-0.5), Style.BAD if risk else Style.DIVIDER, false, 1.0)
+	if chosen:
+		draw_rect(r.grow(2.0), Color.WHITE, false, 3.0)
+		var tip := Vector2(r.position.x + 24.0, r.get_center().y)
+		draw_colored_polygon(PackedVector2Array([tip + Vector2(-6, -8), tip + Vector2(8, 0), tip + Vector2(-6, 8)]), Color.WHITE)
+	var x := r.position.x + 44.0
+	var y := r.get_center().y + 8.0
+	if risk:
+		Symbols.draw(self, "warnung", Vector2(x + 9.0, r.get_center().y), 10.0, Style.BAD)
+		x += 30.0
+	_text(Vector2(x, y), items[i][0], 22, TEXT)
+	var extra: String = items[i][2] if items[i].size() > 2 else ""
+	if page == "speichern" and extra == "" and i < items.size() - 1:
+		extra = "leer"
+	elif risk and page != "neu":
+		extra = "ersetzt euren jetzigen Stand"
+	_text(Vector2(r.position.x, y - 1.0), extra, Style.MEDIUM, TEXT if chosen else DIM, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 18.0)
+
+
+## Pause, Speichern, Laden und die Nachfrage vor einem neuen Spiel: Überschrift und Punkte auf einem deckenden Feld.
+func _draw_page() -> void:
+	var center := HORIZONTAL_ALIGNMENT_CENTER
+	var low := _row_rect(items.size() - 1).end.y + 28.0
+	var box := Rect2(size.x * 0.5 - 430.0, 28.0, 860.0, low - 28.0)
+	draw_rect(box, Style.BACK)
+	draw_rect(box.grow(-0.5), Style.DIVIDER, false, 1.0)
+	var title: String = {"pause": "PAUSE", "speichern": "SPEICHERN", "laden": "SPIELSTAND LADEN", "neu": "NEUES SPIEL?"}[page]
+	_text(Vector2(0, 84), title, 44, TEXT, center, size.x)
+	var line: String = {
+		"pause": "Das Spiel speichert auch automatisch: nach jedem Flug, Kauf und Tag und beim Beenden",
+		"speichern": "Ein laufender Flug wird nicht mitgespeichert",
+		"laden": "Der jetzige Stand bleibt als „Stand davor“ erhalten",
+		"neu": "Damit fangt ihr beide wieder in Woche 1 an.",
+	}[page]
+	_text(Vector2(0, 122), line, Style.MEDIUM, DIM, center, size.x)
+	if message != "":
+		var good := message.begins_with("Gesp")
+		var w := Widgets.text_width(message, Style.MEDIUM)
+		Symbols.draw(self, "haken" if good else "hinweis", Vector2((size.x - w) * 0.5 - 16.0, 151.0), 8.0, GOOD if good else GOLD)
+		_text(Vector2(0, 157), message, Style.MEDIUM, GOOD if good else GOLD, center, size.x)
+	if page == "neu":
+		_draw_loss(Vector2(size.x * 0.5 - 370.0, 154.0))
+
+
+## Was mit den vorhandenen Ständen passiert, wenn jemand jetzt neu anfängt.
+func _losses() -> Array:
+	var now: String = main.save_info(main.SAVE_PATH)
+	var old: String = main.save_info(main.BACKUP_PATH)
+	var lines: Array = []
+	if now != "":
+		lines.append(["hinweis", "Euer jetziger Stand", now, "Er wird zu „Stand davor“ und lässt sich dort noch laden.", GOLD])
+	else:
+		lines.append(["warnung", "Euer jetziger Stand", "Woche %d" % main.camp.week, "Er ist nicht gespeichert und geht verloren.", Style.BAD])
+	if now != "" and old != "":
+		lines.append(["warnung", "Bisheriger „Stand davor“", old, "Er geht für immer verloren.", Style.BAD])
+	if main.views.any(func(v: Control) -> bool: return v.in_real_flight()):
+		lines.append(["warnung", "Laufender Flug", "", "Er wird abgebrochen und nicht gespeichert.", Style.BAD])
+	return lines
+
+
+func _draw_loss(pos: Vector2) -> void:
+	var h := 74.0
+	for i in loss.size():
+		var l: Array = loss[i]
+		var at := Rect2(pos + Vector2(0, i * (h + 6.0)), Vector2(740.0, h))
+		draw_rect(at, Style.PANEL)
+		draw_rect(at.grow(-0.5), l[4], false, 1.0)
+		Symbols.draw(self, l[0], at.position + Vector2(28, h * 0.5), 12.0, l[4])
+		_text(at.position + Vector2(56, 31), l[1], Style.MEDIUM, TEXT)
+		_text(at.position + Vector2(0, 31), l[2], Style.MEDIUM, TEXT, HORIZONTAL_ALIGNMENT_RIGHT, at.size.x - 16.0)
+		_text(at.position + Vector2(56, 57), l[3], 17, l[4])
+
+
+# --- Titelbild ----------------------------------------------------------------------------
+
+func _draw_title() -> void:
+	_draw_scene(Vector2(maxf(size.x - 292.0, 960.0), size.y * 0.5))
+	_text(Vector2(LEFT, 96), "BAU UND START", 64, TEXT)
+	_text(Vector2(LEFT, 138), "Aufträge, Schwarzmarkt und ein Ziel: als Erster auf dem Mond landen", 20, DIM)
+	var pad := "kein Controller gefunden, Ersatztasten rechts auf der Tastatur"
+	if Controls.has_pad():
+		pad = "Controller" + (" (%s)" % Controls.pad_name() if Controls.pad_name() != "" else "")
+	var y := 176.0 + 7.0 * ROW + 32.0
+	for i in 2:
+		Widgets.player_sign(self, Vector2(LEFT + 12.0, y + i * 32.0), 9.0, i)
+		_text(Vector2(LEFT + 34.0, y + 7.0 + i * 32.0), Widgets.fit("Spieler %d: %s" % [i + 1, "Tastatur und Maus" if i == 0 else pad], Style.MEDIUM, 640.0), Style.MEDIUM, main.COLORS[i])
+	_text(Vector2(LEFT, size.y - 22.0), "Playtest-Daten werden nur auf diesem Rechner gespeichert", Style.SMALL, Style.FOOTNOTE)
+
+
+## Zwei Raketen auf dem Weg zum Mond. Mal liegt die eine vorn, mal die andere, langsam und ohne Zufall.
+func _draw_scene(c: Vector2) -> void:
+	var shown := smoothstep(0.0, 0.8, seen)
+	if shown > 0.0:
+		var moon := c + Vector2(30, -150)
+		var r := 158.0
+		var pts := PackedVector2Array()
+		var uvs := PackedVector2Array()
+		for k in 96:
+			var d := Vector2.from_angle(TAU * k / 96.0)
+			pts.append(moon + d * r)
+			uvs.append(d * 0.5 + Vector2(0.5, 0.5))
+		draw_texture_rect_region(Tex.sheet(), Rect2(moon - Vector2.ONE * r * 1.6, Vector2.ONE * r * 3.2), Tex.DOT, Color(Style.MOON, 0.3 * shown))
+		draw_colored_polygon(pts, Color(0.92, 0.92, 0.95, shown), uvs, Tex.moon())
+	var segs := Parts.build_segments(ROCKET, {})
+	var tall := Parts.total_height(segs)
+	var s := 184.0 / tall
+	for i in 2:
+		var side := i * 2.0 - 1.0
+		var rot := -0.2 * side
+		var along := Vector2.UP.rotated(rot)
+		var at := c + Vector2(118.0 * side, 146.0) + along * 16.0 * sin(time * TAU / 24.0 + PI * i)
+		_draw_fire(at - along * tall * 0.5 * s, rot, s, i)
+		Art.outline(self, at, rot, s, segs, 0.0, Style.BACK_MENU, 3.0)
+		Art.rocket(self, at, rot, s, segs, 0.0, 0.0, Style.PLAYERS[i])
+		Widgets.player_sign(self, at + Vector2(74.0 * side, 6.0), 14.0, i)
+
+
+## Ruhige Flamme: atmet langsam, statt wie im Flug zu flackern.
+func _draw_fire(at: Vector2, rot: float, s: float, i: int) -> void:
+	var w := 0.95 * s
+	var long := w * (3.0 + 0.15 * sin(time * TAU / 4.0 + i * 2.0))
+	draw_set_transform(at, rot)
+	for k in [[1.0, 1.0, Style.FLAME], [0.5, 0.6, Style.HEAT_HOT]]:
+		draw_colored_polygon(PackedVector2Array([Vector2(-w * 0.45 * k[0], -2), Vector2(w * 0.45 * k[0], -2), Vector2(0, long * k[1])]), k[2])
+	draw_set_transform(Vector2.ZERO)
+
+
+# --- Steuerung ----------------------------------------------------------------------------
+
+## Tasten dieser Zeile für eine Quelle, dazu die Maus und was sonst nicht in der Belegung steht.
+func key_names(source: String, line: Array) -> Array:
+	var out := Controls.names(source, line[1])
+	# Die Pfeile gehören Spieler 2, solange kein Controller da ist.
+	if source == "keys0" and line[1][0].begins_with("pan") and not Controls.has_pad():
+		out = []
+	return out
 
 
 func _draw_controls() -> void:
-	var a := Controls.labels(0)
-	var b := Controls.labels(1)
-	var x := size.x * 0.5 - 480.0
-	var parts := [
-		["Hangar", [["Auswählen", "move"], ["Bestätigen, anbauen, kaufen", "ok"], ["Rakete starten", "launch"], ["Teil entfernen", "remove"], ["Verdoppeln, schmieden, Spion", "dup"], ["Reiter wechseln", "tabs"], ["Bauplan wechseln", "slot"], ["Einen Tag warten (halten)", "day"], ["Woche beenden (halten)", "abort"]]],
-		["Flug", [["Schub", "thr"], ["Drehen", "turn"], ["Zünden, nächste Stufe, Fallschirm", "ok"], ["Vorspulen, Flug abschließen", "skip"], ["Zeitraffer (halten)", "hold"], ["Lagehilfe", "sas"], ["Karte", "map"], ["Karte verschieben", "pan"], ["Zoom", "zoom"], ["Ziel wechseln", "target"], ["Satellit aussetzen", "payload"], ["Tastenhilfe zeigen", "help"], ["Flug beenden (halten)", "abort"]]],
-	]
-	_text(Vector2(x + 400, 104), "Spieler 1", 16, main.COLORS[0])
-	_text(Vector2(x + 690, 104), "Spieler 2", 16, main.COLORS[1])
-	var y := 104.0
-	for p in parts:
-		_text(Vector2(x, y), p[0], 17, GOLD)
-		y += 23.0
-		for l in p[1]:
-			_text(Vector2(x, y), l[0], 15, DIM)
-			_text(Vector2(x + 400, y), a[l[1]], 15, TEXT)
-			_text(Vector2(x + 690, y), b[l[1]], 15, TEXT)
-			y += 20.0
-		y += 8.0
-	_text(Vector2(x, y), "Menü", 17, GOLD)
-	_text(Vector2(x + 400, y), a["menu"], 15, TEXT)
-	_text(Vector2(x + 690, y), b["menu"], 15, TEXT)
-	if Controls.has_pad():
-		_text(Vector2(0, y + 27), "View ist die kleine Taste links vom Xbox-Logo, Menü die kleine Taste rechts davon (drei Striche).", 14, DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	var wide := (size.x - 60.0) * 0.5
+	for b in 2:
+		var x := 20.0 + b * (wide + 20.0)
+		var cols := [x + 168.0, x + 324.0, x + 482.0]
+		var heads := [[0, "Spieler 1", "Tastatur, Maus"], [1, "Spieler 2", "Controller"], [1, "Spieler 2", "ohne Controller"]]
+		for k in 3:
+			Widgets.player_sign(self, Vector2(cols[k] + 7.0, 74.0), 6.0, heads[k][0])
+			_text(Vector2(cols[k] + 20.0, 80), heads[k][1], 17, main.COLORS[heads[k][0]])
+			var active: bool = k > 0 and (k == 1) == Controls.has_pad()
+			_text(Vector2(cols[k], 100), heads[k][2], Style.SMALL, TEXT if active or k == 0 else DIM)
+			if active:
+				draw_rect(Rect2(cols[k], 105, Widgets.text_width(heads[k][2], Style.SMALL), 2), main.COLORS[1])
+		var y := 112.0
+		for part in CONTROLS[b]:
+			_text(Vector2(x, y + 18.0), part[0], Style.MEDIUM, GOLD)
+			y += 26.0
+			for i in part[1].size():
+				var line: Array = part[1][i]
+				var two := Widgets.para_lines(line[0], 160.0) > 1
+				var h := 40.0 if two else 34.0
+				if i % 2 == 0:
+					draw_rect(Rect2(x - 6.0, y, wide + 6.0, h), Color(Style.PANEL, 0.85))
+				Widgets.para(self, Vector2(x, y + (0.0 if two else 7.0)), 160.0, line[0], TEXT)
+				for k in 3:
+					var source: String = ["keys0", "pad", "keys1"][k]
+					var at: float = cols[k]
+					for n in key_names(source, line):
+						at += Widgets.key(self, Vector2(at, y + (h - 22.0) * 0.5), n, 1.0, k == 1) + 4.0
+					if line[2].has(source):
+						_text(Vector2(at, y + h * 0.5 + 5.0), line[2][source], Style.SMALL, DIM)
+				y += h
+			y += 6.0
+	_text(Vector2(0, size.y - 76.0), "View-Taste: klein, links vom Xbox-Logo. Menü-Taste: klein, rechts davon. L3 und R3: Stick drücken. Die Tasten „ohne Controller“ gehen auch mit Controller.", Style.SMALL, DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x)

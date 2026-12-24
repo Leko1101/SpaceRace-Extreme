@@ -48,6 +48,24 @@ const LABELS := {
 	"pad": {"move": "Stick", "thr": "RT/LT", "turn": "Stick", "ok": "A", "tabs": "LB/RB", "remove": "X", "dup": "Y", "start": "", "launch": "Knopf STARTEN mit A", "menu": "Menü-Taste", "day": "B", "slot": "LT/RT", "sas": "X", "skip": "RB", "hold": "LB", "map": "Y", "abort": "View-Taste", "payload": "B", "target": "R3", "help": "L3", "zoom": "Steuerkreuz", "pan": "rechter Stick"},
 }
 
+## Beschriftung der Tasten und Knöpfe für die Seite „Steuerung“. Was fehlt, benennt Godot selbst.
+const KEY_NAMES := {
+	KEY_SPACE: "Leertaste", KEY_ESCAPE: "Esc", KEY_ENTER: "Enter", KEY_KP_ENTER: "Enter", KEY_BACKSPACE: "Rücktaste", KEY_TAB: "Tab",
+	KEY_UP: "Hoch", KEY_DOWN: "Runter", KEY_LEFT: "Links", KEY_RIGHT: "Rechts",
+	KEY_KP_8: "Num 8", KEY_KP_2: "Num 2", KEY_KP_4: "Num 4", KEY_KP_6: "Num 6",
+}
+const BUTTON_NAMES := {
+	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y", JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB",
+	JOY_BUTTON_BACK: "View-Taste", JOY_BUTTON_START: "Menü-Taste", JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
+	JOY_BUTTON_DPAD_UP: "Steuerkreuz", JOY_BUTTON_DPAD_DOWN: "Steuerkreuz", JOY_BUTTON_DPAD_LEFT: "Steuerkreuz", JOY_BUTTON_DPAD_RIGHT: "Steuerkreuz",
+}
+const AXIS_NAMES := {
+	JOY_AXIS_LEFT_X: "Stick", JOY_AXIS_LEFT_Y: "Stick", JOY_AXIS_RIGHT_X: "rechter Stick", JOY_AXIS_RIGHT_Y: "rechter Stick",
+	JOY_AXIS_TRIGGER_LEFT: "LT", JOY_AXIS_TRIGGER_RIGHT: "RT",
+}
+const ARROWS := ["Hoch", "Links", "Runter", "Rechts"]
+const NUMPAD := ["Num 8", "Num 4", "Num 2", "Num 6"]
+
 static var pad := -1                # Gerätenummer des Gamepads von Spieler 2, -1 = keins
 
 
@@ -147,3 +165,24 @@ static func labels(player: int) -> Dictionary:
 static func rumble(player: int, weak: float, strong: float, time: float) -> void:
 	if player == 1 and has_pad():
 		Input.start_joy_vibration(pad, weak, strong, time)
+
+
+## Beschriftungen aller Tasten für diese Aktionen, direkt aus der Belegung gelesen. source = keys0, keys1 oder pad.
+static func names(source: String, actions: Array) -> Array:
+	var out: Array = []
+	for a in actions:
+		var found: Array = []
+		if source == "pad":
+			if PAD_AXES.has(a):
+				found.append(AXIS_NAMES[PAD_AXES[a][0]])
+			if PAD_BUTTONS.has(a):
+				found.append(BUTTON_NAMES[PAD_BUTTONS[a]])
+		else:
+			for k in KEYS[int(source.right(1))][a]:
+				found.append(KEY_NAMES.get(k, OS.get_keycode_string(k)))
+		for n in found:
+			if n not in out:
+				out.append(n)
+	if out == ARROWS:
+		return ["Pfeile"]
+	return ["Ziffernblock"] if out == NUMPAD else out
