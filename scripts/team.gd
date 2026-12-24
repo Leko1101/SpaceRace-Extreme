@@ -3,6 +3,8 @@ extends RefCounted
 ## Persönliches (Baupläne, angeheftete Aufträge, Statistik) steht in progress.gd.
 
 const Parts = preload("res://scripts/parts.gd")
+const Station = preload("res://scripts/station.gd")
+const Crew = preload("res://scripts/crew.gd")
 
 const NET_SIZE := 3                 # so viele Satelliten auf ähnlicher Höhe bilden ein Netz
 const NET_SPREAD := 0.15
@@ -22,7 +24,9 @@ var sats := 0
 var sat_orbits: Array = []          # je Satellit [Himmelskörper, mittlere Höhe, Ertrag, Winkel zur Weltzeit 0, Spieler]
 var forged := 0                     # geschmiedete Teile, für eindeutige Kennungen
 var salvage_week := 0               # Woche des letzten Fundstücks vom Wrack
-var supplies := 0
+var supplies := 0                   # Fracht auf Lager: Jede macht das nächste Modul halb so teuer
+var station := Station.new()
+var crew := Crew.new()
 var items := {}                     # Spezialteile: uid -> Daten
 
 
@@ -31,7 +35,7 @@ func level(id: String) -> int:
 
 
 func has_part(id: String) -> bool:
-	return items.has(id) or id in Parts.START_PARTS or level(id) > 0
+	return items.has(id) or station.is_ready(id) or id in Parts.START_PARTS or level(id) > 0
 
 
 ## Hat das Teil in irgendeiner Form, auch nur als Spezialteil.
@@ -82,22 +86,11 @@ func sats_in_net() -> int:
 	return range(sat_orbits.size()).filter(func(i: int) -> bool: return group_size(i) >= NET_SIZE).size()
 
 
-func has_module(level_needed: int) -> bool:
-	return supplies >= level_needed
-
-
-func weekly_science() -> int:
-	return (10 if has_module(1) else 0) + (14 if has_module(4) else 0)
-
-
-func hotel_income() -> int:
-	return 300 if has_module(3) else 0
-
-
 func to_dict() -> Dictionary:
 	return {
 		"money": money, "wissen": wissen, "earned": earned, "levels": levels, "milestones": milestones, "zones": zones, "best_alt": best_alt,
 		"sats": sats, "sat_orbits": sat_orbits, "forged": forged, "salvage_week": salvage_week, "supplies": supplies, "items": items,
+		"station": station.to_dict(), "crew": crew.to_dict(),
 	}
 
 
@@ -115,6 +108,10 @@ func from_dict(d: Dictionary) -> void:
 	salvage_week = int(d.get("salvage_week", 0))
 	supplies = int(d.get("supplies", 0))
 	items = d.get("items", {})
+	station = Station.new()
+	station.from_dict(d.get("station", {}))
+	crew = Crew.new()
+	crew.from_dict(d.get("crew", {}))
 	milestones = d.get("milestones", {})
 	zones = d.get("zones", {})
 	levels = {}

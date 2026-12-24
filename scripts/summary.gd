@@ -119,7 +119,7 @@ func _draw_total(ci: Control, camp: Campaign, r: Rect2) -> void:
 	for q in Parts.RESEARCH:
 		levels += camp.team.level(q["id"])
 		all += q["costs"].size()
-	var cells := [["Zusammen verdient", "%d €" % camp.team.earned], ["Forschung", "%d von %d" % [levels, all]], ["Satelliten", "%d" % camp.team.sats], ["Station", "%d von %d Modulen" % [mini(camp.team.supplies, Parts.MODULES.size()), Parts.MODULES.size()]]]
+	var cells := [["Zusammen verdient", "%d €" % camp.team.earned], ["Forschung", "%d von %d" % [levels, all]], ["Satelliten", "%d" % camp.team.sats], ["Station", "%d Module, %d Projekte" % [camp.team.station.built().size() - 1, camp.team.station.finished.size()]]]
 	var w := r.size.x / cells.size()
 	for k in cells.size():
 		W.text(ci, r.position + Vector2(k * w, 21), cells[k][0], Style.SMALL, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, w)

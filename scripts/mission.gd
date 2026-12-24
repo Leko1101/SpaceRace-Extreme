@@ -15,6 +15,7 @@ var finds: Array = []               # in diesem Flug entdeckte Zonen: [Name, Wis
 var fresh: Array = []               # neue Ereignisse für die Anzeige
 var launch_clock := 0.0
 var landing := 0.0                  # vorhergesagter Landepunkt
+var pilot := ""                     # wer aus der Besatzung mitfliegt
 
 
 func _init(c: Campaign, p: int) -> void:
@@ -45,7 +46,7 @@ func step(ship: Ship, dt: float) -> void:
 		for z in Parts.ZONES:
 			if not prog.zones.has(z["id"]) and z["body"] == ship.body and alt >= z["lo"] and alt <= z["hi"]:
 				prog.zones[z["id"]] = true
-				var gain := int(z["wissen"] * (1.0 + Parts.part(ship.find_payload("messgeraet")).get("yield", 0.0)))
+				var gain := int(z["wissen"] * (1.0 + Parts.part(ship.find_payload("messgeraet")).get("yield", 0.0)) * (1.5 if pilot == "sanna" else 1.0))
 				prog.wissen += gain
 				finds.append([z["name"], gain])
 				fresh.append("Entdeckung: %s  +%d Wissen" % [z["name"], gain])
@@ -70,7 +71,7 @@ static func comfort(ship: Ship) -> float:
 
 
 func _report(c: Dictionary, ship: Ship) -> void:
-	var pay := campaign.complete(player, c["id"], launch_clock, bonus(c, ship))
+	var pay := campaign.complete(player, c["id"], launch_clock, bonus(c, ship), 0.5 if pilot == "sanna" and c["type"] in ["measure", "space"] else 0.0)
 	if pay.is_empty():
 		return
 	done.append(c["id"])

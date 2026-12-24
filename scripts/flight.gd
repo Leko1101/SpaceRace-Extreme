@@ -125,9 +125,13 @@ func _fly(delta: float) -> void:
 	ship.turn_input = Controls.steer(view.player)
 	ship.throttle_input = Controls.axis(view.player, "thr_down", "thr_up")
 	ship.hold_warp = view.held("hold")
-	if view.pressed("ok"):
+	if view.pressed("ok") and ship.docking == null:
 		ship.next_stage()
-	if view.pressed("sas"):
+	ship.strafe = view.held("hold")
+	if ship.docking != null and view.pressed("sas"):
+		ship.docking.follow = not ship.docking.follow
+		view.sound("click")
+	elif view.pressed("sas"):
 		if ship.has_computer():
 			ship.cycle_sas()
 		else:
@@ -184,8 +188,21 @@ func _fly(delta: float) -> void:
 			"dock_station":
 				view.toast("Fracht übergeben!" if view.simulation else view.camp.deliver(view.player), 7.0)
 				view.sound("buy")
+			"docking":
+				show_map = false
+				view.toast("Das Modul sitzt jetzt auf der Nase. Bringt es an seinen Platz!", 7.0, Messages.ANTWORT)
+				view.sound("stage")
+			"dock_bump":
+				view.sound("click")
+				Controls.rumble(view.player, 0.5, 0.7, 0.2)
+			"dock_again": view.toast("Zu weit abgetrieben. Neuer Anflug.", 5.0, Messages.ANTWORT)
+			"no_berth": view.toast("Für dieses Modul ist gerade kein Weg zur Station frei", 7.0)
+			"dock_module":
+				view.toast("Angedockt! (Übung, zählt nicht)" if view.simulation else view.camp.dock_module(view.player, ship.flags["dock_module"]), 7.0)
+				view.sound("win")
+				Controls.rumble(view.player, 0.6, 0.9, 0.4)
 			"refuel":
-				view.toast("Tankdepot: vollgetankt, jetzt %d m/s Δv" % int(ship.delta_v()), 6.0)
+				view.toast("Station: aufgetankt, jetzt %d m/s Δv" % int(ship.delta_v()), 6.0)
 				view.sound("buy")
 			"pick_wrack":
 				view.toast("Bergungsgut an Bord (0,6 t). Jetzt heil zur Erde!", 7.0)
@@ -439,7 +456,7 @@ func _draw_close() -> void:
 		if int(o[0]) == ship.body:
 			var st := _sat_state(o)
 			if Vector2(st[0] - ship.x, st[1] - ship.y).length() * s < size.y:
-				Craft.draw(self, "satellit", _to_screen(st[0], st[1], camx, camy, ux, uy, s, c), maxf(s, 0.8), 0, Style.PLAYERS[int(o[4])])
+				Craft.draw(self, "satellit", _to_screen(st[0], st[1], camx, camy, ux, uy, s, c), maxf(s, 0.8), Style.PLAYERS[int(o[4])])
 
 	var least := MIN_ROCKET / height if ship.chute_open <= 0.0 else MIN_CHUTE / (height + Art.chute_height(ship.segs[0]))
 	var big := lerpf(1.0, maxf(1.0, least / s), enlarge)
@@ -498,8 +515,17 @@ func _arrow(c: Vector2, a: float, r: float, col: Color, label: String) -> void:
 
 func _draw_target_craft(id: String, pos: Vector2, s: float) -> void:
 	var k := maxf(s, 0.8)
-	Craft.draw(self, id, pos, k, mini(view.prog.supplies, Parts.MODULES.size()), view.color)
-	draw_arc(pos, maxf(20.0 * k, 12.0), 0, TAU, 192, Color(TARGET, 0.6), 1.5, true)
+	if id == "station":
+		var st = view.camp.team.station
+		var up: float = view.ship.up_angle()
+		Craft.station(self, st.built(), pos, k, -station_turn() + up - PI / 2.0, st.measure(st.built())["dark"])
+	else:
+		Craft.draw(self, id, pos, k, view.color)
+
+
+## Lage der Station im Raum zur Weltzeit dieses Fluges, gegen den Uhrzeigersinn.
+func station_turn() -> float:
+	return view.ship.docking.turn if view.ship.docking != null else wrapf(deg_to_rad(view.camp.team.station.spin()) * view.ship.now(), -PI, PI)
 
 
 ## Fahrtwind macht das Tempo sichtbar, auch wenn man nah an der Rakete ist.

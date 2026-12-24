@@ -1022,11 +1022,11 @@ func _draw_details(box: Rect2, c: Dictionary) -> void:
 
 
 func _station_text() -> String:
-	var n := mini(view.prog.supplies, Parts.MODULES.size())
-	if n == Parts.MODULES.size():
-		return "Eure Station ist voll ausgebaut."
-	var m: Dictionary = Parts.MODULES[n]
-	return "Eure Station: %d/%d Module. Nächste Fracht bringt: %s (%s)" % [n, Parts.MODULES.size(), m["name"], m["desc"]]
+	var st = view.camp.team.station
+	if st.project.is_empty():
+		return "Nach dem ersten Orbit wählt ihr in der Besprechung euer erstes Bauprojekt für die Station."
+	var list: Array = st.checklist(st.built())
+	return "Bauprojekt %s: %d von %d Zielen erreicht. Mehr dazu im Reiter Station." % [st.PROJECTS[st.project["kind"]]["title"], list.filter(func(r: Array) -> bool: return r[3]).size(), list.size()]
 
 
 # --- Markt und Schmiede zeichnen --------------------------------------------------

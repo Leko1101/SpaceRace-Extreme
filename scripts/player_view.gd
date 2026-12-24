@@ -34,6 +34,7 @@ var ship: Ship = null
 var mission: Mission = null
 var simulation := false             # Übungsflug: zählt nicht
 var used_items: Array = []
+var pilot := ""                     # wer aus der Besatzung mitfliegt
 var result_lines: Array = []
 var flown: Array = []               # Bauplan beim Start, für das Bild in der Abrechnung
 var earned := [0, 0]                # was dieser Flug wirklich gebracht hat: Geld, Wissen
@@ -134,14 +135,20 @@ func launch() -> void:
 	simulation = camp.starts_left(player) <= 0
 	used_items = prog.stack.filter(func(id: String) -> bool: return prog.items.has(id))
 	if not simulation:
-		camp.launch(player, used_items.duplicate())
+		camp.launch(player, used_items + prog.modules_aboard())
 	# eigene Kopie: Was der andere während des Fluges erforscht, wirkt erst beim nächsten Start
 	var levels: Dictionary = prog.levels.duplicate()
 	levels["montag"] = int(camp.is_monday())
+	pilot = camp.team.crew.pilot(player, camp.week) if Parts.base_of(prog.stack[0]) != "sonde" else ""
+	levels["sparsam"] = camp.team.crew.thrift(pilot)
 	ship = Ship.new(prog.stack, levels)
+	ship.soft = camp.team.crew.soft(pilot)
+	ship.berth = camp.team.station.berth
 	ship.epoch = maxf(camp.time, camp.day() * Campaign.DAY) if simulation else camp.aloft[player]["start"]
 	mission = Mission.new(camp, player)
-	ship.depot = prog.has_module(Parts.DEPOT_LEVEL)
+	mission.pilot = pilot
+	var there := camp.team.station.measure(camp.team.station.built())
+	ship.depot = there["tank"] / 100.0
 	if camp.open_contracts().any(func(c: Dictionary) -> bool: return c["type"] == "rescue"):
 		ship.targets.append("notruf")
 	if not simulation:
@@ -183,6 +190,13 @@ func finish_flight() -> void:
 			camp.lose_item(ship.life_used)
 			used_items.erase(ship.life_used)
 		result_lines.append_array(camp.settle_items(player, used_items, ship.parts_aboard(), safe))
+		for id in flown:
+			if camp.team.station.is_ready(id) and not (safe and id in ship.parts_aboard()):
+				result_lines.append([Parts.part(id)["name"], "verloren, Ersatz zum halben Preis"])
+				camp.lose_module(id)
+		if ship.flags.has("dock_module"):
+			result_lines.append(["Angedockt", camp.team.station.find(ship.flags["dock_module"]).get("name", "Modul")])
+		result_lines.append_array(camp.team.crew.after_flight(pilot, ship.outcome == "crash", ship.max_g, camp.week))
 		_add_finds()
 		# Das Konto gehört beiden und bewegt sich auch durch den anderen, deshalb zählen die Zeilen dieses Fluges.
 		for l in result_lines:
@@ -217,11 +231,14 @@ func _add_finds() -> void:
 ## Warum die Rakete verloren ist: [groß, darunter, Zusatz für die Überschrift der Abrechnung]
 func crash_cause() -> Array:
 	var v := int(ship.impact_speed)
+	if ship.docking != null:
+		return ["Station gerammt", "mit %.1f m/s, abprallen geht bis %d m/s" % [ship.impact_speed, int(Ship.Docking.CRASH)], " an der Station"]
 	if ship.burned:
 		return ["Verglüht", "bei %d m/s in %s Höhe" % [v, dist(ship.altitude())], " bei %d m/s" % v]
 	var limit: float = ship.bottom()["leg_limit"] if ship.bottom()["legs"] else 6.0
 	if ship.chute_open > 0.5:
 		limit = maxf(limit, 13.0)
+	limit += ship.soft
 	if ship.impact_speed <= limit:
 		return ["Umgekippt", "zu schräg aufgesetzt mit %d m/s" % v, " mit %d m/s" % v]
 	return ["Zerschellt", "Aufschlag mit %d m/s, erlaubt sind %d m/s" % [v, int(limit)], " mit %d m/s" % v]
