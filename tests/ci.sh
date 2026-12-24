@@ -8,6 +8,8 @@ shift
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export tmp
+export XDG_DATA_HOME=$tmp/daten       # auch Import und check.sh schreiben nichts in den echten Ordner
+mkdir -p "$XDG_DATA_HOME"
 
 # Läuft in einem eigenen Datenordner. Skriptfehler zählen auch, wenn Godot mit 0 endet.
 lauf() {
