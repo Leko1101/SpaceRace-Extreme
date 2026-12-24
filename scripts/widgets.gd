@@ -59,7 +59,7 @@ static func button(ci: CanvasItem, hits: Array, r: Rect2, caption: String, px: i
 	if edge.a > 0.0:
 		ci.draw_rect(r, edge, false, 1.5)
 	text(ci, r.position + Vector2(0, base), caption, px, col, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-	hits.append([r.grow(40.0), action])
+	hits.append([r, action])
 
 
 ## Balken, der sich beim Halten einer Taste füllt.
