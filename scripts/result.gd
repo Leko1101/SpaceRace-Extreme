@@ -3,6 +3,7 @@ extends RefCounted
 
 const Parts = preload("res://scripts/parts.gd")
 const Art = preload("res://scripts/art.gd")
+const Bodies = preload("res://scripts/bodies.gd")
 const Controls = preload("res://scripts/controls.gd")
 const Style = preload("res://scripts/style.gd")
 const Symbols = preload("res://scripts/symbols.gd")
@@ -111,7 +112,7 @@ func _draw_rocket(r: Rect2) -> void:
 				view.draw_circle(p[0] + Vector2.from_angle(h % 628 / 100.0) * p[2] * (0.9 + (h >> 10) % 60 / 100.0), 1.0 + (h >> 18) % 3 * 0.5, Color(Style.FLAME, 0.8))
 		return
 	if ship.outcome in ["recovered", "moon", "crash"]:
-		var ground := Style.MOON_GROUND if ship.body == 1 else Style.GRASS.darkened(0.15)
+		var ground: Color = Style.GRASS.darkened(0.15) if Bodies.LIST[ship.body]["biome"] else Bodies.LIST[ship.body]["ground"]
 		view.draw_rect(Rect2(r.position.x, foot, r.size.x, 5), ground)
 		view.draw_rect(Rect2(r.position.x, foot + 5.0, r.size.x, 9), ground.darkened(0.35))
 	if ship.outcome == "crash":

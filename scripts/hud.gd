@@ -4,6 +4,7 @@ extends RefCounted
 
 const Parts = preload("res://scripts/parts.gd")
 const Ship = preload("res://scripts/ship.gd")
+const Bodies = preload("res://scripts/bodies.gd")
 const Campaign = preload("res://scripts/campaign.gd")
 const Controls = preload("res://scripts/controls.gd")
 const Style = preload("res://scripts/style.gd")
@@ -73,7 +74,7 @@ func _phase(ship: Ship) -> String:
 		return "andocken"
 	if flight.show_map:
 		return "karte"
-	if ship.body == 1:
+	if not Bodies.is_home(ship.body):
 		return "mond"
 	if docking(ship):
 		return "docken"
@@ -86,7 +87,7 @@ func _phase(ship: Ship) -> String:
 func docking(ship: Ship) -> bool:
 	if ship.docking != null:
 		return true
-	if ship.body != 0 or ship.target == "mond" or ship.in_atmosphere():
+	if not Bodies.is_home(ship.body) or ship.target == "mond" or ship.in_atmosphere():
 		return false
 	return ship.target_relative(ship.target)[4] < 20000.0
 
@@ -105,7 +106,7 @@ func draw() -> void:
 		_draw_course(ship)
 	if ship.docking == null:
 		_draw_orbit(ship)
-	if ship.body == 0 and ship.altitude() < 60000.0 and not flight.show_map and ship.outcome == "":
+	if Bodies.is_home(ship.body) and ship.altitude() < 60000.0 and not flight.show_map and ship.outcome == "":
 		_draw_spots(ship)
 	_draw_toasts(small)
 	_draw_bottom(ship)
@@ -251,16 +252,16 @@ func _draw_course(ship: Ship) -> void:
 func _draw_orbit(ship: Ship) -> void:
 	if ship.grounded:
 		return
-	var space := not ship.in_atmosphere() or ship.body == 1
+	var space := not ship.in_atmosphere() or not Bodies.has_air(ship.body)
 	var o := ship.orbit()
 	var rows: Array = [["Δv übrig", "%d m/s" % int(ship.delta_v()), Style.TEXT]]
 	if o[0] > 1000.0 or flight.show_map:
 		rows.append(["Apoapsis", view.dist(o[0]), Style.TEXT])
-	if space or o[0] > Ship.ATMO or flight.show_map:
-		rows.append(["Periapsis", view.dist(o[1]), Style.GOOD if o[1] > (Ship.ATMO if ship.body == 0 else 0.0) else Style.TEXT])
+	if space or o[0] > Bodies.atmo(Bodies.ERDE) or flight.show_map:
+		rows.append(["Periapsis", view.dist(o[1]), Style.GOOD if o[1] > Bodies.atmo(ship.body) else Style.TEXT])
 	if ship.has_computer():
 		rows.append(["Lage", Ship.SAS_NAMES[ship.sas], Style.TEXT])
-	if flight.show_map or (space and ship.body == 0 and ship.target != "mond"):
+	if flight.show_map or (space and Bodies.is_home(ship.body) and ship.target != "mond"):
 		rows.append(["Ziel", Ship.TARGETS[ship.target]["name"], Style.TARGET])
 	var gas := 0.0
 	var gas_max := 0.0
@@ -453,7 +454,7 @@ func _draw_heat(ship: Ship) -> void:
 
 ## Wie viel der Resthöhe der Bremsweg bei Vollgas braucht. -1, wenn es nichts zu bremsen gibt.
 func _brake_need(ship: Ship) -> float:
-	if ship.vertical_speed() > -3.0 or ship.altitude() > (3000.0 if ship.body == 0 else 30000.0) or ship.chute_open > 0.0 or ship.delta_v() < 1.0 or ship.outcome != "":
+	if ship.vertical_speed() > -3.0 or ship.altitude() > (3000.0 if Bodies.has_air(ship.body) else 30000.0) or ship.chute_open > 0.0 or ship.delta_v() < 1.0 or ship.outcome != "":
 		return -1.0
 	var out := Parts.engine_output(ship.bottom(), ship.levels, ship.air())
 	var a: float = out[0] / Parts.total_mass(ship.segs) - ship.local_gravity()

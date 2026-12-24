@@ -6,6 +6,7 @@ extends RefCounted
 
 const Parts = preload("res://scripts/parts.gd")
 const Ship = preload("res://scripts/ship.gd")
+const Bodies = preload("res://scripts/bodies.gd")
 const Campaign = preload("res://scripts/campaign.gd")
 const Style = preload("res://scripts/style.gd")
 const Tex = preload("res://scripts/textures.gd")
@@ -125,7 +126,7 @@ func _emit(ship: Ship, delta: float) -> void:
 	# so weit zeigt der Strahl nach unten
 	var down := cos(angle_difference(up, ship.ang))
 	var low := ship.altitude()
-	if ship.body == 1:
+	if not Bodies.has_air(ship.body):
 		if low < 28.0 and down > 0.6:
 			owed_ground += delta * 60.0 * power * (1.0 - low / 28.0)
 			while owed_ground >= 1.0:
@@ -160,7 +161,7 @@ func _emit(ship: Ship, delta: float) -> void:
 func _dust(ship: Ship, up: float, out: float, high: float, alpha: float) -> void:
 	var side := 1.0 if rng.randi() % 2 == 0 else -1.0
 	var at := side * (Art.half_width(ship.segs) + rng.randf_range(0.6, 2.2))
-	var ground: float = Ship.RADIUS[ship.body]
+	var ground: float = Bodies.radius(ship.body)
 	var p := _puff(cos(up) * ground + sin(up) * at, sin(up) * ground - cos(up) * at, sin(up) * side * out + cos(up) * high, -cos(up) * side * out + sin(up) * high, rng.randf_range(0.9, 1.7), 0.3, rng.randf_range(0.4, 0.9), Color(Style.MOON.lightened(0.35), alpha))
 	p.falls = true
 
@@ -179,7 +180,7 @@ func explode() -> void:
 	var ux := cos(up)
 	var uy := sin(up)
 	var burned := ship.burned
-	var airless := ship.body == 1
+	var airless := not Bodies.has_air(ship.body)
 	blast = 0.0
 	blast_size = maxf(2.5 + height * 0.35, 50.0 / maxf(flight.cam_scale, 0.01))
 	var mid := height * 0.5 if burned else height * 0.3
@@ -237,8 +238,8 @@ func save_life() -> void:
 # --- Bewegen -----------------------------------------------------------------------------------
 
 func _move_puffs(ship: Ship, delta: float) -> void:
-	var ground: float = Ship.RADIUS[ship.body]
-	var mu: float = Ship.MU[ship.body]
+	var ground: float = Bodies.radius(ship.body)
+	var mu: float = Bodies.mu(ship.body)
 	var far: float = 1500.0 / maxf(flight.cam_scale, 0.01)
 	var keep: Array[Puff] = []
 	# Nach einer Explosion in der Luft verfliegt die Spur schnell, sonst deckt sie Feuer und Trümmer zu
@@ -276,8 +277,8 @@ func _move_puffs(ship: Ship, delta: float) -> void:
 
 
 func _move_pieces(ship: Ship, delta: float) -> void:
-	var ground: float = Ship.RADIUS[ship.body]
-	var mu: float = Ship.MU[ship.body]
+	var ground: float = Bodies.radius(ship.body)
+	var mu: float = Bodies.mu(ship.body)
 	var air := ship.air()
 	for p in pieces:
 		var r := sqrt(p["x"] * p["x"] + p["y"] * p["y"])
@@ -320,7 +321,7 @@ func draw_back(cam: Array) -> void:
 		# Brandfleck auf der Erde, frischer Krater auf dem Mond
 		var foot: Vector2 = flight._to_screen(ship.x, ship.y, cam[0], cam[1], cam[2], cam[3], cam[4], cam[5])
 		var r: float = blast_size * cam[4] * 0.9 * smoothstep(0.0, 0.2, blast)
-		if ship.body == 1:
+		if Bodies.LIST[ship.body]["craters"]:
 			flight.draw_texture_rect_region(Tex.sheet(), Rect2(foot + Vector2(-r, 2.0), Vector2(r * 2.0, r * 0.4)), Tex.CRATER)
 		else:
 			flight.draw_texture_rect_region(Tex.sheet(), Rect2(foot + Vector2(-r * 1.3, -r * 0.04), Vector2(r * 2.6, r * 0.32)), Tex.DOT, Color(0, 0, 0, 0.8))
