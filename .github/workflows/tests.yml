@@ -3,6 +3,7 @@ name: Tests
 on:
   pull_request:
     branches: [koop]
+    paths-ignore: [docs/**, '*.md']      # reiner Text, kein Test liest ihn. Von Hand gestartet läuft immer alles
   workflow_dispatch:
 
 permissions:
@@ -19,13 +20,9 @@ env:
 
 jobs:
   tests:
-    name: ${{ matrix.teil }}
+    # Ein einziger Job: GitHub rundet jeden Job auf ganze Minuten auf, und jeder richtet Godot neu ein.
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        teil: [logik, hangar klicks0, hangar klicks1, hangar klicks2, hangar texte wege wild team, hoehepunkte, menues, station]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
@@ -43,6 +40,5 @@ jobs:
           rm godot.zip
       - run: echo "$HOME/godot" >> "$GITHUB_PATH"
       - name: Bildschirm ohne Monitor
-        if: matrix.teil != 'logik'
         run: sudo apt-get update -q && sudo apt-get install -qy xvfb libgl1-mesa-dri libglx-mesa0 libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0
-      - run: tests/ci.sh ${{ matrix.teil }}
+      - run: tests/ci.sh alles
