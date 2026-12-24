@@ -104,6 +104,10 @@ Es bleibt bei drei Waren, mit Geld und Wissen sind das die fünf Vorräte. Ein P
 - Die drei Ketten selbst stehen in `scripts/production/moon.gd`.
 - Preise, Verkauf und Transport stehen in `scripts/goods.gd`.
 
+### Einen Reiter der Werkstatt
+
+Eine Datei in `scripts/tabs/` nach dem Muster von `market.gd` und eine Zeile in `scripts/tabs/index.gd`. Ein Reiter überschreibt nur `step()`, `draw()`, `help()` und `hint()`, alles Gemeinsame steht in `tab.gd`. Ein Bauplatz bekommt keinen eigenen Reiter: `sites.gd` zeigt jedes spielbare Projekt, bei dem schon etwas liegt, in der Leiste „Bauplätze“.
+
 ### Einen Test
 
 | Was | Wo | Vorlage |
