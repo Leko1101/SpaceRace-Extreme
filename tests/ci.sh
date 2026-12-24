@@ -76,6 +76,7 @@ logik() {
 		echo "lauf bot_$t godot --headless --path . -s tests/bots.gd -- $t"
 	done
 	echo "lauf meldungen godot --headless --path . -s tests/meldungen.gd"
+	echo "lauf aufschlag godot --headless --path . -s tests/aufschlag.gd"
 }
 
 godot --headless --path . --import > "$tmp/import.log" 2>&1 || { cat "$tmp/import.log"; exit 1; }
