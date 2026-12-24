@@ -85,6 +85,14 @@ Die Datei `scripts/projects/NAME.gd` gibt es für alle geplanten Projekte schon,
 
 Ein weiterer Eintrag am Ende von `LIST` in `scripts/bodies.gd` und eine Konstante mit seiner Nummer darüber. Die Reihenfolge bleibt, weil Spielstände die Nummern speichern. Farben kommen als neue Namen nach `scripts/style.gd`. Wer wissen will, ob ein Körper Luft hat oder fest ist, fragt die Tabelle und vergleicht nie die Nummer.
 
+### Eine Ware oder eine Kette
+
+Es bleibt bei drei Waren, mit Geld und Wissen sind das die fünf Vorräte. Ein Projekt macht eine Ware besser, statt eine neue einzuführen.
+
+- Was ein Projekt an der Produktion ändert, steht in `scripts/production/PROJEKT.gd`. `change()` ändert Name, Preis, Menge, Rohstoff ohne Mine oder Arbeit ohne Leute, `week()` verbraucht nach der Abrechnung. Ein Beispiel ist `tests/attrappen/zauberkette.gd`.
+- Die drei Ketten selbst stehen in `scripts/production/moon.gd`.
+- Preise, Verkauf und Transport stehen in `scripts/goods.gd`.
+
 ### Einen Test
 
 | Was | Wo | Vorlage |

@@ -7,6 +7,10 @@ extends "res://scripts/projects/project.gd"
 ##
 ## Zusätzlicher Zustand eines Moduls: "unterwegs" (zu weit weg gelandet, der Rover holt es bis zum Wochenende).
 
+const Goods = preload("res://scripts/goods.gd")
+const Production = preload("res://scripts/production/index.gd")
+const Moon = preload("res://scripts/production/moon.gd")
+
 const PLAYABLE := false             # eingeschaltet wird sie mit Issue 31, Tests setzen Parts.moon
 const LOUD := ["dock", "raffinerie", "werk", "atelier"]
 const MOON := 25000.0               # Radius des Mondes, wie in ship.gd
@@ -17,16 +21,10 @@ const CLOSE := 25.0                 # Punktlandung: Das Modul arbeitet für imme
 const NEAR := 400.0                 # bis hier steht es sofort
 const FAR := 5000.0                 # bis hier holt es der Rover, dahinter nehmt ihr es wieder mit
 const FINE := 1.1                   # Ertrag nach einer Punktlandung
-const CARRY := 8                    # so viele Waren passen in ein Schiff
-const GOOD_MASS := 0.05
-
-const GOODS: Array[String] = ["treibstoff", "bauteile", "schmuck"]
-const GOOD_NAMES := {"treibstoff": "Treibstoff", "bauteile": "Bauteile", "schmuck": "Schmuck"}
-const RAW := {"eis": "Eis", "metall": "Metall", "kristall": "Kristalle"}
-## Ware -> [Rohstoff, Fabrik]
-const CHAINS := {"treibstoff": ["eis", "raffinerie"], "bauteile": ["metall", "werk"], "schmuck": ["kristall", "atelier"]}
-const PRICES := {"treibstoff": 110, "bauteile": 120, "schmuck": 220}
-const MINES := ["mine", "bergwerk"]
+const GOOD_MASS := Goods.MASS        # kurze Namen für ship.gd, player_view.gd und die Tests
+const CARRY := Goods.CARRY
+const GOODS := Goods.KEYS
+const CHAINS := Moon.CHAINS
 
 const TYPES := {
 	"kern": {"name": "Basislager", "mass": 0.8, "cost": 0, "need": 0, "desc": "Muss als Erstes landen: 4 Strom, 2 Plätze, 1 Rampe und eine halbe Tankfüllung für den Rückflug."},
@@ -75,10 +73,6 @@ const SIGNAL := {
 const SIGNAL_KEYS: Array[String] = ["flug", "bauen"]
 const HALF := 3                     # so viele Module nach dem Basislager gilt das Projekt als halb fertig
 
-const FERRY_COST := 300             # je Frachtlinie und Woche
-const FERRY_LOAD := 6               # so viele Waren bringt sie mit
-const PICKUPS := 2                  # so oft müsst ihr Waren selbst holen
-
 var site := ""                      # "", solange es keine Basis gibt
 var goods := {"treibstoff": 0, "bauteile": 0, "schmuck": 0}   # wartet auf dem Mond
 var signal_state: String:           # die Zwickmühle der Basis: "", wartet, flug, bauen
@@ -88,6 +82,7 @@ var signal_state: String:           # die Zwickmühle der Basis: "", wartet, flu
 		dilemma_state = value
 var part := {}                      # angefangene Waren, Bruchteile
 var pickups := 0
+var chains := Moon.chains("")       # wie die Ketten gerade laufen, siehe production/index.gd
 var meteor := ""                    # Name des zuletzt getroffenen Moduls, für den Wochenbericht
 
 
@@ -136,6 +131,7 @@ func half() -> bool:
 func found(where: String, what: String, who: int, week: int) -> void:
 	site = where
 	kind = what
+	chains = Moon.chains(kind)
 	project = {"kind": what, "lead": who, "week": week}
 	modules = [{"uid": "l0", "type": "kern", "x": core().x, "y": core().y, "name": "Basislager", "color": 0, "state": "bereit", "by": -1, "side": -1, "again": false}]
 	register(modules[0])
@@ -215,7 +211,7 @@ func place_problem(uid: String, c: Vector2i) -> String:
 		return "Darunter fehlt Fels oder ein Modul" if not held_up_one(list, c) else "Dann stünde etwas in der Luft"
 	if not connected(list):
 		return "Module müssen aneinander hängen"
-	if moved["type"] in MINES and not rock(c + Vector2i(0, 1)) and c.y < ROWS - 1:
+	if moved["type"] in Moon.MINES and not rock(c + Vector2i(0, 1)) and c.y < ROWS - 1:
 		return "Eine Mine muss auf dem Fels stehen"
 	if moved["state"] == "gebaut":
 		var done: Array = built().filter(func(m: Dictionary) -> bool: return m["uid"] != uid) + [moved]
@@ -230,7 +226,7 @@ func held_up_one(list: Array, c: Vector2i) -> bool:
 
 ## Eine Mine darf schon beim Einzeichnen nur auf den Fels.
 func add(type: String, c: Vector2i) -> String:
-	if type in MINES and c.y < ROWS - 1 and not rock(c + Vector2i(0, 1)):
+	if type in Moon.MINES and c.y < ROWS - 1 and not rock(c + Vector2i(0, 1)):
 		return ""
 	var uid := super.add(type, c)
 	if uid != "":
@@ -326,45 +322,13 @@ func measure(list: Array, staff := {}, crew = {}) -> Dictionary:
 			"dock": out["docks"] += 1
 			"wohnen": out["platz"] += maxi(0, 3 - noise.size())
 	for g in GOODS:
-		var n := _chain(g, list, out, staff, crew)
+		var n := Moon.output(self, g, list, out, staff, crew)
 		out["goods"][g] = n
 		out["ketten"] += int(n > 0.0)
 		out["waren"] += n
 	out["wissen"] = roundi(out["wissen"])
 	out["geld"] = roundi(out["geld"])
 	return out
-
-
-## Waren je Woche aus einer Kette. Ohne crew zählt überall eine Durchschnittskraft.
-func _chain(good: String, list: Array, out: Dictionary, staff: Dictionary, crew) -> float:
-	var on := func(m: Dictionary) -> bool: return not m["uid"] in out["dark"]
-	var plants: Array = list.filter(func(m: Dictionary) -> bool: return m["type"] == CHAINS[good][1] and on.call(m))
-	var mines: Array = list.filter(func(m: Dictionary) -> bool: return m["type"] in MINES and on.call(m) and not ore(m["x"]).is_empty() and ore(m["x"])[0] == CHAINS[good][0])
-	if mines.is_empty():
-		for m in plants:
-			out["notes"][m["uid"]].append("Wartet auf %s: Es fehlt eine Mine" % RAW[CHAINS[good][0]])
-		return 0.0
-	for m in mines:
-		out["notes"][m["uid"]].append("Fördert %s%s" % [RAW[CHAINS[good][0]], "" if not plants.is_empty() else ", es fehlt: %s" % types[CHAINS[good][1]]["name"]])
-	if plants.is_empty():
-		return 0.0
-	var sum := 0.0
-	for m in mines:
-		var near: bool = around(list, m).any(func(o: Dictionary) -> bool: return o in plants)
-		if near:
-			out["notes"][m["uid"]].append("Fabrik daneben: 50 % mehr")
-		sum += ore(m["x"])[1] * (2.0 if m["type"] == "bergwerk" else 1.0) * (1.5 if near else 1.0) * (FINE if m.get("fine", false) else 1.0)
-	if not crew is Dictionary:
-		var hands: Array = (mines + plants).filter(func(m: Dictionary) -> bool: return staff.has(m["uid"]))
-		if hands.is_empty():
-			for m in mines + plants:
-				out["notes"][m["uid"]].append("Steht still: Hier arbeitet niemand")
-			return 0.0
-		var work := 0.0
-		for m in hands:
-			work = maxf(work, crew.miner(staff[m["uid"]], m, around(list, m), staff, out["notes"][m["uid"]]))
-		sum *= work * (1.5 if hands.size() > 1 else 1.0)
-	return sum * (1.5 if kind == "industrie" else 1.0)
 
 
 # --- Ankommen und Wochenende --------------------------------------------------------------
@@ -401,10 +365,10 @@ func week(c, staff: Dictionary, lines: Array, made: Array) -> int:
 	if open():
 		if out["geld"] > 0:
 			lines.append([name, out["geld"]])
-		var fresh := produce(there, c.team.crew)
-		if list_text(fresh) != "":
-			made.append(["Auf dem Mond hergestellt", list_text(fresh)])
-		ferry(c, lines, made)
+		var fresh := Production.week(c, there)
+		if Goods.text(fresh) != "":
+			made.append(["Auf dem Mond hergestellt", Goods.text(fresh)])
+		Goods.ferry(c, lines, made)
 	meteor = ""
 	for m in modules.duplicate():
 		m["hit"] = 0
@@ -425,24 +389,8 @@ func week(c, staff: Dictionary, lines: Array, made: Array) -> int:
 	return out["wissen"]
 
 
-func ferry(c, lines: Array, made: Array) -> void:
-	lines_fit()
-	var spare: int = c.spare_money(lines)
-	for i in self.lines:
-		if waiting() == 0:
-			break
-		if spare < FERRY_COST:
-			lines.append(["Mondfähre wartet: zu wenig Geld", 0])
-			break
-		spare -= FERRY_COST
-		lines.append(["Mondfähre", -FERRY_COST])
-		var cargo := take(FERRY_LOAD)
-		c.store(cargo)
-		made.append(["Mit der Mondfähre angekommen", list_text(cargo)])
-
-
 func line_problem() -> String:
-	if pickups < PICKUPS:
+	if pickups < Goods.PICKUPS:
 		return "Holt erst zweimal selbst Waren vom Mond ab, dann geht es auch automatisch"
 	return "" if lines < measure(built())["docks"] else "Jede Frachtlinie braucht eine eigene Rampe"
 
@@ -462,29 +410,8 @@ func unpack(c, player: int, uid: String) -> bool:
 
 # --- Waren ------------------------------------------------------------------------------
 
-func waiting() -> int:
-	return goods.values().reduce(func(a: int, b: int) -> int: return a + b, 0)
-
-
-## Nimmt bis zu so viele Waren vom Stapel, das Wertvollste zuerst.
-func take(limit: int) -> Dictionary:
-	var out := {}
-	for g in ["schmuck", "bauteile", "treibstoff"]:
-		var n: int = mini(goods[g], limit)
-		if n > 0:
-			out[g] = n
-			goods[g] -= n
-			limit -= n
-	return out
-
-
-func put(what: Dictionary) -> void:
-	for g in what:
-		goods[g] += int(what[g])
-
-
 static func list_text(what: Dictionary) -> String:
-	return ", ".join(what.keys().filter(func(g: String) -> bool: return what[g] > 0).map(func(g: String) -> String: return "%d %s" % [what[g], GOOD_NAMES[g]]))
+	return Goods.text(what)
 
 
 ## Die Produktion einer Woche, ganze Waren. Der Rest wird nächste Woche fertig.
@@ -495,7 +422,7 @@ func produce(staff: Dictionary, crew) -> Dictionary:
 		var sum: float = part.get(g, 0.0) + made[g]
 		part[g] = sum - floorf(sum)
 		out[g] = int(sum)
-	put(out)
+	Goods.put(goods, out)
 	return out
 
 
@@ -558,6 +485,7 @@ func from_dict(d: Dictionary) -> void:
 	super.from_dict(d)
 	for m in modules:
 		m["hit"] = int(m.get("hit", 0))
+	chains = Moon.chains(kind)
 	for g in GOODS:
 		goods[g] = int(d.get("goods", {}).get(g, 0))
 	part = d.get("part", {})

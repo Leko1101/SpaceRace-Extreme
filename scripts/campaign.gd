@@ -14,6 +14,8 @@ const Projects = preload("res://scripts/projects/index.gd")
 const Project = preload("res://scripts/projects/project.gd")
 const Station = preload("res://scripts/projects/station.gd")
 const Base = preload("res://scripts/projects/moonbase.gd")
+const Goods = preload("res://scripts/goods.gd")
+const Production = preload("res://scripts/production/index.gd")
 const Directions = preload("res://scripts/directions.gd")
 const Crew = preload("res://scripts/crew.gd")
 
@@ -26,7 +28,6 @@ const WEEKLY_PAY := 0.6
 const COMFORT_G := 4.0              # ab hier wird es Touristen ungemütlich
 const PROJECT_OFFERS := 2           # so viele Aufträge der Bauprojekte stehen je Woche höchstens auf der Tafel
 const DELIVERY := 2                 # so viele Bauteile bringt eine Fracht zur Station
-const SALE := 3                     # so viele Waren gehen auf einmal weg
 const DAY := 3600.0                 # ein Kalendertag in Sekunden Flugzeit
 const DAYS: Array[String] = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 const DAY_NAMES: Array[String] = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
@@ -403,6 +404,7 @@ func _project_offers(fresh: Array) -> void:
 ## Was die Besprechung als Nächstes braucht: Leute aussuchen, dann die Fragen der Bauprojekte, dann die Aufträge.
 ## Welche Fragen es gibt und in welcher Reihenfolge, sagen die Projekte selbst, siehe question() in projects/project.gd.
 func _next_stage() -> void:
+	Production.refresh(self)
 	plan["votes"] = ["", ""]
 	plan["stage"] = "leute" if not plan["turns"].is_empty() else Projects.question(self).get("stage", "planung")
 
@@ -701,7 +703,7 @@ func complete(player: int, id: String, at: float, bonus := 0.0, extra_science :=
 	return [pay[0], pay[1], item_name]
 
 
-# --- Station, Bergung, Schmiede ---------------------------------------------------
+# --- Bauen und Liefern ---------------------------------------------------
 
 ## Fracht ist angekommen. Gibt die Meldung zurück.
 func deliver(player: int) -> String:
@@ -940,6 +942,7 @@ func check_project(player: int, p: Project) -> void:
 	p.project = {}
 	var got := p.finish(self, kind)
 	Directions.finished(self, p, kind)
+	Production.refresh(self)
 	week_log.append([maxi(player, 0), "%s fertig" % title])
 	chronicle.append([week, maxi(player, 0), "Bauprojekt %s" % title])
 	news.append([-1, "%s fertig! %s" % [title, got]])
@@ -979,66 +982,33 @@ func moon_info() -> Dictionary:
 	return {"open": team.base.open(), "boxes": team.base.boxes(), "tank": 50}
 
 
-# --- Waren vom Mond ---------------------------------------------------------------
+# --- Waren, siehe goods.gd ----------------------------------------------------------
 
-func store(what: Dictionary) -> void:
-	for g in what:
-		team.goods[g] += int(what[g])
-
-
-## Belädt ein Schiff an der Basis. Gibt zurück, was an Bord kommt. tank heißt: Ein Treibstoff davon füllt gleich die Tanks.
 func load_goods(player: int, room: int, tank := false) -> Dictionary:
-	var out := {"fuel": tank and team.base.goods["treibstoff"] > 0}
-	if out["fuel"]:
-		team.base.goods["treibstoff"] -= 1
-	out["goods"] = team.base.take(room)
-	if not aloft[player].is_empty():
-		var held: Dictionary = aloft[player].get_or_add("goods", {})
-		for g in out["goods"]:
-			held[g] = held.get(g, 0) + out["goods"][g]
-	return out
+	return Goods.load_ship(self, player, room, tank)
 
 
-## Waren sind auf der Erde oder an der Station angekommen. Gibt die Meldung zurück.
 func bring_home(player: int, what: Dictionary) -> String:
-	store(what)
-	aloft[player].erase("goods")
-	team.base.pickups += 1
-	week_log.append([player, "Waren geholt: %s" % Base.list_text(what)])
-	news.append([1 - player, "Spieler %d bringt vom Mond: %s" % [player + 1, Base.list_text(what)]])
-	if team.base.pickups == Base.PICKUPS:
-		news.append([-1, "Zweimal Waren geholt: Ab jetzt kann eine Mondfähre fliegen, ihr richtet sie im Basislager ein"])
-	log_events.append(["pickup", player, {"goods": what, "week": week}])
-	return "Abgeliefert: %s" % Base.list_text(what)
+	return Goods.bring_home(self, player, what)
 
 
-## Die Waren stehen noch auf dem Mond, etwa weil der Flug dort endete.
 func return_goods(player: int, what: Dictionary) -> void:
-	team.base.put(what)
-	aloft[player].erase("goods")
+	Goods.give_back(self, player, what)
 
 
-## Diese Ware ist in dieser Woche besonders gefragt.
 func wanted() -> String:
-	return Base.GOODS[absi(hash([seed_value, "gefragt", week])) % Base.GOODS.size()]
+	return Goods.wanted(self)
 
 
 func good_price(good: String) -> int:
-	return int(Base.PRICES[good] * (1.5 if good == wanted() else 1.0) * (1.25 if team.base.kind == "forschung" else 1.0) * (1.4 if "ines" in team.crew.members else 1.0) / 5.0) * 5
+	return Goods.price(self, good)
 
 
-## Verkauft bis zu SALE Stück. Gibt das Geld zurück, 0 wenn nichts da ist.
 func sell(player: int, good: String) -> int:
-	var n := mini(SALE, team.goods[good])
-	var money := n * good_price(good)
-	if n == 0:
-		return 0
-	team.goods[good] -= n
-	team.add_money(money)
-	news.append([1 - player, "Spieler %d hat verkauft: %d %s" % [player + 1, n, Base.GOOD_NAMES[good]]])
-	log_events.append(["sell", player, {"good": good, "count": n, "money": money, "week": week}])
-	return money
+	return Goods.sell(self, player, good)
 
+
+# --- Bergung und Schmiede ------------------------------------------------------------
 
 ## Heil gelandetes Bergungsgut enthält einmal je Woche ein seltenes Spezialteil. {} wenn nicht.
 func salvage_find(player: int, golden := false) -> Dictionary:
@@ -1129,11 +1099,7 @@ func buy(player: int, r: Dictionary) -> bool:
 ## Ein laufender Flug wird nicht gespeichert, sein Start zählt dann als nicht verbraucht.
 func to_dict() -> Dictionary:
 	var shared := team.to_dict()
-	var pile: Dictionary = shared["base"]["goods"].duplicate()
-	for i in 2:
-		for g in aloft[i].get("goods", {}):
-			pile[g] += aloft[i]["goods"][g]
-	shared["base"]["goods"] = pile
+	shared["base"]["goods"] = Goods.moon_pile(self)
 	return {"rules": RULES, "week": week, "over": over, "time": time, "seed": seed_value, "ready": ready, "plan": plan,
 		"used": range(2).map(func(i: int) -> int: return used[i] - int(not aloft[i].is_empty())),
 		"contracts": contracts, "events": events, "offers": offers, "lost": lost_uniques, "week_log": week_log, "chronicle": chronicle,
@@ -1173,3 +1139,4 @@ func from_dict(d: Dictionary) -> void:
 		used[i] = int(d["used"][i])
 		ready[i] = d["ready"][i]
 		progs[i].from_dict(d["players"][i])
+	Production.refresh(self)

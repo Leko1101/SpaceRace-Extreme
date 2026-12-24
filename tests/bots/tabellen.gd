@@ -1,13 +1,15 @@
 extends "res://tests/bots/helfer.gd"
-## Prüft, ob in den Tabellen nichts fehlt: Bauprojekte und Himmelskörper. Jede Meldung sagt, welche Datei was braucht.
+## Prüft, ob in den Tabellen nichts fehlt: Bauprojekte, Himmelskörper, Waren und Ketten. Jede Meldung sagt, welche Datei was braucht.
 ## Wer eine neue Tabelle anlegt, ergänzt hier eine Funktion, die Fehlertexte zurückgibt, und nimmt sie in t_tabellen auf.
 const Projects = preload("res://scripts/projects/index.gd")
 const Bodies = preload("res://scripts/bodies.gd")
+const Goods = preload("res://scripts/goods.gd")
+const Production = preload("res://scripts/production/index.gd")
 const Turm = preload("res://tests/attrappen/leuchtturm.gd")
 const HELPERS := ["index.gd", "project.gd"]      # im Ordner scripts/projects/, aber selbst kein Projekt
 
 func t_tabellen() -> void:
-	bad = projects_problems() + bodies_problems()
+	bad = projects_problems() + bodies_problems() + goods_problems()
 	# Der Test muss Lücken auch finden: Jede eingebaute Lücke nennt genau das, was fehlt
 	for k in [["TYPES", "lampe", "desc"], ["TYPES", "solar", "mass"], ["PROJECTS", "industrie", "pay"], ["PROJECTS", "menschen", "goal"], ["MOTTEN", "fangen", "cost"]]:
 		var t = Turm.new(); var table: Dictionary = {"TYPES": t.types, "PROJECTS": t.projects, "MOTTEN": t.dilemma}[k[0]].duplicate(true); table[k[1]].erase(k[2])
@@ -76,4 +78,24 @@ func bodies_problems() -> Array:
 		if b["atmo"] > 0.0 and (b["scale_height"] <= 0.0 or b["density"] <= 0.0): out.append("%s hat Luft, aber keine scale_height oder density" % where)
 		if b["parent"] >= Bodies.LIST.size() or b["parent"] == i: out.append("%s: „parent“ %d gibt es nicht" % [where, b["parent"]])
 		elif b["parent"] >= 0 and b["dist"] <= Bodies.LIST[b["parent"]]["radius"]: out.append("%s: „dist“ liegt im Inneren von %s" % [where, Bodies.LIST[b["parent"]]["name"]])
+	return out
+
+func goods_problems() -> Array:
+	var out: Array = []; var chains: Dictionary = Production.Moon.CHAINS
+	if Goods.LIST.size() > 3: out.append("goods.gd: Mehr als drei Waren. Mit Geld und Wissen sind fünf Vorräte die Grenze")
+	for g in Goods.LIST:
+		out += lacks("goods.gd: Ware „%s“" % g, Goods.LIST[g], {"name": TYPE_STRING, "price": TYPE_INT})
+		if not g in Goods.KEYS or not g in Goods.VALUABLE: out.append("goods.gd: Ware „%s“ fehlt in KEYS oder VALUABLE" % g)
+		if not Campaign.new(1).team.goods.has(g): out.append("team.gd: Ware „%s“ fehlt im Lager goods" % g)
+		if not chains.has(g) or Production.Moon.NAMES.get(g, "") != Goods.LIST[g].get("name"): out.append("production/moon.gd: Ware „%s“ fehlt in CHAINS oder heißt in NAMES anders" % g); continue
+		if not Production.Moon.RAW.has(chains[g][0]): out.append("production/moon.gd: Rohstoff „%s“ hat keinen Namen in RAW" % chains[g][0])
+		if not Base.TYPES.has(chains[g][1]): out.append("projects/moonbase.gd: Die Fabrik „%s“ für „%s“ fehlt in TYPES" % [chains[g][1], g])
+		for site in Base.SITES:
+			if not Base.SITES[site]["ore"].values().any(func(o): return o[0] == chains[g][0]): out.append("projects/moonbase.gd: Am Ort „%s“ liegt kein Rohstoff „%s“" % [site, chains[g][0]])
+	var files := Production.stages.map(func(s): return s.resource_path.get_file())
+	for f in DirAccess.get_files_at("res://scripts/production/"):
+		if f.ends_with(".gd") and not f in files + ["index.gd", "moon.gd"]: out.append("production/%s steht nicht in stages von production/index.gd" % f)
+	for s in Production.stages:
+		for n in ["change", "week"]:
+			if not s.get_script_method_list().any(func(m): return m["name"] == n): out.append("production/%s: Die Funktion %s() fehlt" % [s.resource_path.get_file(), n])
 	return out
