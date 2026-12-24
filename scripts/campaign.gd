@@ -237,8 +237,13 @@ func next_week() -> Dictionary:
 	var staff := team.crew.staff(week)
 	_crew_week(lines)
 	var science := 0
+	var own := lines.duplicate()
+	var shares: Array = []              # je Projekt, was es zum Bericht beiträgt. bonus ist der Lohn, wenn es am Wochenende fertig wurde
 	for p in team.projects.values():
-		science += p.week(self, staff, lines, made)
+		var had := [lines.size(), made.size(), team.money, team.wissen]
+		var got: int = p.week(self, staff, lines, made)
+		science += got
+		shares.append({"name": p.name, "lines": lines.slice(had[0]), "made": made.slice(had[1]), "wissen": got, "bonus": [team.money - had[2], team.wissen - had[3]]})
 	team.crew.week_end(week)
 	var total := 0
 	for l in lines:
@@ -251,7 +256,7 @@ func next_week() -> Dictionary:
 		if c["done"] == 0:
 			missed.append(c["name"])
 			log_events.append(["contract_missed", -1, {"id": c["id"], "type": c["type"], "week": week}])
-	var report := {"week": week, "lines": lines, "total": total, "wissen": science, "goods": made, "done": week_log, "missed": missed, "flights": used.duplicate()}
+	var report := {"week": week, "lines": lines, "own": own, "shares": shares, "total": total, "wissen": science, "goods": made, "done": week_log, "missed": missed, "flights": used.duplicate()}
 	week_log = []
 	used = [0, 0] as Array[int]
 	ready = [false, false] as Array[bool]

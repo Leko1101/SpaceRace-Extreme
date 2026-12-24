@@ -12,6 +12,7 @@ const Report = preload("res://scripts/report.gd")
 const READY := 1.5                  # frühestens ab hier geht es mit der Taste weiter
 const SIDE := 268.0
 const TOP := 150.0
+const PROJECTS := 84.0              # Höhe der Leiste mit den Projekten, wenn es mehr als die Station gibt
 
 ## Das Höchste zuerst: [Auftrag, Überschrift, Satz]
 const RANKS := [
@@ -62,13 +63,39 @@ func draw() -> void:
 	W.text(ci, Vector2(0, 126), "Zwölf Wochen, %d Flüge, %d Minute%s Spielzeit" % [camp.progs[0].flights + camp.progs[1].flights, minutes, "" if minutes == 1 else "n"], Style.MEDIUM, Style.DIM, center, s.x)
 	var wide := minf(1220.0, s.x - 40.0)
 	var x0 := (s.x - wide) * 0.5
-	var high := s.y - TOP - 128.0
+	var built := projects(camp)
+	var many := built.size() > 1
+	var high := s.y - TOP - 128.0 - (PROJECTS + 8.0 if many else 0.0)
 	for i in 2:
 		_draw_player(ci, camp, i, Rect2(x0 if i == 0 else x0 + wide - SIDE, TOP, SIDE, high))
 	_draw_goals(ci, camp, Rect2(x0 + SIDE + 12.0, TOP, wide - 2.0 * SIDE - 24.0, high))
-	_draw_total(ci, camp, Rect2(x0, TOP + high + 12.0, wide, 52))
+	_draw_total(ci, camp, Rect2(x0, TOP + high + 12.0, wide, 52), built)
+	if many:
+		_draw_projects(ci, built, Rect2(x0, TOP + high + 72.0, wide, PROJECTS))
 	if time > READY:
 		Report.keys(ci, s.y - 44.0, "zum Titelbild")
+
+
+## Was jedes Projekt über sich erzählt: [Name, Zahlen, schönster Satz]. Projekte, bei denen nichts passiert ist, fehlen.
+static func projects(camp: Campaign) -> Array:
+	var out: Array = []
+	for p in camp.team.projects.values():
+		var said: Array = p.summary()
+		if not said.is_empty():
+			out.append([p.name, said[0], said[1]])
+	return out
+
+
+func _draw_projects(ci: Control, list: Array, r: Rect2) -> void:
+	ci.draw_rect(r, Style.FIELD)
+	var w := r.size.x / list.size()
+	for k in list.size():
+		var at := r.position + Vector2(k * w, 0)
+		if k > 0:
+			ci.draw_rect(Rect2(at + Vector2(0, 10), Vector2(1, r.size.y - 20.0)), Style.DIVIDER)
+		W.text(ci, at + Vector2(0, 21), list[k][0], Style.SMALL, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, w)
+		W.text(ci, at + Vector2(0, 41), W.fit(list[k][1], Style.SMALL, w - 12.0), Style.SMALL, Style.TEXT, HORIZONTAL_ALIGNMENT_CENTER, w)
+		W.para(ci, at + Vector2(6, 45), w - 12.0, list[k][2], Style.GOLD, HORIZONTAL_ALIGNMENT_CENTER, 2)
 
 
 func _draw_player(ci: Control, camp: Campaign, i: int, r: Rect2) -> void:
@@ -92,7 +119,7 @@ func _draw_player(ci: Control, camp: Campaign, i: int, r: Rect2) -> void:
 func _draw_goals(ci: Control, camp: Campaign, r: Rect2) -> void:
 	W.card(ci, r, false, Style.FIELD)
 	var goals := camp.contracts.filter(func(c: Dictionary) -> bool: return c["expires"] == 0)
-	var got := camp.chronicle.size()
+	var got := goals.filter(func(c: Dictionary) -> bool: return c["done"] > 0).size()      # die Chronik nennt auch Bauprojekte
 	W.text(ci, r.position + Vector2(18, 30), "Meilensteine: %d von %d" % [got, goals.size()], 20)
 	var rows: Array = camp.chronicle.map(func(e: Array) -> Array: return [e[2], "Woche %d" % e[0], e[1]])
 	for c in goals:
@@ -112,14 +139,17 @@ func _draw_goals(ci: Control, camp: Campaign, r: Rect2) -> void:
 		W.text(ci, at, rows[k][1], Style.SMALL, Style.DIM, HORIZONTAL_ALIGNMENT_RIGHT, w)
 
 
-func _draw_total(ci: Control, camp: Campaign, r: Rect2) -> void:
+func _draw_total(ci: Control, camp: Campaign, r: Rect2, built: Array) -> void:
 	ci.draw_rect(r, Style.FIELD)
 	var levels := 0
 	var all := 0
 	for q in Parts.RESEARCH:
 		levels += camp.team.level(q["id"])
 		all += q["costs"].size()
-	var cells := [["Zusammen verdient", "%d €" % camp.team.earned], ["Forschung", "%d von %d" % [levels, all]], ["Satelliten", "%d" % camp.team.sats], ["Station", "%d Module, %d Projekte" % [camp.team.station.built().size() - 1, camp.team.station.finished.size()]]]
+	var cells := [["Zusammen verdient", "%d €" % camp.team.earned], ["Forschung", "%d von %d" % [levels, all]], ["Satelliten", "%d" % camp.team.sats]]
+	# Ein einzelnes Projekt passt noch mit in diese Zeile, mehrere stehen darunter.
+	if built.size() == 1:
+		cells.append([built[0][0], built[0][1]])
 	var w := r.size.x / cells.size()
 	for k in cells.size():
 		W.text(ci, r.position + Vector2(k * w, 21), cells[k][0], Style.SMALL, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, w)

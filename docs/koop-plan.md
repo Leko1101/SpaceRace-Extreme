@@ -122,3 +122,7 @@ Eine Datei in `scripts/tabs/` nach dem Muster von `market.gd` und eine Zeile in 
 | Lücken in einer neuen Tabelle | eine Funktion in `tests/bots/tabellen.gd` | `bodies_problems()` dort |
 
 Neue Dateien laufen lokal und auf GitHub von selbst mit. Einzeln starten: `tests/bots.sh ORDNER NAME` oder `tests/ci.sh ui NAME`.
+
+### Zeilen im Wochenbericht und in der Bilanz
+
+Der Bericht fragt jedes Projekt in `week()`: Geld kommt als `[Text, Betrag]` in `lines`, Waren und Ereignisse als `[Text, Text]` in `made`, das Wichtigste zuletzt, Wissen ist der Rückgabewert. Sind es zu viele Zeilen, fasst `scripts/report.gd` sie je Projekt zusammen. Für die Bilanz nach Woche 12 überschreibt ein Projekt `summary()`: seine Zahlen und der schönste Satz.

@@ -61,7 +61,7 @@ teile() {
 		schirm blind menues neu
 		schirm blind menues versionen
 		schirm blind menues verteilung
-		schirm blind hoehepunkte summen viele verfliegen eingaben woche zufall
+		schirm blind hoehepunkte summen viele verfliegen eingaben woche projekte zufall
 		schirm takt blind station
 		schirm blind hangar wege
 		schirm blind hangar wild
