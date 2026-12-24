@@ -6,6 +6,7 @@ extends RefCounted
 ## y ist überall der Editor (yard.gd): y.ci zum Zeichnen, y.st() das Projekt, y.at das gewählte Feld, y.mode was gerade geschieht.
 
 const Project = preload("res://scripts/projects/project.gd")
+const Parts = preload("res://scripts/parts.gd")
 const Craft = preload("res://scripts/craft.gd")
 const Style = preload("res://scripts/style.gd")
 const Symbols = preload("res://scripts/symbols.gd")
@@ -42,9 +43,13 @@ func line_text(y) -> String:
 	return "%d Frachtlinie%s, je %d € und Woche plus Modulpreis" % [y.st().lines, "" if y.st().lines == 1 else "n", Project.LINE_COST]
 
 
-## Weitere Knöpfe zu einem Modul: [Beschriftung, Aktion]
-func actions(_y, _m: Dictionary) -> Array:
-	return []
+## Weitere Knöpfe zu einem Modul: [Beschriftung, Aktion]. Hier: aus Bauteilen bauen, die am Bauplatz liegen, ganz ohne Flug.
+func actions(y, m: Dictionary) -> Array:
+	var camp = y.hangar.view.camp
+	if not Parts.moon or m["state"] != "plan" or y.st().is_core(m["uid"]) or camp.parts_at(m["uid"]) == 0:
+		return []
+	var n: int = camp.parts_price(m["uid"])
+	return [["%d Bauteil%s" % [n, "" if n == 1 else "e"], func() -> void: y._answer(camp.build_from_parts(y.hangar.view.player, m["uid"]), "%s steht schon, gebaut aus %d Bauteil%s" % [m["name"], n, "" if n == 1 else "en"])]]
 
 
 ## 1 = die beiden helfen einander, -1 = einer stört den anderen, 0 = egal.

@@ -1,12 +1,101 @@
 extends "res://scripts/views/view.gd"
-## Die Mondbasis von der Seite auf echtem Boden. Gelände, Vorkommen und eigene Modulbilder kommen mit Issue 24.
+## Die Mondbasis von der Seite auf echtem Boden: Fels und Höhle, was darunter liegt, wo Licht hinkommt und wo es steil ist.
+
+const Moon = preload("res://scripts/production/moon.gd")
+
+const ORE := {"eis": Craft.GLASS, "metall": Style.FLAME, "kristall": Style.DUEL}
 
 func rows() -> Array:
-	return [["frei", "Strom übrig"], ["platz", "Plätze"], ["docks", "Rampen"], ["wissen", "Wissen/Woche"], ["geld", "€/Woche"], ["ketten", "Ketten"], ["waren", "Waren/Woche"]]
+	return [["frei", "Strom übrig"], ["platz", "Plätze"], ["docks", "Rampen"], ["wissen", "Wissen/Woche"], ["geld", "€/Woche"], ["ketten", "Ketten"], ["waren", "Waren je W."]]
 
 
 func words() -> Dictionary:
 	return super.words().merged({"unterwegs": "gelandet, der Rover holt es", "blocked": "Noch kein Halt: erst muss stehen, woran es hängt"}, true)
+
+
+func hint(y) -> String:
+	if y.mode in ["wahl", "greifen"]:
+		return super.hint(y)
+	var under: Array = y.st().ore(y.at.x)
+	var text := "Unter dieser Spalte liegt %s %d: Dort lohnt eine Mine." % [Moon.RAW[under[0]], under[1]] if not under.is_empty() else "Punkte im Fels sind Vorkommen. Eine Mine fördert, was unter ihr liegt."
+	return text + " Alles kommt über den Landeplatz, dann bringt ihr es an seinen Platz."
+
+
+## Eine Fabrik neben der Mine mit dem passenden Rohstoff hilft, sonst zählt der Lärm.
+func bond(st: Project, a: Dictionary, b: Dictionary) -> int:
+	for k in [[a, b], [b, a]]:
+		if k[0]["type"] in Moon.MINES and not st.ore(k[0]["x"]).is_empty():
+			var raw: String = st.ore(k[0]["x"])[0]
+			if Moon.CHAINS.values().any(func(c: Array) -> bool: return c[0] == raw and c[1] == k[1]["type"]):
+				return 1
+	return super.bond(st, a, b)
+
+
+## Himmel oder Höhle, davor der Fels in Stufen. Am Hang stehen Stützen, unter der gestrichelten Linie bleibt es dunkel.
+func background(y, grid: Rect2) -> void:
+	super.background(y, grid)
+	var site: Dictionary = y.st().SITES[y.st().site]
+	var dark: float = 0.5 if site["shade"] < y.st().rows else 0.0
+	var rock: Color = Style.MOON_GROUND.darkened(0.3 + dark)
+	var edge := rock.lightened(0.3)
+	if not site["roof"].is_empty():
+		var wide: float = site["roof"].size() * FIELD
+		y.ci.draw_rect(Rect2(grid.position, Vector2(wide, grid.size.y)), Style.MOON_GROUND.darkened(0.8))
+		y.ci.draw_rect(Rect2(grid.position, Vector2(wide, FIELD)), rock)
+		y.ci.draw_rect(Rect2(grid.position + Vector2(0, FIELD - 3.0), Vector2(wide, 3)), edge)
+	for x in y.st().cols:
+		var top: float = grid.position.y + minf(site["ground"][x] * FIELD, grid.size.y - 5.0)
+		var left: float = grid.position.x + x * FIELD
+		y.ci.draw_rect(Rect2(left, top, FIELD, grid.end.y - top), rock)
+		y.ci.draw_rect(Rect2(left, top, FIELD, 3), edge)
+		for i in 3:
+			var h := absi(hash([x, i, 5]))
+			var at := Vector2(left + 8.0 + h % 36, top + 12.0 + (h >> 8) % 30)
+			if at.y < grid.end.y - 18.0:
+				y.ci.draw_circle(at, 2.0 + (h >> 16) % 3, rock.darkened(0.18))
+		var c := Vector2i(x, site["ground"][x] - 1)
+		if y.st().steep(c):
+			var r := box(grid.position, c)
+			for k in 3:
+				var at := r.position.x + 9.0 + k * 17.0
+				y.ci.draw_line(Vector2(at, r.end.y), Vector2(at + 7.0, r.end.y - 8.0), Style.TARGET, 1.5)
+	if dark > 0.0:
+		var line: float = grid.position.y + site["shade"] * FIELD
+		y.ci.draw_dashed_line(Vector2(grid.position.x, line), Vector2(grid.end.x, line), Style.GOLD, 1.0, 5.0)
+		W.text(y.ci, Vector2(grid.position.x + 6.0, line - 5.0), "ab hier oben Licht", Style.SMALL, Style.GOLD)
+
+
+## Röhren verbinden auch schräg, danach die Module selbst.
+func modules(y, grid: Rect2, list: Array, dark: Array) -> void:
+	for m in list:
+		for step in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 1)]:
+			var o := Project.find_at(list, Project.cell(m) + step)
+			if not o.is_empty():
+				y.ci.draw_line(box(grid.position, Project.cell(m)).get_center(), box(grid.position, Project.cell(o)).get_center(), Craft.DARK, 10.0)
+	super.modules(y, grid, list, dark)
+
+
+## Vorkommen am unteren Rand, auch wenn darüber schon etwas steht. Dazu der Rover und die Spur eines Meteoriten.
+func marks(y, grid: Rect2, list: Array, _then: Dictionary) -> void:
+	for x in y.st().cols:
+		var under: Array = y.st().ore(x)
+		for k in (under[1] if not under.is_empty() else 0):
+			var at := Vector2(grid.position.x + (x + 0.5) * FIELD + 13.0 * (k - (under[1] - 1) * 0.5), grid.end.y - 8.0)
+			y.ci.draw_circle(at, 6.0, Style.BACK)
+			y.ci.draw_circle(at, 4.5, ORE[under[0]])
+	for m in list:
+		var r := box(grid.position, Project.cell(m))
+		if m["state"] == "unterwegs":
+			var c := r.position + Vector2(15, 12)
+			y.ci.draw_rect(Rect2(c - Vector2(9, 4), Vector2(18, 7)), Style.GOLD)
+			y.ci.draw_rect(Rect2(c + Vector2(2, -9), Vector2(6, 5)), Craft.GLASS)
+			for w in [-6.0, 0.0, 6.0]:
+				y.ci.draw_circle(c + Vector2(w, 5), 3.0, Craft.DARK)
+		elif m.get("hit", 0) > 0:
+			var c := r.position + Vector2(16, 36)
+			for i in 5:
+				y.ci.draw_line(c, c + Vector2.from_angle(i * TAU / 5.0 + 0.4) * 12.0, Style.HEAT_COOL, 2.0)
+			y.ci.draw_circle(c, 5.0, Style.HEAT_DANGER)
 
 
 ## Die Module, die es nur auf dem Mond gibt. Alle anderen sehen aus wie an der Station.
