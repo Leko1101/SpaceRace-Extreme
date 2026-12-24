@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-"Bau und Start" is a two-player split-screen rocket building game in Godot 4.7 (GDScript, GL Compatibility renderer). Player 1 uses the keyboard, player 2 a gamepad (with fallback keys). The first to land safely on the moon with a crewed capsule wins. The style is Kerbal / Space Flight Simulator physics with an incremental economy.
+"Bau und Start" is a two-player split-screen rocket building game in Godot 4.7 (GDScript, GL Compatibility renderer). Player 1 uses the keyboard, player 2 a gamepad (with fallback keys). The first to land safely on the moon with a crewed capsule wins, after two personal steps (`s_probe`, `s_mret`). The style is Kerbal / Space Flight Simulator physics with an incremental economy.
 
 Player-facing rules and controls are in `PLAYTEST.md`. Update it when either changes.
 
@@ -14,12 +14,13 @@ godot --path .                    # just the game
 godot --headless --path . --import # once after a fresh clone, creates .godot/
 tests/check.sh                    # parse check of scripts/*.gd
 godot --headless --path . -s tests/bots.gd -- regeln        # one bot scenario
-godot --headless --path . -s tests/wirtschaft.gd            # economy simulation, about 10 s
+godot --headless --path . -s tests/bots.gd -- programm      # moon programme and old saves, exits 1 on failure
+godot --headless --path . -s tests/wirtschaft.gd            # economy simulation, about 20 s
 godot --headless --path . -s tests/meldungen.gd            # message queue, exits 1 on failure
 python3 tools/auswertung.py       # report on the latest session, --alle for all of them
 ```
 
-UI tests drive the real scene, so they need a display. `tests/hangar.gd` clicks every hit area, walks all key paths, measures texts and exits 1 on failure (about 2 min, `-- texte` for the texts only). `tests/ui.gd` saves screenshots:
+`hangar.gd` (`klicks0` to `klicks2`, `wege`, `wild`, `texte`) and `hoehepunkte.gd` (names of its parts) take parts as arguments, which can run in parallel. UI tests drive the real scene, so they need a display. `tests/hangar.gd` clicks every hit area, walks all key paths, measures texts and exits 1 on failure (about 2 min, `-- texte` for the texts only). `tests/ui.gd` saves screenshots:
 
 ```bash
 XDG_DATA_HOME=$(mktemp -d) godot --path . -s tests/hoehepunkte.gd   # sums, secret bids, separate halves, inputs, exits 1 on failure
@@ -78,6 +79,8 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 
 - **Time is calendar time, not real time.** Each player has their own clock in `campaign.clocks`, in days. A launch costs one day, however long it takes to play. Do not add rewards that favour whoever clicks faster.
 - **Only the moon landing is a race.** It is settled by calendar time once the rival's clock has passed that point. Milestones can be done by both players, and weekly contracts belong to their `holder`. The header comment in `campaign.gd` still describes the older exclusive contracts.
+- **Moon programme.** The landing only counts once `moon_steps()` is empty. The rehearsal and the win never count in the same flight. Early milestones must not give legs or Luna as special parts, that made a win in week 4 possible without the two most expensive researches. `settle()` ends the race as soon as `earliest_landing()` of the rival is too late.
+- **Duel flights.** Three per player and week after the last calendar day, equal for both, so nobody gains from clicking faster. They run as `simulation` with `duel_flight` set. `main._duel_over()` holds the weekly report while someone who is behind can still answer.
 - **Per-step checks.** Mission checks hang on `ship.on_step`, so they also run during time skip. Do not move them to `_process`.
 - **Precision.** `ship.gd` keeps position and velocity in separate floats (64-bit) because `Vector2` is 32-bit and jitters at moon distance.
 - **Saves are JSON**, so every number loads as a float. Convert to `int` in `from_dict`, give new fields a default, and handle old saves. Rule changes that break saves go through `"rules"` and `_upgrade()` in `campaign.gd`.
@@ -86,14 +89,14 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 - **Hangar layout.** Each view adds its hit areas to `hits` while drawing, and `lab_layout()` is the one source for picture, mouse and movement in the lab. Messages, hold bars and hints share the strip above the key help, so nothing covers content.
 - **Sealed bids.** Both players see the whole screen. Nothing in the market, the lab or the bets may show or sound different once someone has bid. The lab marks what the full money can pay (`_in_reach`), only `Campaign.can_buy()` counts the free money. `tests/hangar.gd` checks it.
 - **Bid reveal.** Before `Report.TURN` nothing may depend on the bids, neither picture nor sound, and the background is opaque because the hangar behind it shows money. The first press only reveals, the second continues.
-- **Contract names.** The board always shows the full name, `Widgets.slim()` narrows only the longest. The fullest board has four weekly contracts (two picked, two from the tender), twelve milestones and the moon. `tests/hangar.gd` checks every name, the gaps and overlaps on it.
+- **Contract names.** The board always shows the full name, `Widgets.slim()` narrows only the longest. The fullest board has four weekly contracts (two picked, two from the tender), thirteen milestones and the moon. `tests/hangar.gd` checks every name, the gaps and overlaps on it.
 - **Settlement sum.** `view.earned` is the real difference in money and science since launch. Every credit needs a line, `tests/hoehepunkte.gd` checks that the lines add up.
 - **Effects.** They use their own random generator, stay in their half and never hold input. Shaking moves only `flight`, not `flight.panel`.
 - **World layers.** Every layer follows one perspective (`LENS / distance`) and its patterns hang on fixed cells around the body, never on the frame, a random number or the zoom. Fast layers fade out through `_calm()`. The whole rim of the earth map is land, because every landing is on land. Check changes with consecutive frames (`GRUPPEN="folge bahnen"`).
 - **Menus.** The pause page must cover everything, because bids and prices may stand behind it. "Neues Spiel" never overwrites a save without the question, and the cursor starts on "Abbrechen". `tests/menues.gd` checks both. Desktops send mouse events for a resting pointer when a window opens or closes, so only real movement (`NUDGE`) or a click may move the cursor.
 - **Controls page.** `Menu.CONTROLS` lists actions, the key names come from `Controls.names()`, so they follow the real bindings. The short names in hangar, flight and result come from the same place through `Controls.labels()`, `Controls.SHORT` only lists the actions. Pass `Controls.on_pad(player)` when drawing a key: only pad buttons are round. `tests/menues.gd` checks both.
 - **Input.** Read it through `Controls` or `view.pressed()`, which ignores the key press that caused a view change. New actions need keys for both players, a pad binding and labels.
-- **Balance.** After changing costs, rewards or parts, run `wirtschaft.gd` and compare the median win week and flight count before and after. Baseline for "mensch": week 7, 60 flights.
+- **Balance.** After changing costs, rewards or parts, run `wirtschaft.gd` and compare the median win week and flight count before and after. Baseline: "partie" (estimated from the match of 2026-12-24) week 6, 46 flights, "mensch" week 11, 81 flights. What sets the pace is the number of moon flights, not the prices.
 
 ## Conventions
 
