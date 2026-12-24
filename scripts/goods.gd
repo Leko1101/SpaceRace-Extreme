@@ -54,6 +54,11 @@ static func text(what: Dictionary) -> String:
 	return ", ".join(what.keys().filter(func(g: String) -> bool: return what[g] > 0).map(func(g: String) -> String: return "%d %s" % [what[g], LIST[g]["name"]]))
 
 
+## Mit Waren handelt ihr, sobald es eine Mondbasis gibt oder etwas auf Lager liegt.
+static func trade(c) -> bool:
+	return c.Parts.moon and (c.team.base.open() or count(c.team.goods) > 0)
+
+
 # --- Verkauf -------------------------------------------------------------------
 
 ## Diese Ware ist in dieser Woche besonders gefragt.

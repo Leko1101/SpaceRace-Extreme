@@ -329,11 +329,16 @@ func names() -> void:
 	for i in 2: camp.progs[i].levels["sponsoren"] = 3; camp.progs[i].pins = (weekly + story).map(func(c): return c["id"])
 	var least := 100
 	var seen := {}
+	# Dazu das Signal als Auftrag und alle drei Waren mit den höchsten Preisen: voller wird es nie
+	Parts.moon = true; camp.team.base.found("ebene", "forschung", 0, 4); camp.team.base.find("l0")["state"] = "gebaut"
+	for g in camp.team.goods: camp.team.goods[g] = 88
+	camp.team.base.goods["schmuck"] = 88
+	var signal_job: Dictionary = weekly[0].duplicate(); signal_job.merge({"id": "signal", "type": "signal", "name": "Das Signal", "taken": true}, true)
 	for start in range(0, maxi(weekly.size(), 19), 4):
 		# vier angenommene Wochenaufträge, dreizehn offene Meilensteine sind das Meiste, was im Spiel vorkommt
 		for part in [story.slice(0, 13), story.slice(6, 19), story.slice(start, start + 3)]:
 			var some: Array = weekly.slice(start, start + 4)
-			camp.contracts = some + part + moon
+			camp.contracts = some + [signal_job] + part + moon
 			for p in 2:
 				for c in some: c["taken"] = true
 				var h = main.views[p].hangar
@@ -344,6 +349,8 @@ func names() -> void:
 				for i in rows.size():
 					ok(rows[i].end.y <= h._bottom() - h.DETAILS, "Zeile %d liegt unter der Beschreibung" % i)
 					for k in i: ok(not rows[i].intersects(rows[k]), "Zeilen %d und %d überlappen" % [k, i])
+				var wares: Array = h.hits.slice(-3).map(func(b): return b[0])
+				ok(h.tabs["board"].sales().size() == 3 and wares.all(func(r): return r.end.y <= h._bottom() - h.DETAILS and r.size.y >= 14.0 and not rows.any(func(o): return o.intersects(r))), "Waren passen nicht aufs volle Brett: %s" % [wares])
 				for c in h.board():
 					seen[c["name"]] = true
 					ok(h.names.has(c["name"]), "%s fehlt auf dem Brett" % c["name"])
@@ -354,7 +361,11 @@ func names() -> void:
 					ok(got[0] == 100 or W.text_width(c["name"], 14) > got[2], "%s ist ohne Not schmaler: %s" % [c["name"], got])
 					ok(h.hits.any(func(b): return b[0] == got[3]), "%s hat keine Klickfläche" % c["name"])
 					if start < 8 and part.size() == 13: gaps(h, c["name"], got[3])
-	ok(seen.size() == weekly.size() + story.size() + 1, "Nicht jeder Name geprüft: %d" % seen.size())
+	ok(seen.size() == weekly.size() + story.size() + 2, "Nicht jeder Name geprüft: %d" % seen.size())
+	for v in main.views:
+		for i in 3: v.hangar.board_cursor = v.hangar.board().size() + i; await drawn(); ok(W.keys_layout(v.hangar.help_entries(), v.hangar.size.x - 24.0)[-1] <= 2, "Tastenhilfe zu lang beim Verkaufen")
+	if OS.get_environment("SHOTS") != "": root.get_texture().get_image().save_png(OS.get_environment("SHOTS") + "/brett_voll.png")
+	Parts.moon = false
 	print("Auftragsnamen geprüft, schmalster %d %%, %d Fehler" % [least, errors])
 
 ## Beide Spieler drücken gleichzeitig wild durcheinander.

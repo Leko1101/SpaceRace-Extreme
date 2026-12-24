@@ -9,6 +9,7 @@ const Telemetry = preload("res://scripts/telemetry.gd")
 const Style = preload("res://scripts/style.gd")
 const Widgets = preload("res://scripts/widgets.gd")
 const Symbols = preload("res://scripts/symbols.gd")
+const Goods = preload("res://scripts/goods.gd")
 const Messages = preload("res://scripts/messages.gd")
 const Tab = preload("res://scripts/tabs/tab.gd")
 const Tabs = preload("res://scripts/tabs/index.gd")
@@ -185,6 +186,7 @@ func _draw() -> void:
 	Widgets.value(self, x, 26, "wissen", "%d Wissen" % prog.wissen, Style.MEDIUM)
 	x -= 24.0 + Widgets.value_width("%d €" % prog.money, Style.MEDIUM)
 	Widgets.value(self, x, 26, "geld", "%d €" % prog.money, Style.MEDIUM)
+	_draw_goods(camp, x - 16.0)
 	_draw_calendar(camp)
 	var tw := (size.x - 2.0 * M + 4.0) / TABS.size()
 	var sites_at := tabs.keys().find("sites")
@@ -194,6 +196,17 @@ func _draw() -> void:
 	front().draw(TOP, _bottom())
 	_draw_strip(camp)
 	_draw_help()
+
+
+## Die drei Waren zu Hause, sobald es eine Mondbasis gibt. Mit Geld und Wissen sind das alle Vorräte. right = hier beginnt das Geld.
+func _draw_goods(camp: Campaign, right: float) -> void:
+	if not Goods.trade(camp):
+		return
+	for g in ["schmuck", "bauteile", "treibstoff"]:
+		var n: int = camp.team.goods[g]
+		right -= Widgets.value_width(str(n), Style.SMALL)
+		Widgets.value(self, right, 25, g, str(n), Style.SMALL, TEXT if n > 0 else DIM, TEXT if n > 0 else DIM)
+		right -= 10.0
 
 
 func _draw_calendar(camp: Campaign) -> void:

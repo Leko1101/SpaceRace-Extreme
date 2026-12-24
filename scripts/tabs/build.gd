@@ -55,6 +55,8 @@ func step() -> void:
 			view.sound("click")
 		elif view.pressed("ok"):
 			hangar.try_launch()
+		elif view.pressed("dup") and has_fuel():
+			switch_fuel()
 		return
 	if dy > 0 and not grabbed and (row >= palette_rows().size() - 1 if in_palette else slot >= stack.size() - 1):
 		on_launch = true
@@ -88,6 +90,16 @@ func step() -> void:
 		remove_part(slot)
 	if view.pressed("dup") and slot > 0:
 		add_part(stack[slot])
+
+
+## Gibt es Mondtreibstoff für den nächsten Start? Ausschalten geht immer, auch wenn der andere den letzten genommen hat.
+func has_fuel() -> bool:
+	return Goods.trade(view.camp) and (view.prog.moon_fuel or view.camp.team.goods["treibstoff"] > 0)
+
+
+func switch_fuel() -> void:
+	view.prog.moon_fuel = not view.prog.moon_fuel
+	view.sound("click")
 
 
 func add_part(id: String) -> void:
@@ -133,8 +145,11 @@ func draw(_top: float, _bottom: float) -> void:
 	var stack: Array = prog.stack
 	slot = clampi(slot, 0, stack.size() - 1)
 	var bottom := low()
-	var stats := Parts.stage_stats(stack, prog.levels)
-	_draw_pad(Rect2(M, TOP, 248, bottom - TOP - 54.0), prog, stats[0]["mass"])
+	var stats := Parts.stage_stats(stack, prog.ship_levels())
+	var fuel := has_fuel()
+	_draw_pad(Rect2(M, TOP, 248, bottom - TOP - (86.0 if fuel else 54.0)), prog, stats[0]["mass"])
+	if fuel:
+		_draw_fuel(Rect2(M, bottom - 80.0, 248, 27))
 	_draw_launch(Rect2(M, bottom - 48.0, 248, 48))
 
 	# Teileauswahl: je Zeile eine Gruppe, alle Teile auf einen Blick
@@ -246,6 +261,20 @@ func _draw_pad(r: Rect2, prog: Progress, mass: float) -> void:
 		hangar.hits.append([rr, func() -> void: slot = i; in_palette = false, remove_part.bind(i)])
 
 
+## Schalter über dem Startknopf: Der nächste Flug tankt ein Stück Treibstoff vom Mond.
+func _draw_fuel(r: Rect2) -> void:
+	var prog: Progress = view.prog
+	var on := prog.moon_fuel
+	Widgets.card(ci, r, on, Color(GOLD, 0.18) if on else PANEL, GOLD if on else Style.DIVIDER)
+	var box := Rect2(r.position + Vector2(7, 7), Vector2(13, 13))
+	ci.draw_rect(box, GOLD if on else DIM, false, 1.5)
+	if on:
+		Symbols.draw(ci, "haken", box.get_center(), 5.0, GOLD)
+	Widgets.text(ci, r.position + Vector2(27, 19), "Mondtreibstoff +%d %%" % roundi(prog.fuel_bonus() * 100.0), Style.SMALL)
+	Widgets.value(ci, r.end.x - 7.0 - Widgets.value_width(str(view.camp.team.goods["treibstoff"])), r.position.y + 19.0, "treibstoff", str(view.camp.team.goods["treibstoff"]))
+	hangar.hits.append([r, switch_fuel])
+
+
 func _draw_launch(r: Rect2) -> void:
 	var l: Dictionary = view.labels()
 	var waiting: bool = view.camp.starts_left(view.player) <= 0
@@ -320,6 +349,11 @@ func _draw_reach(r: Rect2, stats: Array, ready: bool) -> void:
 		var w: float = minf(b.size.x * stats[i]["dv"] / full, b.end.x - x)
 		ci.draw_rect(Rect2(x, b.position.y, maxf(w - 1.0, 0.0), b.size.y), TEXT.darkened(0.12 * (i % 2)))
 		x += w
+	if view.prog.moon_fuel:
+		# Was der Mondtreibstoff dazu bringt, steht golden am Ende
+		var plain: float = Parts.stage_stats(view.prog.stack, view.prog.levels).reduce(func(sum: float, st: Dictionary) -> float: return sum + st["dv"], 0.0)
+		var from: float = minf(plain / full, 1.0) * b.size.x
+		ci.draw_rect(Rect2(b.position.x + from, b.position.y, minf(total / full, 1.0) * b.size.x - from, b.size.y), GOLD)
 	for m in REACH:
 		var mx: float = b.position.x + b.size.x * m[0] / full
 		var got: bool = total >= m[0]
@@ -355,7 +389,7 @@ func hint() -> String:
 func help(l: Dictionary) -> Array:
 	var out: Array = []
 	if on_launch:
-		out = [[l["ok"], "Start"], [l["move"], "umbauen"]]
+		out = [[l["ok"], "Start"], [l["move"], "umbauen"]] + ([[l["dup"], "Mondtreibstoff"]] if has_fuel() else [])
 	elif in_palette:
 		out = [[l["move"], "wählen"], [l["ok"], "anbauen"], [l["remove"], "entfernen"]]
 	else:

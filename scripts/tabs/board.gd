@@ -1,5 +1,5 @@
 extends "res://scripts/tabs/tab.gd"
-## Reiter „Aufträge“: Wochenaufträge und Meilensteine.
+## Reiter „Aufträge“: Wochenaufträge und Meilensteine, darunter die Waren, die ihr verkaufen könnt.
 
 const NAME_GAP := 6.0                # Abstand vom Auftragsnamen zu den Zeichen dahinter
 const DETAILS := 132.0              # Höhe der Beschreibung unter dem Auftragsbrett
@@ -22,14 +22,42 @@ func board() -> Array:
 	return list
 
 
+## Waren auf Lager, sie stehen nebeneinander unter den Aufträgen. Der Zeiger läuft nach dem letzten Auftrag dort weiter.
+func sales() -> Array:
+	var goods: Dictionary = view.camp.team.goods
+	return Goods.KEYS.filter(func(g: String) -> bool: return goods[g] > 0) if Goods.trade(view.camp) else []
+
+
 func step() -> void:
 	var list := board()
-	if list.is_empty():
+	var goods := sales()
+	var all := list.size() + goods.size()
+	if all == 0:
 		return
+	cursor = clampi(cursor, 0, all - 1)
 	var dir := int(view.pressed("down")) - int(view.pressed("up"))
-	cursor = posmod(clampi(cursor, 0, list.size() - 1) + dir, list.size())
+	if cursor >= list.size():
+		dir += int(view.pressed("right")) - int(view.pressed("left"))
+	cursor = posmod(cursor + dir, all)
 	if view.pressed("ok"):
-		toggle_pin(list[cursor]["id"])
+		if cursor < list.size():
+			toggle_pin(list[cursor]["id"])
+		else:
+			sell(goods[cursor - list.size()])
+
+
+func sell(good: String) -> void:
+	var n: int = mini(Goods.SALE, view.camp.team.goods[good])
+	var money: int = view.camp.sell(view.player, good)
+	if money == 0:
+		return
+	hangar._say("Verkauft: %d× %s für %d €" % [n, _good_name(good), money], "haken")
+	view.sound("buy")
+	view.saved_state.emit()
+
+
+func _good_name(good: String) -> String:
+	return view.camp.team.base.chains[good]["name"]
 
 
 func toggle_pin(id: String) -> void:
@@ -103,13 +131,15 @@ func _draw_sign(c: Vector2, kind: String, tone: Color) -> void:
 func draw(_top: float, _bottom: float) -> void:
 	var camp: Campaign = view.camp
 	var list := board()
-	cursor = clampi(cursor, 0, maxi(0, list.size() - 1))
+	var goods := sales()
+	var trade := Goods.trade(camp)
+	cursor = clampi(cursor, 0, maxi(0, list.size() + goods.size() - 1))
 	var own := list.filter(func(c: Dictionary) -> bool: return c["expires"] > 0).size()
 	var stones := list.size() - own
 	var width := (ci.size.x - 2.0 * M - 8.0) / 2.0
 	var weekly_rows := maxi(1, ceili(own / 2.0))
 	var rows := ceili(stones / 2.0)
-	var pitch := clampf((low() - DETAILS - 6.0 - TOP - 44.0) / (weekly_rows + rows), 17.0, 46.0)
+	var pitch := clampf((low() - DETAILS - 6.0 - TOP - (66.0 if trade else 44.0)) / (weekly_rows + rows + int(trade)), 17.0, 46.0)
 	var high := pitch - (3.0 if pitch >= 19.0 else 2.0)
 
 	var all := camp.taken().size()
@@ -128,8 +158,50 @@ func draw(_top: float, _bottom: float) -> void:
 		_draw_contract(Rect2(M + (width + 8.0) * (k / rows), y + (k % rows) * pitch, width, high), list[own + k], own + k)
 	if stones == 0:
 		Widgets.text(ci, Vector2(0, y + 80.0), "Alle Meilensteine geschafft!", Style.LARGE, GOLD, HORIZONTAL_ALIGNMENT_CENTER, ci.size.x)
-	if not list.is_empty():
+	if trade:
+		_draw_sales(y + (rows * pitch if stones > 0 else 100.0), minf(high, 30.0), goods, list.size())
+	if cursor >= list.size() and not goods.is_empty():
+		_draw_good(Rect2(M, low() - DETAILS, ci.size.x - 2.0 * M, DETAILS), goods[cursor - list.size()])
+	elif not list.is_empty():
 		_draw_details(Rect2(M, low() - DETAILS, ci.size.x - 2.0 * M, DETAILS), list[cursor])
+
+
+## Bis zu drei Waren nebeneinander. Was noch auf dem Mond liegt, steht rechts daneben in der Überschrift.
+func _draw_sales(y: float, high: float, goods: Array, first: int) -> void:
+	var moon := Goods.count(view.camp.team.base.goods)
+	Widgets.text(ci, Vector2(M + 2, y + 16), "Verkaufen, bis zu %d Stück auf einmal" % Goods.SALE if not goods.is_empty() else "Keine Waren im Lager", Style.SMALL, DIM)
+	if moon > 0:
+		Widgets.text(ci, Vector2(M, y + 16), "Auf dem Mond warten %d Waren: holt sie ab" % moon if moon > 1 else "Auf dem Mond wartet eine Ware: holt sie ab", Style.SMALL, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, ci.size.x - 2.0 * M)
+	var wide := (ci.size.x - 2.0 * M - 16.0) / 3.0
+	for i in goods.size():
+		var g: String = goods[i]
+		var r := Rect2(M + (wide + 8.0) * i, y + 22.0, wide, high)
+		var on := cursor == first + i
+		Widgets.card(ci, r, on, Style.SELECTED if on else PANEL)
+		var hot: bool = view.camp.wanted() == g
+		var base := r.get_center().y + 5.0
+		var n: int = mini(Goods.SALE, view.camp.team.goods[g])
+		Symbols.draw(ci, g, Vector2(r.position.x + 12.0, r.get_center().y), minf(8.0, high * 0.4))
+		Widgets.text(ci, Vector2(r.position.x + 25.0, base), "%d× %s" % [n, _good_name(g)], Style.SMALL)
+		Widgets.cost(ci, r.end.x - 6.0, base, [n * view.camp.good_price(g), 0], Style.SMALL, GOLD if hot else TEXT)
+		hangar.hits.append([r, func() -> void:
+			if cursor == first + i:
+				sell(g)
+			cursor = first + i])
+
+
+func _draw_good(box: Rect2, good: String) -> void:
+	Widgets.card(ci, box)
+	var camp: Campaign = view.camp
+	var x := box.position.x + 12.0
+	var width := box.size.x - 24.0
+	Widgets.text(ci, box.position + Vector2(12, 21), _good_name(good), Style.MEDIUM)
+	Widgets.text(ci, Vector2(x, box.position.y + 20), "%d im Lager, %d auf dem Mond" % [camp.team.goods[good], camp.team.base.goods[good]], Style.SMALL, DIM, HORIZONTAL_ALIGNMENT_RIGHT, width)
+	var use: String = {"treibstoff": "Ein Stück im Tank bringt eine Rakete weiter, ihr schaltet es über dem Startknopf ein.", "bauteile": "Damit baut ihr Module für die Station ohne Geld.", "schmuck": "Nur zum Verkaufen, dafür am meisten wert."}[good]
+	var y := box.position.y + 30.0
+	y += Widgets.para(ci, Vector2(x, y), width, use, TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2) + 4.0
+	var hot: bool = camp.wanted() == good
+	Widgets.para(ci, Vector2(x, y), width, ("Diese Woche gefragt: %d € je Stück, die Hälfte mehr als sonst." if hot else "Diese Woche %d € je Stück. Gefragt ist gerade: " + _good_name(camp.wanted()) + ".") % camp.good_price(good), GOLD if hot else DIM, HORIZONTAL_ALIGNMENT_LEFT, 2)
 
 
 func _draw_details(box: Rect2, c: Dictionary) -> void:
@@ -149,12 +221,14 @@ func _draw_details(box: Rect2, c: Dictionary) -> void:
 
 ## Stand des Bauprojekts, steht im Streifen unter dem Brett.
 func hint() -> String:
-	var st = view.camp.team.station
-	if st.project.is_empty():
-		return "Nach dem ersten Orbit wählt ihr in der Besprechung euer erstes Bauprojekt für die Station."
+	var all: Array = view.camp.team.projects.values()
+	var busy: Array = all.filter(func(p) -> bool: return not p.project.is_empty())
+	if busy.is_empty():
+		return "Euer Bauprojekt ist fertig. Das nächste wählt ihr in der Besprechung." if all.any(func(p) -> bool: return not p.finished.is_empty()) else "Nach dem ersten Orbit wählt ihr in der Besprechung euer erstes Bauprojekt für die Station."
+	var st = busy[-1]
 	var list: Array = st.checklist(st.built())
-	return "Bauprojekt %s: %d von %d Zielen erreicht. Mehr dazu im Reiter Station." % [st.PROJECTS[st.project["kind"]]["title"], list.filter(func(r: Array) -> bool: return r[3]).size(), list.size()]
+	return "Bauprojekt %s: %d von %d Zielen erreicht. Mehr dazu im Reiter %s." % [st.PROJECTS[st.project["kind"]]["title"], list.filter(func(r: Array) -> bool: return r[3]).size(), list.size(), "Bauplätze" if view.camp.team.base.site != "" else "Station"]
 
 
 func help(l: Dictionary) -> Array:
-	return [[l["move"], "wählen"], [l["ok"], "im Flug anzeigen"]]
+	return [[l["move"], "wählen"], [l["ok"], "verkaufen" if cursor >= board().size() and not sales().is_empty() else "im Flug anzeigen"]]
