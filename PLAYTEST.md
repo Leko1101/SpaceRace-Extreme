@@ -45,6 +45,8 @@
 - **Ein Team:** Geld, Wissen, Forschung, Spezialteile, Satelliten und Station gehören euch beiden. Baupläne und angeheftete Aufträge hat jeder für sich.
 - **Besprechung am Montag:** Beide sehen dieselbe Tafel und nehmen gleichzeitig Aufträge an, höchstens vier. Es geht los, wenn beide einverstanden sind. Jeder kann jeden Auftrag fliegen, wer ihn zuerst schafft, bringt das Geld heim. Liegen gebliebene Aufträge kosten nichts.
 - **Kalender:** Jeder Start, egal von wem, rückt den gemeinsamen Kalender einen Tag weiter. Die Woche endet, wenn beide keine Starts mehr haben oder sich fertig melden. Danach könnt ihr üben, das zählt nicht.
+- **Eine Welt:** Mond, Station, Wrack und eure Satelliten ziehen nach einer gemeinsamen Weltuhr ihre Bahn. Ein Flug beginnt dort, wo die Welt gerade steht. Ausgesetzte Satelliten bleiben an ihrem Ort, in der Farbe dessen, der sie ausgesetzt hat, und ihr seht sie beide auf der Karte und aus der Nähe.
+- **Beide gleichzeitig unterwegs:** Jeder fliegt in seiner eigenen Zeit, Vorspulen stört den anderen nicht. Was einmalig ist, etwa der Gestrandete im All, bekommt, wer zuerst da ist. Stürzt er ab, ist es wieder frei.
 - **Ereignisse** gelten für den Starttag: Messe (+50 % Geld aus Aufträgen), Forschung (doppelt Wissen aus Aufträgen), Rabatt (Labor 25 % günstiger), Sturm (der Tag fällt aus).
 - **Meilensteine** wie der erste Orbit stehen immer offen und zählen einmal fürs Team. Die **Mondlandung** braucht vorher die Landeprobe (eine Sonde reicht) und einen eigenen Flug mit Kapsel. Danach geht das Spiel weiter.
 - **Markt:** feste Preise, was ihr kauft, haben beide. Ein Spezialteil gibt es nur einmal: Fliegt es gerade mit einem, muss der andere warten.

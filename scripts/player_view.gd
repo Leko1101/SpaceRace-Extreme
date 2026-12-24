@@ -139,6 +139,7 @@ func launch() -> void:
 	var levels: Dictionary = prog.levels.duplicate()
 	levels["montag"] = int(camp.is_monday())
 	ship = Ship.new(prog.stack, levels)
+	ship.epoch = maxf(camp.time, camp.day() * Campaign.DAY) if simulation else camp.aloft[player]["start"]
 	mission = Mission.new(camp, player)
 	ship.depot = prog.has_module(Parts.DEPOT_LEVEL)
 	if camp.open_contracts().any(func(c: Dictionary) -> bool: return c["type"] == "rescue"):
@@ -146,6 +147,7 @@ func launch() -> void:
 	if not simulation:
 		var m := mission
 		var s := ship
+		ship.claim = func(what: String) -> bool: return camp.claim(player, what)
 		ship.on_step = func(dt: float) -> void: m.step(s, dt)
 	flown = prog.stack.duplicate()
 	flight.begin()
@@ -161,6 +163,7 @@ func launch() -> void:
 
 func finish_flight() -> void:
 	ship.on_step = Callable()
+	ship.claim = Callable()
 	result_lines = []
 	day_line = ""
 	earned = [0, 0]

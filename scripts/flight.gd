@@ -193,6 +193,9 @@ func _fly(delta: float) -> void:
 			"pick_notruf":
 				view.toast("Gestrandeter an Bord! Jetzt sicher zur Erde.", 7.0)
 				view.sound("buy")
+			"taken_notruf":
+				view.toast("Spieler %d hat den Gestrandeten schon an Bord" % (2 - view.player), 7.0)
+				view.sound("click")
 			"life":
 				view.toast("ZWEITES LEBEN! Gerade noch mal gut gegangen.", 7.0)
 				view.sound("buy")
@@ -429,8 +432,14 @@ func _draw_close() -> void:
 	if ship.body == 0:
 		for id in ship.targets.slice(1):
 			var rel := ship.target_relative(id)
-			if rel[4] * s < size.y:
+			if rel[4] * s < size.y and (id != "notruf" or view.camp.claimed_by("notruf") < 0):
 				_draw_target_craft(id, _to_screen(ship.x + rel[0], ship.y + rel[1], camx, camy, ux, uy, s, c), s)
+
+	for o in view.prog.sat_orbits:
+		if int(o[0]) == ship.body:
+			var st := _sat_state(o)
+			if Vector2(st[0] - ship.x, st[1] - ship.y).length() * s < size.y:
+				Craft.draw(self, "satellit", _to_screen(st[0], st[1], camx, camy, ux, uy, s, c), maxf(s, 0.8), 0, Style.PLAYERS[int(o[4])])
 
 	var least := MIN_ROCKET / height if ship.chute_open <= 0.0 else MIN_CHUTE / (height + Art.chute_height(ship.segs[0]))
 	var big := lerpf(1.0, maxf(1.0, least / s), enlarge)
@@ -568,24 +577,26 @@ func _draw_map() -> void:
 		_air_ring(c, s)
 		_ring(c, (Ship.RADIUS[0] + Ship.ATMO) * s, Color(Style.AIR_GLOW, 0.3))
 		world.disc(c, Ship.RADIUS[0] * s, Tex.earth())
-		var moon := Ship.moon_state(ship.t)
+		var moon := Ship.moon_state(ship.now())
 		_ring(c, Ship.MOON_DIST * s, Color(1, 1, 1, 0.15))
 		var mp := c + Vector2(moon[0], -moon[1]) * s
 		world.disc(mp, maxf(Ship.RADIUS[1] * s, 3.0), Tex.moon())
 		_ring(mp, Ship.MOON_SOI * s, Color(1, 1, 1, 0.2))
 		_draw_contract_rings(c, s)
-		for o in view.prog.sat_orbits:
-			if int(o[0]) == 0:
-				_ring(c, (Ship.RADIUS[0] + o[1]) * s, Color(view.color, 0.22))
+		_draw_sats(c, s)
 		for id in ship.targets.slice(1):
-			var st := Ship.target_state(id, ship.t)
+			var st := Ship.target_state(id, ship.now())
 			var chosen: bool = ship.target == id
+			var name: String = Ship.TARGETS[id]["name"]
+			var holder: int = view.camp.claimed_by(id)
+			if holder >= 0:
+				name += ", an Bord bei Spieler %d" % (holder + 1)
 			_ring(c, Ship.TARGETS[id]["r"] * s, Color(TARGET, 0.45 if chosen else 0.12), chosen)
 			var tp := c + Vector2(st[0], -st[1]) * s
 			draw_rect(Rect2(tp - Vector2(6, 6), Vector2(12, 12)), CONTOUR)
 			draw_rect(Rect2(tp - Vector2(4, 4), Vector2(8, 8)), Color(TARGET, 1.0 if chosen else 0.5))
 			if chosen or map_zoom > 1.5:
-				Widgets.plate(self, tp + Vector2(10, -11), Ship.TARGETS[id]["name"], TARGET)
+				Widgets.plate(self, tp + Vector2(10, -11), name, TARGET)
 		_path(ship.path_earth, c, s, view.color, true)
 		var window := ship.window_time() if ship.computer_level() >= 2 else INF
 		if window < INF:
@@ -604,6 +615,7 @@ func _draw_map() -> void:
 	else:
 		world.disc(c, Ship.RADIUS[1] * s, Tex.moon())
 		_draw_contract_rings(c, s)
+		_draw_sats(c, s)
 		_path(ship.path_moon, c, s, view.color, true)
 
 	var pos := c + Vector2(ship.x, -ship.y) * s
@@ -611,6 +623,24 @@ func _draw_map() -> void:
 	draw_line(pos, pos + dir * 22.0, CONTOUR, 6.5)
 	draw_line(pos, pos + dir * 20.0, TEXT, 2.5)
 	Widgets.player_sign(self, pos, 8.0, view.player, true, TEXT)
+
+
+## Satelliten des Teams, jeder an seinem Ort zur Weltzeit dieses Fluges und in der Farbe dessen, der ihn ausgesetzt hat.
+func _draw_sats(c: Vector2, s: float) -> void:
+	for o in view.prog.sat_orbits:
+		if int(o[0]) != view.ship.body:
+			continue
+		var col: Color = Style.PLAYERS[int(o[4])]
+		_ring(c, (Ship.RADIUS[view.ship.body] + o[1]) * s, Color(col, 0.22))
+		var st := _sat_state(o)
+		var at := c + Vector2(st[0], -st[1]) * s
+		draw_rect(Rect2(at - Vector2(7.0, 2.5), Vector2(14, 5)), CONTOUR)
+		draw_rect(Rect2(at - Vector2(6.0, 1.5), Vector2(12, 3)), Color(col, 0.75))
+		draw_rect(Rect2(at - Vector2(2.5, 2.5), Vector2(5, 5)), TEXT)
+
+
+func _sat_state(o: Array) -> Array:
+	return Ship.circle_state(int(o[0]), Ship.RADIUS[int(o[0])] + o[1], o[3], view.ship.now())
 
 
 ## Zielbahnen angehefteter Satellitenaufträge.

@@ -80,6 +80,8 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 
 ## Things that are easy to break
 
+- **One world clock.** `campaign.time` is world time in seconds. A flight gets `ship.epoch` at launch, `ship.now()` is its world time, `ship.t` only the time since launch. Positions of the moon, the station and everything else in space come from `now()`, never from `t` alone. Flights run side by side and move the clock forward when they land (the later one wins). Joint manoeuvres on a shared clock do not exist yet, they would only need both ships to have the same `now()`.
+- **Things that exist only once** go through `campaign.claim(player, what)`, which the flight reaches as `ship.claim`. The first to arrive holds it until landing, the other gets `false`. After a crash it is free again. `bots.gd -- welt` checks it.
 - **One calendar.** Every launch by anyone moves it one day, storm days are skipped (`Campaign.day()`). `launch()` must run before `Mission.new()`, because the mission takes its day from `aloft`. The week ends when both are out of launches or declared ready, never while someone flies or reads the settlement (`main._busy`).
 - **First arrival counts.** Both may fly for the same contract, `complete()` pays once. A special part exists once: both may plan it, `item_aloft()` blocks the second launch, the forge refuses it in flight.
 - **Research in flight.** A ship gets a copy of the levels at launch, so what the partner buys never changes a flying rocket.

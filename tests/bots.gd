@@ -475,6 +475,41 @@ func t_gleichzeitig() -> void:
 	print("GLEICHZEITIG erfüllt ", fly[0][1].done, " / ", fly[1][1].done)
 	verdict("GLEICHZEITIG")
 
+## Eine Welt: Flüge beginnen zur Weltzeit, Satelliten bleiben an ihrem Ort, den Gestrandeten gibt es nur einmal.
+func t_welt() -> void:
+	var c = Campaign.new(4)
+	c.launch(0, []); check(c.aloft[0]["start"] == 0.0, "Erster Flug beginnt nicht bei null"); c.land(0, 7000.0)
+	c.launch(1, []); var start: float = c.aloft[1]["start"]; check(start == 7000.0, "Zweiter Flug beginnt nicht zur Weltzeit: %s" % start)
+	# Ein Schiff, das später startet, sieht Mond und Station weitergewandert, und die Vorhersage trifft den Mond dort
+	var s = Ship.new(["kapsel", "luna"], {}); s.epoch = start; s.t = 50.0
+	var st: Array = Ship.target_state("station", 7050.0); s.x = st[0] + 300.0; s.y = st[1]; s.vx = st[2]; s.vy = st[3]
+	var rel: Array = s.target_relative("station"); check(rel[4] < 301.0 and rel[5] < 0.01, "Station steht nicht an ihrem Weltort: %s" % [rel])
+	var m: Array = Ship.moon_state(7050.0); s.grounded = false; s.x = m[0] * 0.8; s.y = m[1] * 0.8; s.vx = m[0] * 0.001; s.vy = m[1] * 0.001; s.predict()
+	check(not s.encounter.is_empty() and absf(angle_difference(atan2(s.encounter[1], s.encounter[0]), atan2(m[1], m[0]))) < 0.1, "Vorhersage kennt die Weltzeit nicht: %s" % [s.encounter])
+	# Satellit: ausgesetzt, wo das Schiff ist, und eine Weltstunde später dort, wo ihn die Bahn hinträgt
+	s = Ship.new(["kapsel", "satellit", "luna"], {}); s.epoch = start; s.t = 100.0; s.grounded = false; st = Ship.circle_state(0, 150000.0, 0.7, s.now())
+	s.x = st[0]; s.y = st[1]; s.vx = st[2]; s.vy = st[3]; var mi = Mission.new(c, 1); mi.release_satellite(s)
+	var o: Array = c.team.sat_orbits[0]; var at: Array = Ship.circle_state(0, Ship.RADIUS[0] + o[1], o[3], s.now())
+	check(Vector2(at[0] - s.x, at[1] - s.y).length() < 50.0 and o[4] == 1, "Satellit steht woanders: %s" % [o])
+	at = Ship.circle_state(0, Ship.RADIUS[0] + o[1], o[3], s.now() + 3600.0); st = Ship.circle_state(0, 150000.0, 0.7, s.now() + 3600.0)
+	check(Vector2(at[0] - st[0], at[1] - st[1]).length() < 200.0, "Satellit läuft von seiner Bahn weg")
+	c.land(1, 900.0); var e = Campaign.new(1); e.from_dict(JSON.parse_string(JSON.stringify(c.to_dict())))
+	check(e.team.sat_orbits.size() == 1 and absf(e.team.sat_orbits[0][3] - o[3]) < 1e-6 and e.time == c.time, "Welt übersteht das Speichern nicht: %s %s" % [e.team.sat_orbits, e.time])
+	# Beide erreichen den Gestrandeten im selben Schritt: einer bekommt ihn, der andere nicht, und nach einem Absturz ist er wieder da
+	for id in ["s_space", "s_orbit", "s_station"]: c.find(id)["done"] = 1
+	c.used = [0, 0] as Array[int]; c.launch(0, []); c.launch(1, []); var ships: Array = []
+	for p in 2:
+		s = Ship.new(["kapsel_l", "luna"], {}); s.targets.append("notruf"); s.epoch = c.aloft[p]["start"]; s.grounded = false
+		s.claim = func(what: String) -> bool: return c.claim(p, what)
+		st = Ship.target_state("notruf", s.now()); s.x = st[0] + 100.0; s.y = st[1]; s.vx = st[2]; s.vy = st[3]; ships.append(s)
+	for one in ships: one._step(D)
+	check(ships[0].passengers == 1 and ships[1].passengers == 0 and "taken_notruf" in ships[1].events and c.claimed_by("notruf") == 0, "Der Gestrandete ist doppelt an Bord: %s" % [ships.map(func(x): return x.passengers)])
+	c.land(0, 500.0); check(c.claimed_by("notruf") < 0 and c.claim(1, "notruf"), "Nach einem Absturz bleibt der Gestrandete gesperrt")
+	ships[1]._step(D); check(ships[1].passengers == 1 and ships[1].events.count("taken_notruf") == 1, "Wer wartet, kann den wieder freien Gestrandeten nicht aufnehmen")
+	c.release(1, "notruf"); c.find("s_rescue")["done"] = 1; for k in c.contracts: if k["type"] == "rescue": k["done"] = 1
+	check(not c.claim(1, "notruf"), "Ein geretteter Mensch lässt sich noch einmal retten")
+	verdict("WELT")
+
 ## Speichern und Laden mitten in der Runde, auch mit einem laufenden Flug.
 func t_speichern() -> void:
 	var c = Campaign.new(9); c.toggle(0, c.weekly()[1]["id"]); c.agree(0); c.agree(1); c.launch(0, []); c.land(0, 4000.0); c.next_week()

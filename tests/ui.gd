@@ -6,7 +6,7 @@ var out := OS.get_environment("SHOTS")
 const C = preload("res://scripts/controls.gd")
 
 func _initialize() -> void:
-	create_timer(240.0).timeout.connect(func() -> void: print("FEHLER: Zeitgrenze, Zustand ", main.state, ", Seite ", main.menu.page, ", Punkt ", main.menu.cursor); quit(1))
+	create_timer(240.0, true, false, true).timeout.connect(func() -> void: print("FEHLER: Zeitgrenze, Zustand ", main.state, ", Seite ", main.menu.page, ", Punkt ", main.menu.cursor); quit(1))
 	run()
 func wait(s: float) -> void: await create_timer(s).timeout; await process_frame
 func tap(a: String) -> void:
@@ -138,16 +138,16 @@ func flug() -> void:
 	print("vor dem Vorspulen: fps ", Engine.get_frames_per_second(), " schub ", s.thrust_now, " t ", int(s.t), " ap/pe ", s.orbit(), " ereignis ", s.next_event())
 	await tap("p1_skip"); print("vorspulen ", int(s.skip_left), " ", main.views[1].messages.list); await wait(4.4); print("rest ", s.skip_left, " t ", int(s.t))
 	await tap("p1_payload"); print("satellit ", camp.progs[1].sats)
-	var far = s.target_state("station", s.t); s.x = far[0] - 9000.0; s.y = far[1] + 300.0; s.vx = far[2] + 60.0; s.vy = far[3]; s.sas = 6; s.levels["computer"] = 3
+	var far = s.target_state("station", s.now()); s.x = far[0] - 9000.0; s.y = far[1] + 300.0; s.vx = far[2] + 60.0; s.vy = far[3]; s.sas = 6; s.levels["computer"] = 3
 	await tap("p1_map"); await wait(0.4); await shot("f5b_docken"); print("docken ", s.dock_plan()); await tap("p1_map"); s.sas = 0
 	# Station in der Naehe
-	var st = s.target_state("station", s.t)
+	var st = s.target_state("station", s.now())
 	s.x = st[0] + 26.0; s.y = st[1] - 14.0; s.vx = st[2]; s.vy = st[3]; main.views[1].flight.zoom = 0.35
 	await tap("p1_map"); await wait(0.3)
 	await shot("f6_station")
-	st = s.target_state("wrack", s.t); s.x = st[0] + 12.0; s.y = st[1] - 5.0; s.vx = st[2]; s.vy = st[3]; main.views[1].flight.zoom = 0.8
+	st = s.target_state("wrack", s.now()); s.x = st[0] + 12.0; s.y = st[1] - 5.0; s.vx = st[2]; s.vy = st[3]; main.views[1].flight.zoom = 0.8
 	await wait(0.4); await shot("f6b_wrack"); print("ziele ", s.targets, " flags ", s.flags.keys(), " vollgetankt ", s.bottom()["fuel"])
-	s.flags.erase("pick_notruf"); st = s.target_state("notruf", s.t); s.x = st[0] + 12.0; s.y = st[1] - 5.0; s.vx = st[2]; s.vy = st[3]
+	s.flags.erase("pick_notruf"); st = s.target_state("notruf", s.now()); s.x = st[0] + 12.0; s.y = st[1] - 5.0; s.vx = st[2]; s.vy = st[3]
 	await wait(0.4); await shot("f6c_notruf")
 	# Wiedereintritt mit Plasma
 	s.x = 0.0; s.y = 109000.0; s.vx = 1150.0; s.vy = -150.0; s.ang = PI; s.target = "mond"; s.heat = 0.45

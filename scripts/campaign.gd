@@ -72,7 +72,7 @@ var week := 1
 var used: Array[int] = [0, 0]       # Starts dieser Woche je Spieler
 var ready: Array[bool] = [false, false]   # will die Woche beenden, obwohl noch Starts übrig sind
 var time := 0.0                     # Weltzeit in Sekunden
-var aloft: Array = [{}, {}]         # laufender Flug je Spieler: {"day", "start", "items"}
+var aloft: Array = [{}, {}]         # laufender Flug je Spieler: {"day", "start", "items", "claims"}
 var plan := {}                      # Besprechung am Montag: stage (planung, fertig), ready
 var over := false                   # die zwölf Wochen sind vorbei
 var contracts: Array = []
@@ -165,8 +165,35 @@ func is_waiting(player: int) -> bool:
 func launch(player: int, items: Array) -> void:
 	var today := day()
 	time = maxf(time, today * DAY)
-	aloft[player] = {"day": today, "start": time, "items": items}
+	aloft[player] = {"day": today, "start": time, "items": items, "claims": []}
 	used[player] += 1
+
+
+## Beansprucht etwas in der Welt, das es nur einmal gibt, etwa den Gestrandeten oder einen Andockplatz.
+## Wer zuerst da ist, bekommt es, bis er landet oder es freigibt. Der andere bekommt false.
+func claim(player: int, what: String) -> bool:
+	if aloft[1 - player].get("claims", []).has(what):
+		return false
+	# schon zu Hause abgeliefert, während der andere noch unterwegs war
+	if what == "notruf" and not open_contracts().any(func(c: Dictionary) -> bool: return c["type"] == "rescue"):
+		return false
+	if aloft[player].is_empty():
+		return true
+	if not what in aloft[player]["claims"]:
+		aloft[player]["claims"].append(what)
+	return true
+
+
+func release(player: int, what: String) -> void:
+	aloft[player].get("claims", []).erase(what)
+
+
+## Wer etwas gerade beansprucht, -1 wenn es frei ist.
+func claimed_by(what: String) -> int:
+	for i in 2:
+		if what in aloft[i].get("claims", []):
+			return i
+	return -1
 
 
 func land(player: int, seconds: float) -> void:

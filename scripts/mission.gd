@@ -112,7 +112,11 @@ func release_satellite(ship: Ship) -> String:
 		return "Noch kein stabiler Orbit"
 	var uid := ship.remove_payload("satellit")
 	var prog := campaign.progs[player]
-	var group := prog.add_sat(ship.body, (o[0] + o[1]) * 0.5, 1.0 + Parts.part(uid).get("yield", 0.0))
+	# Er bleibt dort im All, wo er ausgesetzt wurde: auf einer Kreisbahn in mittlerer Höhe.
+	var height: float = (o[0] + o[1]) * 0.5
+	var r: float = Ship.RADIUS[ship.body] + height
+	var start := wrapf(atan2(ship.y, ship.x) + sqrt(Ship.MU[ship.body] / (r * r * r)) * ship.now(), -PI, PI)
+	var group := prog.add_sat(ship.body, height, 1.0 + Parts.part(uid).get("yield", 0.0), start, player)
 	if prog.items.has(uid):
 		campaign.lose_item(uid)
 	var hit := false

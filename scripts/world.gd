@@ -444,7 +444,7 @@ func draw_rain() -> void:
 
 ## Kleine Erde am Mondhimmel. Auf der Rückseite des Mondes ist sie nicht zu sehen.
 func _draw_earth(ship: Ship, up: float) -> void:
-	var m := Ship.moon_state(ship.t)
+	var m := Ship.moon_state(ship.now())
 	var d := angle_difference(atan2(-m[1], -m[0]), up)
 	var a := 1.0 - smoothstep(2.3, 2.9, absf(d))
 	if a <= 0.0:

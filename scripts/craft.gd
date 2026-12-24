@@ -17,6 +17,7 @@ static func draw(ci: CanvasItem, id: String, pos: Vector2, k: float, modules: in
 	match id:
 		"station": _station(ci, modules, main)
 		"notruf": _rescue(ci, k)
+		"satellit": _satellite(ci, main)
 		_: _wreck(ci)
 	ci.draw_set_transform(Vector2.ZERO)
 
@@ -38,6 +39,21 @@ static func _panel(ci: CanvasItem, r: Rect2) -> void:
 		ci.draw_rect(Rect2(r.position.x, r.position.y + r.size.y * i / 6.0 - 0.05, r.size.x, 0.1), CELL_DARK)
 	ci.draw_rect(r, SHADE, false, 0.18)
 	ci.draw_colored_polygon(PackedVector2Array([r.position + Vector2(0.4, 0), r.position + Vector2(2.2, 0), r.position + Vector2(0.4, 3.4)]), Color(1, 1, 1, 0.16))
+
+
+## Satellit des Teams: goldener Kasten, zwei Sonnensegel, Schüssel. Der Streifen zeigt, wer ihn ausgesetzt hat.
+static func _satellite(ci: CanvasItem, main: Color) -> void:
+	ci.draw_rect(Rect2(-3.4, -0.08, 6.8, 0.16), DARK)
+	for x in [-3.4, 1.2]:
+		ci.draw_rect(Rect2(x, -0.6, 2.2, 1.2), CELL)
+		for i in range(1, 4):
+			ci.draw_rect(Rect2(x + i * 0.55 - 0.03, -0.6, 0.06, 1.2), CELL_DARK)
+		ci.draw_rect(Rect2(x, -0.6, 2.2, 1.2), SHADE, false, 0.08)
+	ci.draw_rect(Rect2(-0.7, -0.8, 1.4, 1.6), FOIL)
+	ci.draw_rect(Rect2(-0.7, -0.8, 0.45, 1.6), FOIL.lightened(0.35))
+	ci.draw_rect(Rect2(-0.7, 0.2, 1.4, 0.3), main)
+	ci.draw_line(Vector2(0, 0.8), Vector2(0, 1.15), DARK, 0.12)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(-0.7, 1.15), Vector2(0.7, 1.15), Vector2(0.3, 1.5), Vector2(-0.3, 1.5)]), HULL)
 
 
 static func _station(ci: CanvasItem, modules: int, main: Color) -> void:

@@ -19,7 +19,7 @@ var milestones := {}
 var zones := {}
 var best_alt := 0.0
 var sats := 0
-var sat_orbits: Array = []          # je Satellit [Himmelskörper, mittlere Höhe, Ertrag]
+var sat_orbits: Array = []          # je Satellit [Himmelskörper, mittlere Höhe, Ertrag, Winkel zur Weltzeit 0, Spieler]
 var forged := 0                     # geschmiedete Teile, für eindeutige Kennungen
 var salvage_week := 0               # Woche des letzten Fundstücks vom Wrack
 var supplies := 0
@@ -55,9 +55,9 @@ func weekly_sat_income() -> int:
 	return int(90.0 * pow(sum, 0.85))
 
 
-func add_sat(body: int, alt: float, value := 1.0) -> int:
+func add_sat(body: int, alt: float, value := 1.0, start := 0.0, player := 0) -> int:
 	sats += 1
-	sat_orbits.append([body, alt, value])
+	sat_orbits.append([body, alt, value, start, player])
 	return group_size(sat_orbits.size() - 1)
 
 
@@ -108,6 +108,9 @@ func from_dict(d: Dictionary) -> void:
 	best_alt = float(d.get("best_alt", 0.0))
 	sats = int(d.get("sats", 0))
 	sat_orbits = d.get("sat_orbits", [])
+	for i in sat_orbits.size():      # Stände ohne Weltzeit kennen Ort und Spieler nicht
+		var o: Array = sat_orbits[i]
+		sat_orbits[i] = [int(o[0]), o[1], o[2], o[3] if o.size() > 3 else i * 2.4, int(o[4]) if o.size() > 4 else 0]
 	forged = int(d.get("forged", 0))
 	salvage_week = int(d.get("salvage_week", 0))
 	supplies = int(d.get("supplies", 0))
