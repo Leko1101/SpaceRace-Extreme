@@ -93,7 +93,8 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 | `station.gd` | Module grid of the team's station: placing rules, `measure()` for power, neighbours, balance and yields, building projects, approach side of a module |
 | `crew.gd` | The eight people: strengths, quirks, jobs, absences, experience |
 | `docking.gd` | Last metres to the station by hand, own small simulation around the core. `ship.docking` holds it while it runs |
-| `yard.gd` / `roster.gd` / `kickoff.gd` | Hangar tab "Station" / hangar tab "Besatzung" / picking people and the project before the contracts, draws on `draft` |
+| `yard.gd` / `roster.gd` | Hangar tab "Station" / hangar tab "Besatzung" |
+| `kickoff.gd` / `choices/` | Shows the open question of the Monday meeting, draws on `draft` / one file per question, `choice.gd` is the common screen, `index.gd` maps `plan["stage"]` to the file |
 | `parts.gd` | Data: parts catalogue, research costs, milestones, stage maths |
 | `market.gd` | Special parts with rarity tiers and traits |
 | `advisor.gd` | Estimates from Δv whether the team's tech can do a contract |
