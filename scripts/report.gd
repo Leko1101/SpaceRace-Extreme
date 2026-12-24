@@ -79,7 +79,7 @@ func draw() -> void:
 	# Vier Blöcke, der freie Platz verteilt sich gleichmäßig dazwischen. Die Höhen hängen nie an den Geboten.
 	var pitch: float = [ROW, ROW + 26.0, ROW + 12.0, ROW][mini(auctions.size(), 3)]
 	var heights := [48.0 + rows * 24.0, 30.0 + pitch * auctions.size(), 62.0, 34.0 + ev.size() * 24.0]
-	var space := clampf((s.y - 52.0 - 70.0 - heights.reduce(func(a: float, b: float) -> float: return a + b)) / heights.size(), 4.0, 60.0)
+	var space := clampf((s.y - 52.0 - 70.0 - heights.reduce(func(a: float, b: float) -> float: return a + b)) / heights.size(), 4.0, 90.0)
 	var y := 70.0
 	for i in 2:
 		var x := s.x * 0.5 * i + 60.0
