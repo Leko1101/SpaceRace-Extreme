@@ -1,33 +1,89 @@
 extends RefCounted
-## Fortschritt eines Spielers: Geld, Wissen, Forschung, Baupläne, Meilensteine.
+## Persönlicher Stand eines Spielers: Baupläne, angeheftete Aufträge, Statistik.
+## Konto, Forschung und alles andere Gemeinsame steht in team.gd. Zum Lesen reicht dieses Objekt es durch.
 
 const Parts = preload("res://scripts/parts.gd")
+const Team = preload("res://scripts/team.gd")
 
 const MAX_SLOTS := 16
 const BLUEPRINTS := 5
-const NET_SIZE := 3                 # so viele Satelliten auf ähnlicher Höhe bilden ein Netz
-const NET_SPREAD := 0.15
-const NET_BONUS := 0.5
-const STARTER := ["kapsel", "messgeraet", "tank_s", "funke"]
+const NET_SIZE := Team.NET_SIZE
+const HOPPER := ["kapsel", "schirm", "messgeraet", "tank_m", "funke"]
+const ORBITER := ["kapsel", "schirm", "messgeraet", "tank_m", "funke", "trenner", "tank_m", "tank_m", "merkur"]
+const STATS := {"flights": 0, "landed": 0, "crashed": 0, "contracts": 0, "money": 0, "docks": 0, "sats": 0}
 
-var money := 0
-var wissen := 0
-var earned := 0                     # insgesamt verdient, für Förderung und Auswertung
-var levels := {}
+var team: Team
 var blueprints: Array = []
 var slot := 0
-var milestones := {}
-var zones := {}
 var pins: Array = []                # angeheftete Aufträge für die Fluganzeige
-var flights := 0
+var stats := STATS.duplicate()
 var best_alt := 0.0
-var sats := 0
-var sat_orbits: Array = []          # je Satellit [Himmelskörper, mittlere Höhe, Ertrag]
-var forged := 0                     # geschmiedete Teile, für eindeutige Kennungen
-var salvage_week := 0               # Woche des letzten Fundstücks vom Wrack
-var supplies := 0
-var items := {}                     # Spezialteile: uid -> Daten
 
+var money: int:
+	get:
+		return team.money
+	set(value):
+		team.money = value
+var wissen: int:
+	get:
+		return team.wissen
+	set(value):
+		team.wissen = value
+var earned: int:
+	get:
+		return team.earned
+	set(value):
+		team.earned = value
+var levels: Dictionary:
+	get:
+		return team.levels
+	set(value):
+		team.levels = value
+var milestones: Dictionary:
+	get:
+		return team.milestones
+	set(value):
+		team.milestones = value
+var zones: Dictionary:
+	get:
+		return team.zones
+	set(value):
+		team.zones = value
+var sats: int:
+	get:
+		return team.sats
+	set(value):
+		team.sats = value
+var sat_orbits: Array:
+	get:
+		return team.sat_orbits
+	set(value):
+		team.sat_orbits = value
+var forged: int:
+	get:
+		return team.forged
+	set(value):
+		team.forged = value
+var salvage_week: int:
+	get:
+		return team.salvage_week
+	set(value):
+		team.salvage_week = value
+var supplies: int:
+	get:
+		return team.supplies
+	set(value):
+		team.supplies = value
+var items: Dictionary:
+	get:
+		return team.items
+	set(value):
+		team.items = value
+var flights: int:
+	get:
+		return stats["flights"]
+	set(value):
+		stats["flights"] = value
 var stack: Array:
 	get:
 		return blueprints[slot]
@@ -35,82 +91,52 @@ var stack: Array:
 		blueprints[slot] = value
 
 
-func _init() -> void:
-	for i in BLUEPRINTS:
-		blueprints.append(STARTER.duplicate())
+func _init(shared: Team) -> void:
+	team = shared
+	blueprints = [ORBITER.duplicate(), HOPPER.duplicate()]
+	while blueprints.size() < BLUEPRINTS:
+		blueprints.append(HOPPER.duplicate())
 
 
 func level(id: String) -> int:
-	return int(levels.get(id, 0))
+	return team.level(id)
 
 
 func has_part(id: String) -> bool:
-	return items.has(id) or id in Parts.START_PARTS or level(id) > 0
+	return team.has_part(id)
 
 
-## Hat das Teil in irgendeiner Form, auch nur als Spezialteil.
 func owns(base: String) -> bool:
-	return has_part(base) or items.values().any(func(i: Dictionary) -> bool: return i["base"] == base)
+	return team.owns(base)
 
 
 func add_money(amount: int) -> void:
-	money += amount
-	earned += amount
+	team.add_money(amount)
 
 
 func pad_limit() -> float:
-	return Parts.PAD_LIMIT[level("rampe")]
-
-
-## So oft je Woche schafft die Bodencrew einen zweiten Start am selben Tag.
-func extra_starts() -> int:
-	return [0, 2, 4, 7][level("crew")]
-
-
-func weekly_sat_income() -> int:
-	var sum := 0.0
-	for i in sat_orbits.size():
-		sum += sat_orbits[i][2] * (1.0 + NET_BONUS if group_size(i) >= NET_SIZE else 1.0)
-	return int(90.0 * pow(sum, 0.85))
+	return team.pad_limit()
 
 
 func add_sat(body: int, alt: float, value := 1.0) -> int:
-	sats += 1
-	sat_orbits.append([body, alt, value])
-	return group_size(sat_orbits.size() - 1)
+	stats["sats"] += 1
+	return team.add_sat(body, alt, value)
 
 
-## Wie viele eigene Satelliten auf ähnlicher Höhe kreisen, diesen eingeschlossen.
-func group_size(i: int) -> int:
-	var n := 0
-	for o in sat_orbits:
-		if int(o[0]) == int(sat_orbits[i][0]) and absf(o[1] - sat_orbits[i][1]) <= maxf(5000.0, NET_SPREAD * maxf(o[1], sat_orbits[i][1])):
-			n += 1
-	return n
-
-
-## Größe des größten Netzes.
 func net_size() -> int:
-	var best := 0
-	for i in sat_orbits.size():
-		best = maxi(best, group_size(i))
-	return best
+	return team.net_size()
 
 
 func sats_in_net() -> int:
-	return range(sat_orbits.size()).filter(func(i: int) -> bool: return group_size(i) >= NET_SIZE).size()
+	return team.sats_in_net()
+
+
+func weekly_sat_income() -> int:
+	return team.weekly_sat_income()
 
 
 func has_module(level_needed: int) -> bool:
-	return supplies >= level_needed
-
-
-func weekly_science() -> int:
-	return (10 if has_module(1) else 0) + (14 if has_module(4) else 0)
-
-
-func hotel_income() -> int:
-	return 300 if has_module(3) else 0
+	return team.has_module(level_needed)
 
 
 ## Leerer Text heißt: startklar.
@@ -129,13 +155,14 @@ func launch_problem() -> String:
 	return ""
 
 
-## Schreibt persönliche Meilensteine gut und gibt die Zeilen für die Abrechnung zurück.
+## Schreibt Rekorde und erste Male dem Team gut und gibt die Zeilen für die Abrechnung zurück.
 func settle_flight(alt: float, flags: Dictionary) -> Array:
-	flights += 1
+	stats["flights"] += 1
+	best_alt = maxf(best_alt, alt)
 	var lines: Array = []
-	if alt > best_alt:
-		var record := int(45.0 * (log(1.0 + alt / 500.0) - log(1.0 + best_alt / 500.0)))
-		best_alt = alt
+	if alt > team.best_alt:
+		var record := int(45.0 * (log(1.0 + alt / 500.0) - log(1.0 + team.best_alt / 500.0)))
+		team.best_alt = alt
 		if record > 0:
 			add_money(record)
 			lines.append(["Neuer Höhenrekord", "+%d €" % record])
@@ -150,10 +177,9 @@ func settle_flight(alt: float, flags: Dictionary) -> Array:
 	return lines
 
 
-## Verlorenes Spezialteil in allen Bauplänen durch das normale Teil ersetzen.
-func lose_item(uid: String) -> void:
+## Verlorenes Spezialteil in den eigenen Bauplänen durch das normale Teil ersetzen.
+func drop_item(uid: String) -> void:
 	var base := Parts.base_of(uid)
-	items.erase(uid)
 	for b in blueprints:
 		var i: int = b.find(uid)
 		if i < 0:
@@ -165,35 +191,16 @@ func lose_item(uid: String) -> void:
 
 
 func to_dict() -> Dictionary:
-	return {
-		"money": money, "wissen": wissen, "earned": earned, "levels": levels, "blueprints": blueprints, "slot": slot,
-		"milestones": milestones, "zones": zones, "pins": pins, "flights": flights, "best_alt": best_alt,
-		"sats": sats, "sat_orbits": sat_orbits, "forged": forged, "salvage_week": salvage_week, "supplies": supplies, "items": items,
-	}
+	return {"blueprints": blueprints, "slot": slot, "pins": pins, "stats": stats, "best_alt": best_alt}
 
 
 func from_dict(d: Dictionary) -> void:
-	money = int(d.get("money", 0))
-	wissen = int(d.get("wissen", 0))
-	earned = int(d.get("earned", 0))
-	flights = int(d.get("flights", 0))
-	best_alt = float(d.get("best_alt", 0.0))
-	sats = int(d.get("sats", 0))
-	supplies = int(d.get("supplies", 0))
-	forged = int(d.get("forged", 0))
-	salvage_week = int(d.get("salvage_week", 0))
-	sat_orbits = d.get("sat_orbits", [])
-	while sat_orbits.size() < sats:      # ältere Spielstände kennen die Bahnen nicht
-		sat_orbits.append([-1 - sat_orbits.size(), 0.0, 1.0])
-	items = d.get("items", {})
-	milestones = d.get("milestones", {})
-	zones = d.get("zones", {})
 	pins = d.get("pins", [])
+	best_alt = float(d.get("best_alt", 0.0))
 	slot = clampi(int(d.get("slot", 0)), 0, BLUEPRINTS - 1)
-	levels = {}
-	var raw: Dictionary = d.get("levels", {})
-	for k in raw:
-		levels[k] = int(raw[k])
+	var raw: Dictionary = d.get("stats", {})
+	for k in STATS:
+		stats[k] = int(raw.get(k, 0))
 	var saved: Array = d.get("blueprints", [])
 	for i in mini(saved.size(), BLUEPRINTS):
 		var clean: Array = []

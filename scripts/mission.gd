@@ -11,6 +11,7 @@ var met := {}                       # Auftrag -> Bedingung erfüllt (Rückkehr k
 var timers := {}
 var done: Array = []                # in diesem Flug erfüllte Aufträge
 var pays := {}                      # Auftrag -> [Geld, Wissen, Spezialteil]
+var finds: Array = []               # in diesem Flug entdeckte Zonen: [Name, Wissen]
 var fresh: Array = []               # neue Ereignisse für die Anzeige
 var launch_clock := 0.0
 var landing := 0.0                  # vorhergesagter Landepunkt
@@ -19,7 +20,7 @@ var landing := 0.0                  # vorhergesagter Landepunkt
 func _init(c: Campaign, p: int) -> void:
 	campaign = c
 	player = p
-	launch_clock = c.clocks[p]
+	launch_clock = c.aloft[p].get("day", c.day())
 
 
 func clock(ship: Ship) -> float:
@@ -29,7 +30,7 @@ func clock(ship: Ship) -> float:
 ## Läuft nach jedem Simulationsschritt, damit beim Vorspulen nichts verpasst wird.
 func step(ship: Ship, dt: float) -> void:
 	for c in campaign.contracts:
-		if done.has(c["id"]) or not campaign.is_open(c, player):
+		if done.has(c["id"]) or not campaign.is_open(c):
 			continue
 		var id: String = c["id"]
 		if not met.has(id) and _check(c, ship, dt):
@@ -46,6 +47,7 @@ func step(ship: Ship, dt: float) -> void:
 				prog.zones[z["id"]] = true
 				var gain := int(z["wissen"] * (1.0 + Parts.part(ship.find_payload("messgeraet")).get("yield", 0.0)))
 				prog.wissen += gain
+				finds.append([z["name"], gain])
 				fresh.append("Entdeckung: %s  +%d Wissen" % [z["name"], gain])
 
 
@@ -68,13 +70,12 @@ static func comfort(ship: Ship) -> float:
 
 
 func _report(c: Dictionary, ship: Ship) -> void:
-	var pay := campaign.complete(player, c["id"], launch_clock, bonus(c, ship), clock(ship))
+	var pay := campaign.complete(player, c["id"], launch_clock, bonus(c, ship))
 	if pay.is_empty():
 		return
 	done.append(c["id"])
 	pays[c["id"]] = pay
-	if c["id"] != "moon":
-		fresh.append("%s erfüllt!  +%d €" % [c["name"], pay[0]] + ("  +%d Wissen" % pay[1] if pay[1] > 0 else ""))
+	fresh.append("%s erfüllt!  +%d €" % [c["name"], pay[0]] + ("  +%d Wissen" % pay[1] if pay[1] > 0 else ""))
 
 
 func _check(c: Dictionary, ship: Ship, dt: float) -> bool:
@@ -113,10 +114,10 @@ func release_satellite(ship: Ship) -> String:
 	var prog := campaign.progs[player]
 	var group := prog.add_sat(ship.body, (o[0] + o[1]) * 0.5, 1.0 + Parts.part(uid).get("yield", 0.0))
 	if prog.items.has(uid):
-		prog.lose_item(uid)
+		campaign.lose_item(uid)
 	var hit := false
 	for c in campaign.contracts:
-		if c["type"] == "sat" and campaign.is_open(c, player) and c["body"] == ship.body and o[1] >= c["lo"] and o[0] <= c["hi"]:
+		if c["type"] == "sat" and campaign.is_open(c) and c["body"] == ship.body and o[1] >= c["lo"] and o[0] <= c["hi"]:
 			_report(c, ship)
 			hit = true
 	campaign.log_events.append(["satellite", player, {"ap": o[0], "pe": o[1], "body": ship.body, "contract": hit, "group": group}])

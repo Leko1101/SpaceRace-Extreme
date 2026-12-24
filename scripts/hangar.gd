@@ -1,5 +1,5 @@
 extends Control
-## Zwischen den Flügen: Werkstatt, Labor, Aufträge und Schwarzmarkt.
+## Zwischen den Flügen: Werkstatt, Labor, Aufträge, Markt und Schmiede.
 
 const Parts = preload("res://scripts/parts.gd")
 const Campaign = preload("res://scripts/campaign.gd")
@@ -13,7 +13,7 @@ const Widgets = preload("res://scripts/widgets.gd")
 const Symbols = preload("res://scripts/symbols.gd")
 const Messages = preload("res://scripts/messages.gd")
 
-const TABS: Array[String] = ["Werkstatt", "Labor", "Aufträge", "Schwarzmarkt", "Schmiede"]
+const TABS: Array[String] = ["Werkstatt", "Labor", "Aufträge", "Markt", "Schmiede"]
 const PANEL := Style.PANEL
 const TEXT := Style.TEXT
 const DIM := Style.DIM
@@ -25,7 +25,6 @@ const NAME_GAP := 6.0                # Abstand vom Auftragsnamen zu den Zeichen 
 const M := 12.0                     # Rand links und rechts
 const HELP := 60.0                  # Höhe der Tastenhilfe unten
 const STRIP := 50.0                 # Streifen darüber für Meldung, Haltebalken oder Hinweis, er verdeckt nie Inhalte
-const DAY_HOLD := 0.6               # so lange halten, um einen Tag zu warten
 
 var view                            # player_view.gd (ohne Typ wegen gegenseitigem Laden)
 var tab := 0
@@ -42,7 +41,6 @@ var market_cursor := 0
 var forge_cursor := 0
 var picks: Array = []               # für die Schmiede gewählte Spezialteile
 var week_hold := 0.0
-var day_hold := -1.0                # unter 0: Taste nicht neu gedrückt. Je Druck höchstens ein Tag
 var hits: Array = []                # Mausflächen: [Rect2, Callable links, Callable rechts]
 
 
@@ -65,7 +63,7 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	tab_time += delta
-	view.prog.levels["montag"] = int(view.camp.is_monday(view.player))
+	view.prog.levels["montag"] = int(view.camp.is_monday())
 	if view.active:
 		_common(delta)
 		if visible:
@@ -94,37 +92,17 @@ func _common(delta: float) -> void:
 	var dir := int(view.pressed("tab_next")) - int(view.pressed("tab_prev"))
 	if dir != 0:
 		set_tab(tab + dir)
-	if view.pressed("day"):
-		if camp.is_waiting(p):
-			_say("Deine Woche ist schon vorbei", "warnung")
-		else:
-			day_hold = 0.0
-	if day_hold >= 0.0:
-		if view.held("day"):
-			day_hold += delta
-			if day_hold > DAY_HOLD:
-				day_hold = -1.0
-				camp.wait_day(p)
-				Telemetry.note("wait_day", p, {"day": camp.clocks[p]})
-				view.sound("click")
-				_say("Einen Tag gewartet, jetzt ist %s" % Campaign.day_name(camp.clocks[p]) if not camp.is_waiting(p) else "Deine Woche ist vorbei", "haken")
-				view.saved_state.emit()
-		else:
-			day_hold = -1.0
-			Telemetry.note("day_tap", p, {})
-			_say("%s halten, um einen Tag zu warten" % view.labels()["day"], "hinweis")
-	if view.held("abort") and (not camp.is_waiting(p) or view.closing > 0.0):
+	if view.held("abort") and camp.used[p] < Campaign.STARTS:
 		week_hold += delta
 		if week_hold > 1.2:
-			week_hold = 0.0
-			Telemetry.note("skip_week", p, {"day": camp.clocks[p]})
-			if camp.is_waiting(p):
-				camp.tries[p] = 0           # verzichtet auf die Antwort im Duell
-				return
-			camp.skip_week(p)
-			_say("Woche beendet. Bis Montag hast du %d Duellflüge, die nichts kosten." % camp.tries[p], "haken")
+			week_hold = -INF                # erst wieder nach dem Loslassen
+			camp.set_ready(p, not camp.ready[p])
+			Telemetry.note("ready", p, {"on": camp.ready[p], "day": camp.day()})
+			view.sound("click")
+			_say("Du bist für diese Woche fertig. Nochmal halten nimmt es zurück." if camp.ready[p] else "Du fliegst doch noch weiter", "haken")
+			camp.news.append([1 - p, "Spieler %d %s" % [p + 1, "ist für diese Woche fertig" if camp.ready[p] else "fliegt doch noch weiter"]])
 			view.saved_state.emit()
-	else:
+	elif not view.held("abort"):
 		week_hold = 0.0
 	if view.pressed("start"):
 		if tab != 0:
@@ -139,17 +117,13 @@ func _say(s: String, tone: String, secs := 5.0) -> void:
 
 
 func try_launch() -> void:
-	var camp: Campaign = view.camp
-	var problem: String = view.prog.launch_problem()
+	var problem: String = view.camp.launch_problem(view.player)
 	if problem != "":
 		_say(problem, "kreuz")
 		Telemetry.note("launch_problem", view.player, {"problem": problem})
-	elif camp.launch_blocked(view.player):
-		_say("Sturm: heute keine Starts", "kreuz")
 	else:
 		Telemetry.note("tab", view.player, {"tab": TABS[tab], "secs": snappedf(tab_time, 0.1)})
 		tab_time = 0.0
-		day_hold = -1.0
 		view.launch()
 
 
@@ -275,19 +249,19 @@ func buy(i: int) -> void:
 		view.sound("buy")
 		_say("%s erforscht!" % r["name"], "haken")
 		view.saved_state.emit()
-	elif camp.price(view.player, r).is_empty():
+	elif camp.price(r).is_empty():
 		_say("Schon voll ausgebaut", "hinweis")
 	else:
-		var cost := camp.price(view.player, r)
+		var cost := camp.price(r)
 		_say("Nicht genug Wissen: Messgerät mitnehmen!" if view.prog.wissen < cost[1] else "Nicht genug Geld", "kreuz")
 
 
-## Eigene Wochenaufträge, dann offene Meilensteine, zuletzt der Mond.
+## Angenommene Wochenaufträge, dann offene Meilensteine, zuletzt der Mond.
 func board() -> Array:
 	var camp: Campaign = view.camp
-	var list := camp.weekly(view.player).filter(func(c: Dictionary) -> bool: return c["done"][view.player] == 0)
+	var list := camp.taken().filter(camp.is_open)
 	for c in camp.contracts:
-		if c["expires"] == 0 and (c["id"] == "moon" or camp.is_open(c, view.player)):
+		if c["expires"] == 0 and c["done"] == 0 and (c["id"] == "moon" or camp.is_open(c)):
 			list.append(c)
 	return list
 
@@ -300,22 +274,6 @@ func _process_board() -> void:
 	board_cursor = posmod(clampi(board_cursor, 0, list.size() - 1) + step, list.size())
 	if view.pressed("ok"):
 		toggle_pin(list[board_cursor]["id"])
-	var dir := int(view.pressed("right")) - int(view.pressed("left"))
-	if dir != 0:
-		bet(list[board_cursor]["id"], dir)
-
-
-func bet(id: String, dir: int) -> void:
-	if view.camp.change_bet(view.player, id, dir):
-		view.sound("click")
-	elif dir > 0:
-		# Beide sehen den Bildschirm: kein Wort vom freien Geld, das verriete ein Gebot. Dieselbe Meldung wie im Labor
-		var bet_now: Dictionary = view.camp.bets[view.player]
-		var full: bool = bet_now.get("id", "") == id and int(bet_now["stake"]) >= Campaign.bet_cap(view.camp.find(id))
-		if full or Campaign.bet_cap(view.camp.find(id)) == 0:
-			_say("Mehr geht nicht: höchstens die halbe Auftragssumme", "warnung")
-		else:
-			_say("Nicht genug Geld", "kreuz")
 
 
 func toggle_pin(id: String) -> void:
@@ -335,15 +293,19 @@ func _process_market() -> void:
 		return
 	var step := int(view.pressed("down")) - int(view.pressed("up"))
 	market_cursor = posmod(clampi(market_cursor, 0, offers.size() - 1) + step, offers.size())
-	var dir := int(view.pressed("right")) - int(view.pressed("left"))
-	if dir != 0:
-		# Klingt immer gleich, damit der Rivale nichts heraushört.
-		view.camp.change_bid(view.player, market_cursor, dir)
-		view.sound("click")
-	if view.pressed("dup"):
-		var problem: String = view.camp.spy(view.player, market_cursor)
-		_say(problem if problem != "" else "Gesehen! %s halten, um es zu lesen" % view.labels()["ok"], "kreuz" if problem != "" else "haken")
-		view.sound("click" if problem != "" else "buy")
+	if view.pressed("ok"):
+		buy_offer(market_cursor)
+
+
+func buy_offer(i: int) -> void:
+	market_cursor = i
+	var problem: String = view.camp.buy_offer(view.player, i)
+	if problem != "":
+		_say(problem, "kreuz")
+		return
+	view.sound("buy")
+	_say("Gekauft: %s. Es liegt jetzt in der Werkstatt." % view.camp.offers[i]["item"]["name"], "haken", 7.0)
+	view.saved_state.emit()
 
 
 func _process_forge() -> void:
@@ -363,7 +325,7 @@ func toggle_pick(id: String) -> void:
 	if id in picks:
 		picks.erase(id)
 	elif picks.size() < 3:
-		var problem: String = view.camp.forge_problem(view.player, picks + [id])
+		var problem: String = view.camp.forge_problem(picks + [id])
 		if picks.size() < 2 and problem.begins_with("Wähle"):
 			problem = ""
 		if problem != "":
@@ -374,7 +336,7 @@ func toggle_pick(id: String) -> void:
 
 
 func forge() -> void:
-	var problem: String = view.camp.forge_problem(view.player, picks)
+	var problem: String = view.camp.forge_problem(picks)
 	if problem != "":
 		_say(problem, "kreuz")
 		return
@@ -413,11 +375,12 @@ const SHORT := {
 ## Marken der Reichweite: nötiges Δv in m/s
 const REACH := [[1700.0, "Orbit", "für den Orbit"], [2000.0, "Station", "bis zur Station"], [2500.0, "Mond", "bis zum Mond"]]
 ## Forschung nach Gruppen, erst die linke, dann die rechte Spalte.
+const DETAILS := 132.0              # Höhe der Beschreibung unter dem Auftragsbrett
 const LAB_GROUPS := [
-	[["Rampe und Team", ["rampe", "crew", "sponsoren", "computer"]], ["Technik", ["schub", "leichtbau", "effizienz"]], ["Aufbau", ["trenner", "schirm", "duesen", "hitzeschild", "greifarm", "beine"]]],
+	[["Rampe und Geld", ["rampe", "sponsoren", "computer"]], ["Technik", ["schub", "leichtbau", "effizienz"]], ["Aufbau", ["trenner", "schirm", "duesen", "hitzeschild", "greifarm", "beine"]]],
 	[["Tanks", ["tank_m", "seitentank", "tank_l", "tank_xl"]], ["Triebwerke und Booster", ["booster", "merkur", "wespe", "luna", "titan"]], ["Kopf und Nutzlast", ["sonde", "satellit", "fracht", "kapsel_l"]]],
 ]
-const LAB_SIGNS := {"rampe": "rampe", "crew": "tour", "sponsoren": "geld", "computer": "computer", "schub": "schub", "leichtbau": "gewicht", "effizienz": "effizienz"}
+const LAB_SIGNS := {"rampe": "rampe", "sponsoren": "geld", "computer": "computer", "schub": "schub", "leichtbau": "gewicht", "effizienz": "effizienz"}
 const TONES := {"haken": Style.GOOD, "warnung": Style.GOLD, "kreuz": Style.BAD, "hinweis": Style.TEXT}
 
 
@@ -457,10 +420,10 @@ func _draw() -> void:
 func _draw_calendar(camp: Campaign) -> void:
 	var p: int = view.player
 	var first := (camp.week - 1) * 7
-	var now := int(floorf(camp.clocks[p] + 0.0001)) - first
-	var over: bool = camp.is_waiting(p)
-	Widgets.text(self, Vector2(M, 60), "Woche %d" % camp.week, Style.SMALL, DIM)
-	Widgets.text(self, Vector2(M, 81), "beendet" if over else Campaign.day_name(camp.clocks[p]), Style.MEDIUM)
+	var now := camp.day() - first
+	var all := camp.used[0] + camp.used[1] >= 2 * Campaign.STARTS
+	Widgets.text(self, Vector2(M, 60), "Woche %d/%d" % [camp.week, Campaign.WEEKS], Style.SMALL, GOLD if camp.weeks_left() < 2 else DIM)
+	Widgets.text(self, Vector2(M, 81), Campaign.day_name(camp.day()), Style.MEDIUM)
 	# Ereignistage sind breiter, damit ihre Wirkung ausgeschrieben Platz hat.
 	var wide := range(7).filter(func(d: int) -> bool: return camp.events.has(first + d)).size()
 	var x := 120.0
@@ -469,8 +432,8 @@ func _draw_calendar(camp: Campaign) -> void:
 		var ev: String = camp.events.get(first + d, "")
 		var r := Rect2(x, 44, (w if ev == "" else 118.0) - 4.0, 44)
 		x += r.size.x + 4.0
-		var past := over or d < now
-		var today := d == now and not over
+		var past := d < now or all
+		var today := d == now and not all
 		draw_rect(r, Style.EVENTS[ev].darkened(0.5 if past else 0.0) if ev != "" else (Style.BACK if past else PANEL))
 		draw_rect(r.grow(-0.5), Style.DIVIDER, false, 1.0)
 		var tone := TEXT if today or (ev != "" and not past) else DIM
@@ -481,19 +444,29 @@ func _draw_calendar(camp: Campaign) -> void:
 		if past:
 			draw_line(r.position + Vector2(5, r.size.y - 5), r.end - Vector2(5, r.size.y - 5), Color(DIM, 0.45), 1.5)
 		if today:
-			draw_rect(r.grow(-1.0), view.color, false, 2.5)
-		if d == int(floorf(camp.clocks[1 - p] + 0.0001)) - first:
-			Widgets.player_sign(self, Vector2(r.end.x - 12.0, r.end.y - 12.0), 5.0, 1 - p)
-	var line := "Jeder Start kostet einen Tag. Noch %d Start%s diese Woche." % [camp.starts_left(p), "" if camp.starts_left(p) == 1 else "s"]
-	if over:
-		line = "Deine Woche ist vorbei. Montag geht es weiter, sobald Spieler %d fertig ist." % (2 - p)
-		if view.closing > 0.0:
-			line = "Im Duell hinten! Noch %d s für einen Duellflug. %s halten: verzichten" % [ceili(view.closing), view.labels()["abort"]]
-	elif camp.starts_today(p) > 1:
-		line = "Heute 2 Starts möglich (Bodencrew). Noch %d Start%s diese Woche." % [camp.starts_left(p), "" if camp.starts_left(p) == 1 else "s"]
-	elif camp.starts_left(p) == 1:
-		line = "Letzter Start dieser Woche. Lange Flüge enden spätestens am Sonntag."
-	Widgets.text(self, Vector2(M, 104), line, Style.SMALL)
+			draw_rect(r.grow(-1.0), GOLD, false, 2.5)
+	# Starts beider Spieler: gefüllt = noch übrig
+	var at := M
+	for i in 2:
+		Widgets.player_sign(self, Vector2(at + 6.0, 99), 5.0, i)
+		for k in Campaign.STARTS:
+			var box := Rect2(at + 16.0 + k * 11.0, 94, 8, 10)
+			if k < camp.starts_left(i):
+				draw_rect(box, Style.PLAYERS[i])
+			else:
+				draw_rect(box.grow(-0.5), DIM, false, 1.0)
+		at += 62.0
+	Widgets.text(self, Vector2(at + 4.0, 104), Widgets.fit(_starts_line(camp, p), Style.SMALL, size.x - at - 4.0 - M), Style.SMALL)
+
+
+func _starts_line(camp: Campaign, p: int) -> String:
+	var n := camp.starts_left(p)
+	if n > 0:
+		var s := "Du hast noch %d Start%s, jeder kostet einen Tag." % [n, "" if n == 1 else "s"]
+		return s + (" Letzte Woche!" if camp.weeks_left() == 0 else "")
+	if camp.ready[p] and camp.used[p] < Campaign.STARTS:
+		return "Du bist fertig. %s halten: doch noch fliegen" % view.labels()["abort"]
+	return "Deine Starts sind verbraucht, bis Montag kannst du üben."
 
 
 ## Ein fester Platz für alles Vorübergehende: Haltebalken vor Meldung vor Hinweis zum Reiter.
@@ -502,12 +475,11 @@ func _draw_strip(camp: Campaign) -> void:
 	var queue: Array = view.messages.ordered()
 	for m in queue:
 		m["visible"] = false
-	if week_hold > 0.0 or day_hold > 0.1:
-		var part := week_hold / 1.2 if week_hold > 0.0 else day_hold / DAY_HOLD
+	if week_hold > 0.0:
 		draw_rect(r, PANEL)
-		draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(part, 0.0, 1.0), r.size.y)), Style.SELECTED.lightened(0.15))
+		draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(week_hold / 1.2, 0.0, 1.0), r.size.y)), Style.SELECTED.lightened(0.15))
 		draw_rect(r.grow(-1.0), Color.WHITE, false, 2.0)
-		Widgets.text(self, r.position + Vector2(0, 32), "Woche beenden: weiter halten" if week_hold > 0.0 else "Einen Tag warten: weiter halten", Style.MEDIUM, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		Widgets.text(self, r.position + Vector2(0, 32), "Doch noch fliegen: weiter halten" if camp.ready[view.player] else "Für diese Woche fertig: weiter halten", Style.MEDIUM, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	elif not queue.is_empty():
 		var m: Dictionary = queue[0]
 		m["visible"] = true
@@ -517,7 +489,7 @@ func _draw_strip(camp: Campaign) -> void:
 		draw_rect(r.grow(-0.5), Color(TONES[tone], fade), false, 1.0)
 		draw_rect(Rect2(r.position, Vector2(4, r.size.y)), Color(TONES[tone], fade))
 		var c := r.position + Vector2(24, r.size.y * 0.5)
-		if m["rank"] == Messages.RIVALE:
+		if m["rank"] == Messages.PARTNER:
 			Widgets.player_sign(self, c, 8.0, 1 - view.player)
 		else:
 			Symbols.draw(self, tone, c, 9.0, Color(TONES[tone], fade))
@@ -540,15 +512,14 @@ func _hint(camp: Campaign) -> String:
 	match tab:
 		0:
 			var out: Array = []
-			if camp.is_waiting(view.player):
-				var n: int = camp.tries[view.player]
-				out.append("Duell: %s. Noch %d Duellfl%s ohne Kosten." % [Campaign.duel_text(camp.duel), n, "ug" if n == 1 else "üge"] if n > 0 else "Deine Woche ist vorbei. Üben ist kostenlos, bis dein Rivale fertig ist.")
+			if camp.starts_left(view.player) <= 0:
+				out.append("Üben ist kostenlos und zählt nicht.")
 			if prog.levels.get("montag", 0) > 0 and prog.stack.any(func(id: String) -> bool: return Parts.part(id).has("monday")):
-				out.append("Heute ist Montag: dein Montagsmodell hat weniger Schub.")
+				out.append("Heute ist Montag: euer Montagsmodell hat weniger Schub.")
 			if out.is_empty() and not on_launch:
 				return "Links steht der Stapel, dort lassen sich Teile verschieben. Unter allem kommt der Startknopf." if in_palette else "Rechts geht es zur Teileauswahl. Unter dem Stapel kommt der Startknopf."
 			return " ".join(out)
-		1: return "Flüge: %d   Rekordhöhe: %s   Satelliten: %d, im Netz: %d (+%d € je Woche)" % [prog.flights, view.dist(prog.best_alt), prog.sats, prog.sats_in_net(), prog.weekly_sat_income()]
+		1: return "Deine Flüge: %d   Rekordhöhe: %s   Satelliten: %d, im Netz: %d (+%d € je Woche)" % [prog.flights, view.dist(prog.best_alt), prog.sats, prog.sats_in_net(), prog.weekly_sat_income()]
 		2: return _station_text()
 		3: return "Verlorene Teile kommen nur mit Glück zurück: der Peilsender zeigt die Chance."
 	return "Die drei Teile sind danach weg. In Bauplänen rückt das normale Teil nach."
@@ -568,10 +539,10 @@ func help_entries() -> Array:
 				out = [[l["ok"], "ablegen" if grabbed else "verschieben"], [l["remove"], "entfernen"], [l["dup"], "doppeln"]]
 			out.append([l["slot"], "Bauplan"])
 		1: out = [[l["move"], "wählen"], [l["ok"], "erforschen"]]
-		2: out = [[l["move"], "wählen, wetten"], [l["ok"], "im Flug anzeigen"]]
-		3: out = [[l["move"], "Teil, Gebot"], [l["ok"], "halten: Gebot zeigen"], [l["dup"], "Spion"]]
+		2: out = [[l["move"], "wählen"], [l["ok"], "im Flug anzeigen"]]
+		3: out = [[l["move"], "Teil"], [l["ok"], "für das Team kaufen"]]
 		4: out = [[l["move"], "Teil"], [l["ok"], "wählen"], [l["dup"], "schmieden"]]
-	out.append_array([[l["tabs"], "Reiter"], [l["day"], "halten: Tag warten"], [l["abort"], "halten: Woche beenden"], [l["menu"], "Menü"]])
+	out.append_array([[l["tabs"], "Reiter"], [l["abort"], "halten: fertig für diese Woche"], [l["menu"], "Menü"]])
 	return out
 
 
@@ -586,11 +557,11 @@ static func short_name(id: String) -> String:
 	return SHORT.get(base, Parts.PARTS[base]["name"])
 
 
-## Eigenschaften in einer Zeile. Passt sie nicht in lines Zeilen, werden die langen Erklärungen gekürzt, der Schwarzmarkt zeigt sie immer ganz.
+## Eigenschaften in einer Zeile. Passt sie nicht in lines Zeilen, werden die langen Erklärungen gekürzt, der Markt zeigt sie immer ganz.
 static func trait_text(item: Dictionary, width: float, lines: int, lead := "") -> String:
 	var s: String = lead + " · ".join(Market.trait_lines(item).map(func(t: Array) -> String: return t[0])).replace(" Bergungschance", "")
 	if Widgets.para_lines(s, width) > lines:
-		s = s.replace("Zweites Leben: übersteht einen Absturz auf der Erde", "Zweites Leben auf der Erde").replace("Spion: zeigt einmal je Woche ein Gebot des Rivalen", "Spion: ein Gebot je Woche").replace("Glücksbringer: Auftragsgeld", "Auftragsgeld").replace("Belohnung: ", "").replace("Nachbrenner 10 s: Schub", "Nachbrenner")
+		s = s.replace("Zweites Leben: übersteht einen Absturz auf der Erde", "Zweites Leben auf der Erde").replace("Glücksbringer: Auftragsgeld", "Auftragsgeld").replace("Belohnung: ", "").replace("Nachbrenner 10 s: Schub", "Nachbrenner")
 	return s
 
 
@@ -602,7 +573,7 @@ func _draw_build(prog: Progress) -> void:
 	var bottom := _bottom()
 	var stats := Parts.stage_stats(stack, prog.levels)
 	_draw_pad(Rect2(M, TOP, 248, bottom - TOP - 54.0), prog, stats[0]["mass"])
-	_draw_launch(Rect2(M, bottom - 48.0, 248, 48), prog)
+	_draw_launch(Rect2(M, bottom - 48.0, 248, 48))
 
 	# Teileauswahl: je Zeile eine Gruppe, alle Teile auf einen Blick
 	var rows := palette_rows()
@@ -624,7 +595,7 @@ func _draw_build(prog: Progress) -> void:
 		if ids.size() > offset + 6:
 			Widgets.text(self, Vector2(size.x - M + 1.0, TOP + ry * pitch + pitch * 0.5), "›", Style.SMALL)
 	_draw_part_info(Rect2(px, TOP + 270.0, size.x - M - px, 88), described, prog)
-	_draw_reach(Rect2(px, bottom - 78.0, size.x - M - px, 78), stats, prog.launch_problem() == "")
+	_draw_reach(Rect2(px, bottom - 78.0, size.x - M - px, 78), stats, view.camp.launch_problem(view.player) == "")
 
 
 func _draw_tile(r: Rect2, id: String, chosen: bool, prog: Progress) -> void:
@@ -647,13 +618,9 @@ func _draw_pad(r: Rect2, prog: Progress, mass: float) -> void:
 	var stack: Array = prog.stack
 	var segs := Parts.build_segments(stack, prog.levels)
 	var over := mass > prog.pad_limit() + 0.0001
-	var storm: bool = view.camp.launch_blocked(view.player)
 	var ground := r.end.y - 44.0
 	var high := Style.SKY.darkened(0.62)
 	var low := Style.SKY.darkened(0.3)
-	if storm:
-		high = Style.SCRAP_DARK.darkened(0.6)
-		low = Style.SCRAP_DARK
 	draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), Vector2(r.end.x, ground), Vector2(r.position.x, ground)]), PackedColorArray([high, high, low, low]))
 	var left := Rect2(r.position + Vector2(0, 28), Vector2(114, ground - r.position.y - 28.0))
 	var base := Vector2(left.get_center().x + 6.0, ground)
@@ -667,11 +634,6 @@ func _draw_pad(r: Rect2, prog: Progress, mass: float) -> void:
 	var c := Vector2(base.x + 4.0, ground - tall * s * 0.5)
 	Art.outline(self, c, 0.0, s, segs, 0.0, Style.BACK)
 	Art.rocket(self, c, 0.0, s, segs, 0.0, 0.0, view.color)
-	if storm:
-		for k in 26:
-			var h := absi(hash(k * 97 + 5))
-			var at := left.position + Vector2(h % 110, (h >> 8) % int(left.size.y - 20.0))
-			draw_line(at, at + Vector2(-4, 14), Color(TEXT, 0.35), 1.5)
 
 	# Waage
 	var tone := BAD if over else TEXT
@@ -722,12 +684,10 @@ func _draw_pad(r: Rect2, prog: Progress, mass: float) -> void:
 		hits.append([rr, func() -> void: slot = i; in_palette = false, remove_part.bind(i)])
 
 
-func _draw_launch(r: Rect2, prog: Progress) -> void:
+func _draw_launch(r: Rect2) -> void:
 	var l: Dictionary = view.labels()
-	var waiting: bool = view.camp.is_waiting(view.player)
-	var problem := prog.launch_problem()
-	if problem == "" and view.camp.launch_blocked(view.player):
-		problem = "Sturm: heute keine Starts"
+	var waiting: bool = view.camp.starts_left(view.player) <= 0
+	var problem: String = view.camp.launch_problem(view.player)
 	var tone := BAD if problem != "" else (GOLD if waiting else GOOD)
 	draw_rect(r, Color(tone, 0.25))
 	draw_rect(r.grow(-1.0), Color.WHITE if on_launch else tone, false, 3.0 if on_launch else 1.5)
@@ -736,7 +696,7 @@ func _draw_launch(r: Rect2, prog: Progress) -> void:
 		var h := 20.0 * mini(2, Widgets.para_lines(problem, r.size.x - 48.0))
 		Widgets.para(self, r.position + Vector2(38, (r.size.y - h) * 0.5), r.size.x - 48.0, problem, TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2)
 	else:
-		var word := ("DUELLFLUG" if view.camp.tries[view.player] > 0 else "SIMULATOR") if waiting else "STARTEN"
+		var word := "ÜBEN" if waiting else "STARTEN"
 		var label: String = l["ok"] if on_launch else l["start"]
 		var w := Widgets.text_width(word, Style.LARGE)
 		var kw := Widgets.key_width(label) + 10.0 if label != "" else 0.0
@@ -837,7 +797,7 @@ func lab_layout() -> Array:
 		var open := {}
 		var count := 0
 		for g in LAB_GROUPS[side]:
-			open[g[0]] = g[1].map(_research_index).filter(func(i: int) -> bool: return not view.camp.price(view.player, Parts.RESEARCH[i]).is_empty())
+			open[g[0]] = g[1].map(_research_index).filter(func(i: int) -> bool: return not view.camp.price(Parts.RESEARCH[i]).is_empty())
 			count += open[g[0]].size()
 		var pitch := minf(32.0, (_bottom() - 98.0 - TOP - 26.0 * LAB_GROUPS[side].size()) / maxf(count, 1.0))
 		var y := TOP
@@ -893,14 +853,11 @@ func _research_sign(id: String, r: Rect2, bright: bool) -> void:
 			draw_rect(r, Color(PANEL, 0.5))
 
 
-## Zeigt das Labor diesen Preis als bezahlbar? Zählt das ganze Geld, das oben steht: Beide sehen den Bildschirm,
-## das freie Geld würde ein geheimes Gebot verraten. Ob der Kauf klappt, entscheidet erst Campaign.can_buy().
 func _in_reach(price: Array) -> bool:
 	return view.prog.money >= price[0] and view.prog.wissen >= price[1]
 
 
 func _draw_lab(camp: Campaign) -> void:
-	var p: int = view.player
 	var pick := func(i: int) -> void:
 		if lab_cursor == i:
 			buy(i)
@@ -913,7 +870,7 @@ func _draw_lab(camp: Campaign) -> void:
 				var i: int = e[0]
 				var r: Dictionary = Parts.RESEARCH[i]
 				var rect: Rect2 = e[1]
-				var price := camp.price(p, r)
+				var price := camp.price(r)
 				var chosen := i == lab_cursor
 				hits.append([rect, pick.bind(i)])
 				if price.is_empty():
@@ -931,19 +888,15 @@ func _draw_lab(camp: Campaign) -> void:
 				x += Widgets.text_width(label, Style.SMALL) + 8.0
 				if r["costs"].size() > 1:
 					x += Widgets.pips(self, Vector2(x, y - 10.0), view.prog.level(r["id"]), r["costs"].size(), TEXT if can else DIM) + 5.0
-				var left := Widgets.cost(self, rect.end.x - 6.0, y, price, Style.SMALL, TEXT if can else DIM, can)
-				if camp.progs[1 - p].level(r["id"]) > view.prog.level(r["id"]):
-					Widgets.player_sign(self, Vector2(x + 5.0, y - 5.0), 4.5, 1 - p)
-					if left - x > 58.0:
-						Widgets.text(self, Vector2(x + 14.0, y), "-25 %", Style.SMALL, TEXT if can else DIM)
+				Widgets.cost(self, rect.end.x - 6.0, y, price, Style.SMALL, TEXT if can else DIM, can)
 
-	if Parts.RESEARCH.all(func(e: Dictionary) -> bool: return camp.price(p, e).is_empty()):
+	if Parts.RESEARCH.all(func(e: Dictionary) -> bool: return camp.price(e).is_empty()):
 		Widgets.text(self, Vector2(0, TOP + 190), "Alles erforscht", Style.LARGE, TEXT, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 	# Beschreibung direkt unter der Auswahl
 	var r: Dictionary = Parts.RESEARCH[lab_cursor]
 	var lv: int = view.prog.level(r["id"])
-	var price := camp.price(p, r)
+	var price := camp.price(r)
 	var box := Rect2(M, _bottom() - 90.0, size.x - 2.0 * M, 90)
 	Widgets.card(self, box)
 	_research_sign(r["id"], Rect2(box.position + Vector2(10, 12), Vector2(64, 66)), true)
@@ -957,29 +910,17 @@ func _draw_lab(camp: Campaign) -> void:
 		Widgets.value(self, box.end.x - 12.0 - Widgets.value_width("erledigt"), box.position.y + 23.0, "haken", "erledigt", Style.SMALL, TEXT, GOOD)
 	else:
 		Widgets.cost(self, box.end.x - 12.0, box.position.y + 24.0, price, Style.MEDIUM, TEXT if _in_reach(price) else DIM, _in_reach(price))
-	var h := Widgets.para(self, box.position + Vector2(86, 32), box.size.x - 98.0, r["desc"], TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2)
-	if camp.progs[1 - p].level(r["id"]) > lv and not price.is_empty():
-		Widgets.text(self, box.position + Vector2(86, 47.0 + h), "Rivale hat es: 25 % günstiger", Style.SMALL, DIM)
+	Widgets.para(self, box.position + Vector2(86, 32), box.size.x - 98.0, r["desc"], TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2)
 
 
 # --- Aufträge zeichnen -------------------------------------------------------------------
 
-## Zustand eines eigenen Auftrags: [Symbol, Text, Farbe]
+## Zustand eines Auftrags: [Symbol, Text, Farbe]
 func _contract_state(c: Dictionary) -> Array:
-	var camp: Campaign = view.camp
-	var p: int = view.player
-	if camp.bets[p].get("id", "") == c["id"]:
-		return ["wette", "Wette %d €" % int(camp.bets[p]["stake"]), GOLD]
-	if c["id"] == "moon":
-		if c["owner"] < 0:
-			var open := camp.moon_steps(p).size()
-			return ["", "Wettrennen", DIM] if open == 0 else ["schloss", "Etappen %d/%d" % [c["req"].size() - open, c["req"].size()], DIM]
-		return ["haken", "vorläufig deiner", GOOD] if c["owner"] == p else ["warnung", "schlag %s!" % Campaign.date_text(c["time"]), BAD]
 	if c["expires"] > 0:
-		return ["", "deiner bis Sonntag", DIM]
-	if camp.is_first(c, p):
-		return ["bonus", "Bonus +50 %" if c["done"][1 - p] == 0 else "Bonus bis Sonntag", GOLD]
-	return ["", "Meilenstein", DIM]
+		return ["", "bis Sonntag, für beide offen", DIM]
+	var open: Array = view.camp.open_steps(c)
+	return ["", "Meilenstein", DIM] if open.is_empty() else ["schloss", "vorher: " + " und ".join(open), DIM]
 
 
 var names := {}                     # für den Test: zuletzt gezeichneter Auftragsname -> [Prozent, Breite, Platz bis zum ersten Zeichen, Fläche]
@@ -987,28 +928,21 @@ var names := {}                     # für den Test: zuletzt gezeichneter Auftra
 
 func _draw_contract(r: Rect2, c: Dictionary, i: int) -> void:
 	var camp: Campaign = view.camp
-	var p: int = view.player
 	var moon: bool = c["id"] == "moon"
 	var chosen := i == board_cursor
 	Widgets.card(self, r, chosen, Style.SELECTED if chosen else PANEL, GOLD if moon else Style.DIVIDER)
 	hits.append([r, func() -> void:
 		if board_cursor == i:
 			toggle_pin(c["id"])
-		board_cursor = i, func() -> void:
-		board_cursor = i
-		bet(c["id"], 1)])
+		board_cursor = i])
 	var two := r.size.y >= 40.0
 	var y := r.position.y + (18.0 if two else r.size.y * 0.5 + 5.0)
 	Symbols.draw(self, c["type"], Vector2(r.position.x + (15.0 if two else 11.0), r.get_center().y), 10.0 if two else minf(8.0, r.size.y * 0.5), GOLD if moon else TEXT)
 	var state := _contract_state(c)
 	var x := r.position.x + (30.0 if two else 25.0)
 	var right := r.end.x - (8.0 if two else 5.0)
-	if moon:
-		Widgets.text(self, Vector2(r.position.x, y), "Sieg", Style.SMALL, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8.0)
-		right -= Widgets.text_width("Sieg", Style.SMALL)
-	else:
-		right = Widgets.cost(self, right, y, camp.reward(c, p, camp.clocks[p]))
-	var tier := int(c["item"]["tier"]) if c.has("item") and (c["expires"] > 0 or camp.is_first(c, p)) else 0
+	right = Widgets.cost(self, right, y, camp.reward(c, camp.day()))
+	var tier := int(c["item"]["tier"]) if c.has("item") else 0
 	# Zeichen vor dem Lohn: angeheftet, Zustand, Spezialteil
 	var signs: Array = []
 	if tier > 0 and not two:
@@ -1031,8 +965,6 @@ func _draw_contract(r: Rect2, c: Dictionary, i: int) -> void:
 		Widgets.text(self, Vector2(x, below), state[1], Style.SMALL, state[2])
 		if tier > 0:
 			Widgets.text(self, Vector2(r.position.x, below), "+ " + Market.TIERS[tier], Style.SMALL, Market.TIER_COLORS[tier], HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8.0)
-	elif moon:
-		Widgets.text(self, Vector2(x + 124.0, y), Widgets.fit(state[1], Style.SMALL, right - x - 130.0), Style.SMALL, state[2])
 
 
 ## Auch die Raute für ein Spezialteil, deren Farbe die Seltenheit zeigt.
@@ -1044,116 +976,63 @@ func _draw_sign(c: Vector2, kind: String, tone: Color) -> void:
 
 
 func _draw_board(camp: Campaign) -> void:
-	var p: int = view.player
 	var list := board()
 	board_cursor = clampi(board_cursor, 0, maxi(0, list.size() - 1))
-	_draw_duel(camp)
 	var own := list.filter(func(c: Dictionary) -> bool: return c["expires"] > 0).size()
-	var stones := list.size() - own - 1
-	var rival := camp.weekly(1 - p)
+	var stones := list.size() - own
 	var width := (size.x - 2.0 * M - 8.0) / 2.0
-	var top := TOP + 66.0
-	var weekly_rows := maxi(1, maxi(own, rival.size()))
+	var weekly_rows := maxi(1, ceili(own / 2.0))
 	var rows := ceili(stones / 2.0)
-	var details := 150.0
-	var beside := stones % 2 == 1        # neben der letzten Zeile ist noch Platz für die Mondlandung
-	var pitch := clampf((_bottom() - details - 6.0 - top - 44.0) / (weekly_rows + rows + int(not beside)), 17.0, 46.0)
-	var high := pitch - (3.0 if pitch >= 19.0 else 2.0)        # bei vier Wochenaufträgen und zwölf Meilensteinen wird es eng
+	var pitch := clampf((_bottom() - DETAILS - 6.0 - TOP - 44.0) / (weekly_rows + rows), 17.0, 46.0)
+	var high := pitch - (3.0 if pitch >= 19.0 else 2.0)
 
-	# Eigene Wochenaufträge links, die des Rivalen rechts
-	Widgets.text(self, Vector2(M + 2, top + 15), "Deine Woche", Style.SMALL, DIM)
+	var all := camp.taken().size()
+	Widgets.text(self, Vector2(M + 2, TOP + 15), "Diese Woche angenommen: %d von %d erfüllt" % [all - own, all] if all > 0 else "Diese Woche", Style.SMALL, DIM)
 	if own == 0:
-		Widgets.text(self, Vector2(M + 2, top + 38), "Alle Wochenaufträge erledigt" if not camp.weekly(p).is_empty() else "Keine Wochenaufträge", Style.SMALL, DIM)
-	var rx := M + width + 8.0
-	Widgets.player_sign(self, Vector2(rx + 7, top + 10), 5.0, 1 - p)
-	Widgets.text(self, Vector2(rx + 18, top + 15), "Spieler %d fliegt diese Woche" % (2 - p), Style.SMALL, DIM)
-	var y := top + 22.0
-	if rival.is_empty():
-		Widgets.text(self, Vector2(rx + 2, top + 38), "keine Wochenaufträge", Style.SMALL, DIM)
-	for k in rival.size():
-		var r := Rect2(rx, y + k * minf(pitch, 28.0), width, minf(pitch, 28.0) - 3.0)
-		draw_rect(r.grow(-0.5), Style.DIVIDER, false, 1.0)
-		Symbols.draw(self, rival[k]["type"], Vector2(r.position.x + 16.0, r.get_center().y), 7.0, DIM)
-		Widgets.text(self, Vector2(r.position.x + 34.0, r.get_center().y + 5.0), rival[k]["name"], Style.SMALL, DIM)
-		if rival[k]["done"][1 - p] > 0:
-			Widgets.value(self, r.end.x - 8.0 - Widgets.value_width("erfüllt"), r.get_center().y + 5.0, "haken", "erfüllt", Style.SMALL, DIM, GOOD)
+		Widgets.text(self, Vector2(M + 2, TOP + 38), "Alle Wochenaufträge erledigt" if all > 0 else "Ihr habt keine Wochenaufträge angenommen", Style.SMALL, DIM)
+	var y := TOP + 22.0
 	for i in own:
-		_draw_contract(Rect2(M, y + i * pitch, width, high), list[i], i)
+		_draw_contract(Rect2(M + (width + 8.0) * (i / weekly_rows), y + (i % weekly_rows) * pitch, width, high), list[i], i)
 	y += weekly_rows * pitch
 
 	# Meilensteine spaltenweise, damit hoch und runter der Reihe nach läuft
-	Widgets.text(self, Vector2(M + 2, y + 16), "Meilensteine, für beide offen", Style.SMALL, DIM)
+	Widgets.text(self, Vector2(M + 2, y + 16), "Meilensteine, jeder kann sie für das Team schaffen", Style.SMALL, DIM)
 	y += 22.0
 	for k in stones:
 		_draw_contract(Rect2(M + (width + 8.0) * (k / rows), y + (k % rows) * pitch, width, high), list[own + k], own + k)
+	if stones == 0:
+		Widgets.text(self, Vector2(0, y + 80.0), "Alle Meilensteine geschafft!", Style.LARGE, GOLD, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if not list.is_empty():
-		var moon := Rect2(M, y + rows * pitch, size.x - 2.0 * M, high)
-		if beside:
-			moon = Rect2(M + width + 8.0, y + (rows - 1) * pitch, width, high)
-		_draw_contract(moon, list[-1], list.size() - 1)
-		_draw_details(Rect2(M, _bottom() - details, size.x - 2.0 * M, details), list[board_cursor])
+		_draw_details(Rect2(M, _bottom() - DETAILS, size.x - 2.0 * M, DETAILS), list[board_cursor])
 
 
 func _draw_details(box: Rect2, c: Dictionary) -> void:
-	var camp: Campaign = view.camp
-	var p: int = view.player
 	Widgets.card(self, box)
 	var x := box.position.x + 12.0
 	var width := box.size.x - 24.0
 	var state := _contract_state(c)
-	Widgets.text(self, box.position + Vector2(12, 19), c["name"], Style.SMALL)
-	Widgets.text(self, Vector2(x, box.position.y + 19), state[1], Style.SMALL, state[2], HORIZONTAL_ALIGNMENT_RIGHT, width)
-	var y := box.position.y + 24.0
-	y += Widgets.para(self, Vector2(x, y), width, Campaign.describe(c), TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2)
-	if c.has("item") and (c["expires"] > 0 or camp.is_first(c, p)):
+	Widgets.text(self, box.position + Vector2(12, 21), c["name"], Style.MEDIUM)
+	Widgets.text(self, Vector2(x, box.position.y + 20), state[1], Style.SMALL, state[2], HORIZONTAL_ALIGNMENT_RIGHT, width)
+	var y := box.position.y + 30.0
+	y += Widgets.para(self, Vector2(x, y), width, Campaign.describe(c), TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2) + 4.0
+	if c.has("item"):
 		var item: Dictionary = c["item"]
 		var tier := int(item["tier"])
-		y += Widgets.para(self, Vector2(x, y), width, trait_text(item, width, 2, "Belohnung: %s (%s): " % [item["name"], Market.TIERS[tier]]), Market.TIER_COLORS[tier], HORIZONTAL_ALIGNMENT_LEFT, 2)
-	var rule := "Für beide offen. Vor dem Rivalen oder in derselben Woche: +50 % Geld" + (" und das Teil." if c.has("item") else ".")
-	if c["id"] == "moon":
-		var open := camp.moon_steps(p)
-		rule = "Das Rennen um den Sieg: hier zählt, wer zuerst landet." if open.is_empty() else "Vorher nötig: %s." % " und ".join(open)
-	elif c["expires"] > 0:
-		rule = "Nur für dich." + (" Dein Preis: %d %%." % c["price"] if c["price"] != 100 else "") + " Bleibt er liegen, wählst du nächste Woche als Zweiter."
-	y += Widgets.para(self, Vector2(x, y), width, rule, DIM, HORIZONTAL_ALIGNMENT_LEFT, 1)
-	if Campaign.bet_cap(c) > 0:
-		var stake := int(camp.bets[p].get("stake", 0)) if camp.bets[p].get("id", "") == c["id"] else 0
-		var line := "Wette auf den nächsten Flug: links/rechts, höchstens %d €, Gewinn %d %%" % [Campaign.bet_cap(c), roundi((Campaign.bet_odds(c) - 1.0) * 100.0)]
-		if stake > 0:
-			line = "Wette auf den nächsten Flug: %d € Einsatz, %d € Gewinn (links/rechts ändern)" % [stake, int(stake * (Campaign.bet_odds(c) - 1.0))]
-		Symbols.draw(self, "wette", Vector2(x + 6.0, y + 11.0), 6.0, GOLD if stake > 0 else DIM)
-		Widgets.para(self, Vector2(x + 18.0, y), width - 18.0, line, TEXT if stake > 0 else DIM, HORIZONTAL_ALIGNMENT_LEFT, 1)
+		Widgets.para(self, Vector2(x, y), width, trait_text(item, width, 2, "Belohnung: %s (%s): " % [item["name"], Market.TIERS[tier]]), Market.TIER_COLORS[tier], HORIZONTAL_ALIGNMENT_LEFT, 2)
 
 
 func _station_text() -> String:
 	var n := mini(view.prog.supplies, Parts.MODULES.size())
 	if n == Parts.MODULES.size():
-		return "Deine Station ist voll ausgebaut."
+		return "Eure Station ist voll ausgebaut."
 	var m: Dictionary = Parts.MODULES[n]
-	return "Deine Station: %d/%d Module. Nächste Fracht bringt: %s (%s)" % [n, Parts.MODULES.size(), m["name"], m["desc"]]
+	return "Eure Station: %d/%d Module. Nächste Fracht bringt: %s (%s)" % [n, Parts.MODULES.size(), m["name"], m["desc"]]
 
 
-func _draw_duel(camp: Campaign) -> void:
-	var d: Dictionary = camp.duel
-	var r := Rect2(M, TOP, size.x - 2.0 * M, 62)
-	draw_rect(r, Style.DUEL_BACK)
-	draw_rect(r.grow(-0.5), Style.DUEL_EDGE, false, 1.0)
-	Symbols.draw(self, d["kind"], r.position + Vector2(24, 31), 12.0, Style.DUEL)
-	Widgets.text(self, r.position + Vector2(48, 18), "Duell der Woche: " + Campaign.DUELS[d["kind"]]["name"], Style.SMALL, Style.DUEL)
-	Widgets.cost(self, r.end.x - 8.0, r.position.y + 18.0, [d["money"], d["wissen"]])
-	Widgets.text(self, r.position + Vector2(48, 36), Campaign.duel_text(d), Style.SMALL)
-	for i in 2:
-		var at := r.position + Vector2(54 + i * 260, 49)
-		Widgets.player_sign(self, at, 5.0, i)
-		Widgets.text(self, at + Vector2(12, 5), "Spieler %d: %s" % [i + 1, Campaign.duel_score(d, d["scores"][i])], Style.SMALL)
-
-
-# --- Schwarzmarkt und Schmiede zeichnen --------------------------------------------------
+# --- Markt und Schmiede zeichnen --------------------------------------------------
 
 func _draw_market(camp: Campaign) -> void:
-	var p: int = view.player
-	var reveal: bool = view.held("ok")
-	Widgets.text(self, Vector2(M, TOP + 14), "Geheime Gebote: am Sonntag bekommt der Höchste das Teil, der andere behält sein Geld.", Style.SMALL, DIM)
+	Widgets.text(self, Vector2(M, TOP + 14), "Was ihr kauft, gehört dem Team. Jedes Teil gibt es nur einmal.", Style.SMALL, DIM)
 	market_cursor = clampi(market_cursor, 0, maxi(0, camp.offers.size() - 1))
 	for i in 3:
 		var r := Rect2(M, TOP + 22 + i * 124.0, size.x - 2.0 * M, 118)
@@ -1177,21 +1056,26 @@ func _draw_market(camp: Campaign) -> void:
 			_draw_trait(r.position + Vector2(110, 40 + k * 17), lines[k])
 		if item.has("story"):
 			Widgets.text(self, r.position + Vector2(110, 108), item["story"], Style.SMALL, DIM)
-		Widgets.text(self, r.position + Vector2(0, 62), "ab %d €" % o["min"], Style.SMALL, DIM, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 10)
-		var hidden := "Gebot: ●●●"
-		if reveal and i == market_cursor:
-			hidden = "Gebot: %d €" % o["bids"][p] if o["bids"][p] > 0 else "kein Gebot"
-			if camp.spied[p].has(str(i)):
-				var seen := int(camp.spied[p][str(i)])
-				Widgets.text(self, r.position + Vector2(0, 82), "Rivale bot: %d €" % seen if seen > 0 else "Rivale: kein Gebot", Style.SMALL, Style.DUEL, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 10)
-		Widgets.text(self, r.position + Vector2(0, 106), hidden, Style.MEDIUM, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 10)
-		hits.append([r, func() -> void: market_cursor = i])
+		if o["sold"] >= 0:
+			var note := "gekauft"
+			Widgets.value(self, r.end.x - 10.0 - Widgets.value_width(note, Style.MEDIUM), r.position.y + 106.0, "haken", note, Style.MEDIUM, GOOD, GOOD)
+			draw_rect(r.grow(-1.0), Color(Style.BACK, 0.45))
+		else:
+			var can: bool = view.prog.money >= o["price"]
+			var cost := "%d €" % o["price"]
+			Widgets.value(self, r.end.x - 10.0 - Widgets.value_width(cost, Style.MEDIUM), r.position.y + 106.0, "geld", cost, Style.MEDIUM, TEXT if can else DIM, Color.TRANSPARENT if can else DIM)
+		hits.append([r, func() -> void:
+			if market_cursor == i:
+				buy_offer(i)
+			market_cursor = i])
+	if camp.weeks_left() == 0:
+		return
 	var top: Dictionary = camp.upcoming(camp.week + 1)[-1]
 	var top_tier := int(top["item"]["tier"])
 	var y := TOP + 22 + 3 * 124.0 + 26.0
 	var lead := "Nächste Woche dabei: "
 	Widgets.text(self, Vector2(M, y), lead, Style.SMALL, DIM)
-	Widgets.text(self, Vector2(M + Widgets.text_width(lead, Style.SMALL), y), "%s (%s), ab %d €" % [top["item"]["name"], Market.TIERS[top_tier], top["min"]], Style.SMALL, Market.TIER_COLORS[top_tier])
+	Widgets.text(self, Vector2(M + Widgets.text_width(lead, Style.SMALL), y), "%s (%s), %d €" % [top["item"]["name"], Market.TIERS[top_tier], top["price"]], Style.SMALL, Market.TIER_COLORS[top_tier])
 
 
 ## Eigenschaft mit Plus oder Minus davor, pos ist die Grundlinie.
@@ -1244,7 +1128,7 @@ func _draw_forge(camp: Campaign) -> void:
 	# Drei Plätze und das Ergebnis, soweit die Regeln es festlegen
 	var box := Rect2(M, _bottom() - 100.0, size.x - 2.0 * M, 100)
 	Widgets.card(self, box)
-	var problem := camp.forge_problem(view.player, picks)
+	var problem := camp.forge_problem(picks)
 	for k in 3:
 		var r := Rect2(box.position + Vector2(10 + k * 58.0, 10), Vector2(52, 52))
 		var filled: bool = k < picks.size() and items.has(picks[k])
@@ -1280,7 +1164,7 @@ func _draw_forge(camp: Campaign) -> void:
 ## Leere Schmiede: woher die Teile kommen.
 func _draw_forge_empty() -> void:
 	Widgets.text(self, Vector2(0, TOP + 80), "Noch keine Spezialteile", Style.LARGE, TEXT, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	var ways := [["geld", "Schwarzmarkt", "Biete auf ein Angebot der Woche."], ["bonus", "Schwere Aufträge", "Die Raute am Auftrag zeigt ein Spezialteil."], ["salvage", "Greifarm am Wrack", "Einmal je Woche liegt dort ein Fundstück."]]
+	var ways := [["geld", "Markt", "Kauft ein Angebot der Woche."], ["bonus", "Schwere Aufträge", "Die Raute am Auftrag zeigt ein Spezialteil."], ["salvage", "Greifarm am Wrack", "Einmal je Woche liegt dort ein Fundstück."]]
 	for k in 3:
 		var r := Rect2(M + k * 208.0, TOP + 116, 200, 124)
 		Widgets.card(self, r)

@@ -1,12 +1,11 @@
 extends RefCounted
 ## Meldungen eines Spielers. Im Flug und im Hangar läuft die Zeit nur für sichtbare Meldungen, der Rest wartet und rückt nach.
-## Zuerst kommen Antworten auf einen Tastendruck, dann eigene Erfolge und Hinweise, zuletzt Meldungen über den Rivalen.
+## Zuerst kommen Antworten auf einen Tastendruck, dann eigene Erfolge und Hinweise, zuletzt, was der andere geschafft hat.
 
-enum { ANTWORT, EIGEN, RIVALE }
+enum { ANTWORT, EIGEN, PARTNER }
 
 const HURRY := 1.5                  # wartet noch etwas, laufen die sichtbaren so viel schneller ab
 const LAND := ": jetzt sicher landen!"
-const BONUS := ". Diese Woche gibt es für dich noch den vollen Bonus!"
 const MAX_HANGAR := 4
 
 var list: Array = []                # {text, left, rank, count, visible, kind, names, tone}, in der Reihenfolge des Eintreffens
@@ -42,23 +41,20 @@ func add(text: String, secs: float, rank := EIGEN, queue := true, tone := "") ->
 	list.append(m)
 
 
-## Der Rivale auf dem Mond ist kein Klatsch, sondern dringend.
 static func rank_of(text: String) -> int:
-	if "auf dem Mond" in text or "früheren Tag gelandet" in text:
-		return EIGEN
-	return RIVALE if text.begins_with("Spieler ") or text.begins_with("Duell: Spieler ") else EIGEN
+	return PARTNER if text.begins_with("Spieler ") else EIGEN
 
 
-## Erkennt Meldungen, die sich zusammenfassen lassen: Landehinweise und Meilensteine des Rivalen.
+## Erkennt Meldungen, die sich zusammenfassen lassen: Landehinweise und Erfolge des anderen.
 func _sort_in(m: Dictionary) -> void:
 	var text: String = m["text"]
 	if text.ends_with(LAND):
 		m["kind"] = "landen"
 		m["names"] = [text.trim_suffix(LAND)]
-	elif " hat den Meilenstein " in text:
-		var parts := text.split(" hat den Meilenstein ")
-		m["kind"] = parts[0] + ("+" if text.ends_with(BONUS) else "")
-		m["names"] = [parts[1].trim_suffix(BONUS)]
+	elif " schafft " in text:
+		var parts := text.split(" schafft ")
+		m["kind"] = parts[0]
+		m["names"] = [parts[1]]
 
 
 func _joined(m: Dictionary) -> String:
@@ -70,13 +66,13 @@ func _joined(m: Dictionary) -> String:
 		s = ", ".join(names.slice(0, -1)) + " und " + names[-1]
 	if m["kind"] == "landen":
 		return s + LAND
-	return "%s hat %s %s%s" % [m["kind"].trim_suffix("+"), "die Meilensteine" if names.size() > 1 else "den Meilenstein", s, BONUS if m["kind"].ends_with("+") else ""]
+	return "%s schafft %s" % [m["kind"], s]
 
 
 ## Reihenfolge für die Anzeige, das Wichtigste zuerst.
 func ordered() -> Array:
 	var out: Array = []
-	for rank in [ANTWORT, EIGEN, RIVALE]:
+	for rank in [ANTWORT, EIGEN, PARTNER]:
 		out += list.filter(func(m: Dictionary) -> bool: return m["rank"] == rank)
 	return out
 

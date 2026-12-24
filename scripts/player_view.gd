@@ -33,12 +33,9 @@ var mode := "hangar"                # hangar, flug, ergebnis
 var ship: Ship = null
 var mission: Mission = null
 var simulation := false             # Übungsflug: zählt nicht
-var duel_flight := false            # Übungsflug nach dem letzten Kalendertag, der fürs Duell zählt
-var closing := 0.0                  # so viele Sekunden bleibt die Woche noch offen, um im Duell zu antworten (setzt main)
 var used_items: Array = []
 var result_lines: Array = []
 var flown: Array = []               # Bauplan beim Start, für das Bild in der Abrechnung
-var before := [0, 0, 0]             # Geld, Wissen und entdeckte Zonen beim Start
 var earned := [0, 0]                # was dieser Flug wirklich gebracht hat: Geld, Wissen
 var day_line := ""                  # was der Flug im Kalender gekostet hat
 var messages := Messages.new()
@@ -102,8 +99,6 @@ func reset() -> void:
 	ship = null
 	mission = null
 	simulation = false
-	duel_flight = false
-	closing = 0.0
 	messages.list.clear()
 	hangar.reset()
 	set_mode("hangar")
@@ -136,32 +131,30 @@ func in_real_flight() -> bool:
 
 
 func launch() -> void:
-	simulation = camp.is_waiting(player)
-	duel_flight = simulation and camp.tries[player] > 0
-	if duel_flight:
-		camp.tries[player] -= 1
-	prog.levels["montag"] = int(camp.is_monday(player))
-	ship = Ship.new(prog.stack, prog.levels)
+	simulation = camp.starts_left(player) <= 0
+	used_items = prog.stack.filter(func(id: String) -> bool: return prog.items.has(id))
+	if not simulation:
+		camp.launch(player, used_items.duplicate())
+	# eigene Kopie: Was der andere während des Fluges erforscht, wirkt erst beim nächsten Start
+	var levels: Dictionary = prog.levels.duplicate()
+	levels["montag"] = int(camp.is_monday())
+	ship = Ship.new(prog.stack, levels)
 	mission = Mission.new(camp, player)
 	ship.depot = prog.has_module(Parts.DEPOT_LEVEL)
-	if camp.open_contracts(player).any(func(c: Dictionary) -> bool: return c["type"] == "rescue"):
+	if camp.open_contracts().any(func(c: Dictionary) -> bool: return c["type"] == "rescue"):
 		ship.targets.append("notruf")
-	used_items = prog.stack.filter(func(id: String) -> bool: return prog.items.has(id))
 	if not simulation:
 		var m := mission
 		var s := ship
 		ship.on_step = func(dt: float) -> void: m.step(s, dt)
 	flown = prog.stack.duplicate()
-	before = [prog.money, prog.wissen, prog.zones.size()]
 	flight.begin()
 	flight_real_time = 0.0
-	if not simulation and not camp.moon_steps(player).is_empty() and ship.crewed() and ship.has_legs():
-		toast("Für den Sieg fehlt vorher noch: " + " und ".join(camp.moon_steps(player)), 8.0)
 	var stats := Parts.stage_stats(prog.stack, prog.levels)
 	var dv := 0.0
 	for st in stats:
 		dv += st["dv"]
-	Telemetry.note("launch", player, {"sim": simulation, "stack": prog.stack.map(func(id: String) -> String: return Parts.base_of(id)), "items": used_items.size(), "mass": snappedf(stats[0]["mass"], 0.01), "dv": int(dv), "twr": snappedf(stats[0]["twr"], 0.01), "edits": edits, "build_secs": snappedf(mode_time, 0.1), "day": camp.clocks[player]})
+	Telemetry.note("launch", player, {"sim": simulation, "stack": prog.stack.map(func(id: String) -> String: return Parts.base_of(id)), "items": used_items.size(), "mass": snappedf(stats[0]["mass"], 0.01), "dv": int(dv), "twr": snappedf(stats[0]["twr"], 0.01), "edits": edits, "build_secs": snappedf(mode_time, 0.1), "day": camp.day()})
 	edits = 0
 	set_mode("flug")
 
@@ -175,61 +168,47 @@ func finish_flight() -> void:
 	if not simulation:
 		result_lines = prog.settle_flight(ship.max_alt, ship.flags)
 		for id in mission.done:
-			result_lines.append([camp.find(id)["name"], ("+%d €" % mission.pays[id][0] + ("  +%d Wissen" % mission.pays[id][1] if mission.pays[id][1] > 0 else "")) if id != "moon" else "vorläufig"])
-		if not ship.flags.has("orbit") and ship.orbit_gap < INF and camp.find("s_orbit")["done"][player] == 0:
+			result_lines.append([camp.find(id)["name"], "+%d €" % mission.pays[id][0] + ("  +%d Wissen" % mission.pays[id][1] if mission.pays[id][1] > 0 else "")])
+		if not ship.flags.has("orbit") and ship.orbit_gap < INF and camp.find("s_orbit")["done"] == 0:
 			result_lines.append(["Zum ersten Orbit fehlten", "%d m/s" % maxi(1, int(ship.orbit_gap))])
-		var score := camp.enter_duel(player, ship)
-		if score >= 0.0:
-			result_lines.append(["Duell: " + Campaign.DUELS[camp.duel["kind"]]["name"], Campaign.duel_score(camp.duel, score)])
 		if ship.flags.has("pick_wrack") and ship.outcome == "recovered":
 			var find := camp.salvage_find(player, ship.has_trait("golden"))
 			if not find.is_empty():
 				result_lines.append(["Fundstück im Schrott", find["name"]])
-		var bet := camp.settle_bet(player, mission.done)
-		if not bet.is_empty():
-			result_lines.append(bet)
 		if ship.life_used != "" and prog.items.has(ship.life_used):
 			result_lines.append([prog.items[ship.life_used]["name"], "Zweites Leben verbraucht"])
-			prog.lose_item(ship.life_used)
+			camp.lose_item(ship.life_used)
 			used_items.erase(ship.life_used)
 		result_lines.append_array(camp.settle_items(player, used_items, ship.parts_aboard(), safe))
-		earned = [prog.money - before[0], prog.wissen - before[1]]
 		_add_finds()
-		camp.after_flight(player, mission.launch_clock, ship.t)
-		var days := int(camp.clocks[player] - mission.launch_clock + 0.0001)
-		if camp.is_waiting(player):
-			day_line = "Deine Woche %d ist damit zu Ende." % camp.week
-		elif days == 0:
-			day_line = "Zusatzstart: Es ist noch %s, du darfst heute nochmal starten." % Campaign.day_name(camp.clocks[player])
+		# Das Konto gehört beiden und bewegt sich auch durch den anderen, deshalb zählen die Zeilen dieses Fluges.
+		for l in result_lines:
+			var sum := Result.amounts(l[1])
+			if not sum.is_empty():
+				earned[0] += sum[0]
+				earned[1] += sum[1]
+		camp.land(player, ship.t)
+		if safe:
+			prog.stats["landed"] += 1
+		elif ship.outcome == "crash":
+			prog.stats["crashed"] += 1
+		var left := camp.starts_left(player)
+		if left > 0:
+			day_line = "Jetzt ist %s, du hast noch %d Start%s diese Woche." % [Campaign.day_name(camp.day()), left, "" if left == 1 else "s"]
 		else:
-			day_line = "%s vergangen. Jetzt ist %s, noch %d Start%s diese Woche." % ["Ein Tag ist" if days == 1 else "%d Tage sind" % days, Campaign.day_name(camp.clocks[player]), camp.starts_left(player), "" if camp.starts_left(player) == 1 else "s"]
-	elif duel_flight:
-		var score := camp.enter_duel(player, ship)
-		result_lines.append(["Duell: " + Campaign.DUELS[camp.duel["kind"]]["name"], Campaign.duel_score(camp.duel, score) if score >= 0.0 else "ungültig"])
-		if score >= 0.0:
-			result_lines.append(["Dein bestes Ergebnis", Campaign.duel_score(camp.duel, camp.duel["scores"][player])])
-		day_line = "Noch %d Duellfl%s diese Woche." % [camp.tries[player], "ug" if camp.tries[player] == 1 else "üge"]
-	Telemetry.note("flight_end", player, {"sim": simulation, "duel": duel_flight, "outcome": ship.outcome, "alt": int(ship.max_alt), "speed": snappedf(ship.impact_speed, 0.1), "flight_secs": int(ship.t), "real_secs": snappedf(flight_real_time, 0.1), "dv_left": int(ship.delta_v()), "flags": ship.flags.keys(), "contracts": mission.done, "skips": flight.skips, "heat": snappedf(ship.max_heat, 0.01), "burned": ship.burned, "money": prog.money, "wissen": prog.wissen, "body": ship.body})
+			day_line = "Das war dein letzter Start in Woche %d." % camp.week
+	Telemetry.note("flight_end", player, {"sim": simulation, "outcome": ship.outcome, "alt": int(ship.max_alt), "speed": snappedf(ship.impact_speed, 0.1), "flight_secs": int(ship.t), "real_secs": snappedf(flight_real_time, 0.1), "dv_left": int(ship.delta_v()), "flags": ship.flags.keys(), "contracts": mission.done, "skips": flight.skips, "heat": snappedf(ship.max_heat, 0.01), "burned": ship.burned, "money": prog.money, "wissen": prog.wissen, "body": ship.body})
 	saved_state.emit()
 	set_mode("ergebnis")
 
 
 ## Messungen schreiben ihr Wissen schon im Flug gut. Damit die Summe aufgeht, stehen sie auch in der Abrechnung.
 func _add_finds() -> void:
-	var rest: int = earned[1]
-	for l in result_lines:
-		var sum := Result.amounts(l[1])
-		if not sum.is_empty():
-			rest -= sum[1]
-	var zones := prog.zones.keys().slice(before[2])
-	if rest <= 0 or zones.is_empty():
+	var finds := mission.finds
+	if finds.is_empty():
 		return
-	var label := "%d Entdeckungen" % zones.size()
-	if zones.size() == 1:
-		for z in Parts.ZONES:
-			if z["id"] == zones[0]:
-				label = "Entdeckung: " + z["name"]
-	result_lines.append([label, "+%d Wissen" % rest])
+	var all: int = finds.reduce(func(a: int, f: Array) -> int: return a + f[1], 0)
+	result_lines.append(["Entdeckung: " + finds[0][0] if finds.size() == 1 else "%d Entdeckungen" % finds.size(), "+%d Wissen" % all])
 
 
 ## Warum die Rakete verloren ist: [groß, darunter, Zusatz für die Überschrift der Abrechnung]
@@ -254,11 +233,8 @@ func _process(delta: float) -> void:
 		if pressed("ok"):
 			ship = null
 			set_mode("hangar")
-		elif pressed("remove") and prog.launch_problem() == "":
-			if camp.launch_blocked(player):
-				toast("Sturm: heute keine Starts")
-			else:
-				launch()
+		elif pressed("remove") and camp.launch_problem(player) == "":
+			launch()
 	var power := 0.0
 	if mode == "flug" and active and ship and ship.outcome == "" and ship.thrust_now > 0.0:
 		power = 0.25 + 0.5 * clampf(ship.thrust_now / 300.0, 0.0, 1.0)

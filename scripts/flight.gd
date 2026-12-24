@@ -226,16 +226,14 @@ func _fly(delta: float) -> void:
 		Controls.rumble(view.player, 1.0, 1.0, 0.6)
 
 
-## Bodenziele aus Aufträgen und Duell: [Position, Farbe]
+## Bodenziele aus Aufträgen: [Position, Farbe]
 func spot_targets() -> Array:
 	var out: Array = []
-	if view.simulation and not view.duel_flight:
+	if view.simulation:
 		return out
-	for c in view.camp.open_contracts(view.player):
-		if c["type"] == "spot" and not view.simulation:
+	for c in view.camp.open_contracts():
+		if c["type"] == "spot":
 			out.append([c["pos"], GOLD])
-	if view.camp.duel["kind"] == "spot":
-		out.append([view.camp.duel["pos"], Style.DUEL])
 	return out
 
 
@@ -619,7 +617,7 @@ func _draw_map() -> void:
 func _draw_contract_rings(c: Vector2, s: float) -> void:
 	for id in view.prog.pins:
 		var k: Dictionary = view.camp.find(id)
-		if k.is_empty() or k["type"] != "sat" or not view.camp.is_open(k, view.player) or k["body"] != view.ship.body:
+		if k.is_empty() or k["type"] != "sat" or not view.camp.is_open(k) or k["body"] != view.ship.body:
 			continue
 		for h in [k["lo"], k["hi"]]:
 			_ring(c, (Ship.RADIUS[view.ship.body] + h) * s, Color(GOLD, 0.5), true)
@@ -705,7 +703,7 @@ func _path(path: PackedVector2Array, origin: Vector2, s: float, col: Color, own 
 
 ## Angeheftete Aufträge, sonst die ersten passenden vom Brett. Im All zuerst die, die man dort erfüllt.
 func tracked() -> Array:
-	var open: Array = view.camp.open_contracts(view.player)
+	var open: Array = view.camp.open_contracts()
 	var pinned := open.filter(func(c: Dictionary) -> bool: return c["id"] in view.prog.pins)
 	if not pinned.is_empty():
 		return pinned

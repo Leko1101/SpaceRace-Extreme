@@ -1,7 +1,7 @@
 extends SceneTree
-## Prüft Titel, Pause, Nachfrage, Steuerung und Auftragsvergabe mit echten Eingaben. Endet mit 1 bei Fehlern.
+## Prüft Titel, Pause, Nachfrage, Steuerung und Besprechung mit echten Eingaben. Endet mit 1 bei Fehlern.
 ## Aufruf: XDG_DATA_HOME=$(mktemp -d) godot --path . -s tests/menues.gd   (braucht einen Bildschirm, etwa 1 min)
-## Mit "-- verteilung" nur die Vergabe, sie druckt je Woche die Verteilung zum Vergleich mit einem anderen Stand.
+## Mit "-- verteilung" nur die Besprechung. Mit "-- wege", "-- neu" oder "-- rest" ein Teil, zum Nebeneinanderlaufen.
 const Campaign = preload("res://scripts/campaign.gd")
 const C = preload("res://scripts/controls.gd")
 var K = load("res://scripts/controls.gd")     # ohne Typ, damit "-- verteilung" auch auf älteren Ständen läuft
@@ -60,14 +60,11 @@ func run() -> void:
 	if not C.has_pad(): C.pad = 0; C.setup()     # die Ereignisse kommen aus diesem Test, ein Gerät ist nicht nötig
 	if OS.get_cmdline_user_args().has("verteilung"):
 		await deals(); quit(1 if errors > 0 else 0); return
-	labels()
-	await reach()
-	await new_game()
-	await resting()
-	await slow()
-	await pauses()
-	await covered()
-	await deals()
+	var part: Array = Array(OS.get_cmdline_user_args())
+	if part.is_empty() or "wege" in part: labels(); await reach()
+	if part.is_empty() or "neu" in part: await new_game()
+	if part.is_empty() or "rest" in part: await resting(); await slow(); await pauses(); await covered()
+	if part.is_empty(): await deals()
 	print("%d Prüfungen, %d Fehler" % [checks, errors])
 	quit(1 if errors > 0 else 0)
 
@@ -244,32 +241,30 @@ func slow() -> void:
 		await quick("Controller", "down"); await quick("Controller", "ok"); ok(main.menu.page == "neu", "%d Bilder: keine Nachfrage" % fps)
 		await wait(0.4); await quick("Controller", "down"); await quick("Controller", "ok"); await wait(0.5)
 		ok(main.state == "auswahl", "%d Bilder: kein neues Spiel" % fps)
-		var turns := 0
-		while main.camp.picker() >= 0 and turns < 4:
-			var p: int = main.camp.picker()
-			var source: String = ["Tastatur 1", "Controller"][p]
-			for k in turns: await quick(source, "down")
-			await quick(source, "ok"); turns += 1; ok(main.camp.draft["turn"] == turns, "%d Bilder: Wahl %d zählt nicht genau einmal" % [fps, turns]); await wait(0.4)
-		await wait(1.1); await quick("Controller", "ok"); await wait(0.3); ok(main.state == "spiel", "%d Bilder: nicht im Spiel" % fps)
+		var list: Array = main.camp.weekly()
+		for k in 3:
+			await quick(["Tastatur 1", "Controller"][k % 2], "ok"); ok(main.camp.taken().size() == [1, 0, 1][k], "%d Bilder: Druck %d zählt nicht genau einmal" % [fps, k])
+		for source in ["Tastatur 1", "Controller"]:
+			await quick(source, "up"); await quick(source, "ok")
+		await wait(0.3); ok(main.state == "spiel" and main.camp.taken() == [list[0]], "%d Bilder: nicht im Spiel, sondern %s" % [fps, main.state])
 		await quick("Controller", "menu"); await wait(0.4); ok(main.state == "pause", "%d Bilder: keine Pause" % fps)
 		await quick("Tastatur 1", "menu"); await wait(0.3); ok(main.state == "spiel", "%d Bilder: Pause endet nicht" % fps)
 	Engine.max_fps = 0
 	print("Wenige Bilder geprüft, ", errors, " Fehler")
 
 func world() -> String:
-	var out: Array = [main.play_time, main.camp.to_dict(), main.draft.cursors, main.camp.draft]
+	var out: Array = [main.play_time, main.camp.to_dict(), main.draft.cursors, main.camp.plan]
 	for v in main.views:
 		out.append(v.mode)
 		if v.ship: out.append([v.ship.t, v.ship.x, v.ship.y, v.ship.vx, v.ship.vy, v.ship.ang, v.ship.throttle, v.ship.outcome])
 	return var_to_str(out)
 
-## Vor und nach einer Pause ist alles gleich, in Vergabe, Hangar und Flug.
+## Vor und nach einer Pause ist alles gleich, in Besprechung, Hangar und Flug.
 func pauses() -> void:
 	main.menu.open(""); main._close_menu(); main._use({}); main._start()
 	for where in ["auswahl", "hangar", "flug"]:
 		if where == "hangar":
-			while main.camp.picker() >= 0: main.camp.pick(main.camp.picker(), main.camp.weekly(-1)[0]["id"])
-			main.camp.draft["stage"] = "fertig"; main._start(); await wait(0.2)
+			main.camp.plan["stage"] = "fertig"; main._start(); await wait(0.2)
 		if where == "flug":
 			for v in main.views: v.launch(); v.ship.next_stage(); v.ship.throttle = 1.0
 			await wait(1.0)
@@ -288,8 +283,7 @@ func pauses() -> void:
 ## Hinter der Pause darf nichts durchscheinen: Das Bild ist gleich, egal was im Hangar steht.
 func covered() -> void:
 	main._close_menu(); main._use({})
-	while main.camp.picker() >= 0: main.camp.pick(main.camp.picker(), main.camp.weekly(-1)[0]["id"])
-	main.camp.draft["stage"] = "fertig"; main._start(); await wait(0.2)
+	main.camp.plan["stage"] = "fertig"; main._start(); await wait(0.2)
 	for page in ["pause", "speichern", "laden", "neu", "steuerung"]:
 		var seen: Array = []
 		for tab in [0, 3]:
@@ -300,52 +294,41 @@ func covered() -> void:
 		ok(seen[0] == seen[1], page + ": der Hangar scheint durch")
 	print("Deckung geprüft, ", errors, " Fehler")
 
-## Gleiche Eingaben, gleiche Verteilung: gespielt mit echten Tasten, Maus und Controller, verglichen mit den reinen Regeln.
+## Beide bedienen die Tafel durcheinander mit echten Tasten, Maus und Controller. Danach gilt genau, was die Regeln sagen.
 func deals() -> void:
 	for week in [1, 2, 4, 6, 9, 12]:
 		var camps: Array = []
 		for k in 2:
 			var c = Campaign.new(100 + week)
-			if week > 1: c.week = week; c.clocks = [(week - 1) * 7.0, (week - 1) * 7.0] as Array[float]; c._plan_week()
+			if week > 1: c.week = week; c._plan_week()
 			camps.append(c)
 		var plain = camps[1]
 		main._close_menu(); main.camp = camps[0]
 		for v in main.views: v.camp = main.camp; v.reset()
-		main._start()
+		main._start(); await wait(0.3)
 		var rng := RandomNumberGenerator.new(); rng.seed = week
 		var draft = main.draft
-		while main.camp.picker() >= 0:
-			await wait(0.3)
-			var p: int = main.camp.picker(); var list: Array = main.camp.weekly()
-			var free: Array = range(list.size()).filter(func(i): return list[i]["holder"] < 0)
-			var i: int = free[rng.randi_range(0, free.size() - 1)] if rng.randf() < 0.85 else list.size()
+		var ids: Array = main.camp.weekly().map(func(c): return c["id"])
+		for k in 14:
+			var p := rng.randi_range(0, 1); var i := rng.randi_range(0, ids.size() - 1)
 			var source: String = [["Tastatur 1", "Maus"], ["Tastatur 2", "Controller"]][p][rng.randi_range(0, 1)]
-			if source == "Maus":
-				await drawn(); await mouse(draft, draft.hits[i][0].get_center())
-				if i < list.size() and main.camp.picker() == p and list[i]["holder"] < 0: await mouse(draft, draft.hits[i][0].get_center())
+			var other: int = draft.cursors[1 - p]
+			if source == "Maus": await drawn(); await mouse(draft, draft.hits[i][0].get_center())
 			else:
-				# der Falsche drückt zuerst, das zählt nicht
-				var turn: int = main.camp.draft["turn"]
-				await press(["Controller", "Tastatur 1"][p], "ok"); ok(main.camp.draft["turn"] == turn, "der Falsche hat gewählt")
 				while draft.cursors[p] != i: await press(source, "down")
 				await press(source, "ok")
-			ok(plain.pick(p, list[i]["id"] if i < list.size() else ""), "Woche %d: Regel lehnt ab" % week)
-		if main.camp.draft["stage"] == "gebote":
-			await wait(0.3)
-			var rest: Array = main.camp.weekly(-1)
-			for p in 2:
-				var source: String = ["Tastatur 1", "Controller"][p]
-				for i in rest.size():
-					for k in rng.randi_range(0, 4):
-						var dir := "right" if k == 0 else ("left" if p == week % 2 else "right")
-						await press(source, dir); plain.change_price(p, rest[i]["id"], 1 if dir == "right" else -1)
-					await press(source, "down")
-				await press(source, "ok")
-			plain.resolve_tender()
-		ok(main.camp.draft["stage"] == "ergebnis", "Woche %d: kein Ergebnis" % week)
-		var got: Array = main.camp.weekly().map(func(c): return [c["id"], c["holder"], c["price"]])
-		ok(got == plain.weekly().map(func(c): return [c["id"], c["holder"], c["price"]]) and str(main.camp.draft["results"]) == str(plain.draft["results"]), "Woche %d: andere Verteilung als die Regeln" % week)
-		if got != plain.weekly().map(func(c): return [c["id"], c["holder"], c["price"]]) or str(main.camp.draft["results"]) != str(plain.draft["results"]): print("  gespielt ", main.camp.draft, "\n  Regeln   ", plain.draft, plain.weekly().map(func(c): return [c["id"], c["holder"], c["price"]]))
-		print("Woche %d: %s" % [week, got])
-		await wait(1.2); await press("Controller", "ok"); ok(main.state == "spiel", "Woche %d: nach dem Ergebnis nicht im Spiel" % week)
-	print("Vergabe geprüft, ", errors, " Fehler")
+			plain.toggle(p, ids[i])
+			ok(draft.cursors[1 - p] == other, "Woche %d: Spieler %d verstellt den Zeiger des anderen" % [week, p + 1])
+			ok(main.camp.taken().map(func(c): return c["id"]) == plain.taken().map(func(c): return c["id"]) and main.camp.taken().size() <= 4, "Woche %d: anders als die Regeln nach %s auf %d" % [week, source, i])
+		# beide im selben Bild auf demselben Auftrag: an und wieder aus, nichts geht verloren
+		draft.cursors = [0, 0] as Array[int]; var before: int = main.camp.taken().size()
+		for a in ["p0_ok", "p1_ok"]: Input.action_press(a)
+		await frame(1)
+		for a in ["p0_ok", "p1_ok"]: Input.action_release(a)
+		await frame(2); ok(main.camp.taken().size() == before, "Woche %d: gleichzeitiger Druck" % week)
+		# Einer allein beginnt die Woche nicht, eine Änderung hebt seine Zustimmung auf
+		draft.cursors = [ids.size(), 0] as Array[int]; await press("Tastatur 1", "ok"); ok(main.state == "auswahl" and main.camp.plan["ready"] == [true, false], "Woche %d: einer allein" % week)
+		draft.cursors = [ids.size(), ids.find(main.camp.taken()[0]["id"])] as Array[int]; await press("Controller", "ok"); ok(main.camp.plan["ready"] == [false, false], "Woche %d: Zustimmung bleibt trotz Änderung" % week)
+		draft.cursors = [ids.size(), ids.size()] as Array[int]; await drawn(); await mouse(draft, draft.hits[ids.size()][0].get_center()); await press("Controller", "ok"); await frame(3)
+		ok(main.state == "spiel" and main.camp.plan["stage"] == "fertig", "Woche %d: nach der Zustimmung nicht im Spiel" % week)
+	print("Besprechung geprüft, ", errors, " Fehler")
