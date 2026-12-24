@@ -3,7 +3,7 @@ extends SceneTree
 ## Aufruf: XDG_DATA_HOME=$(mktemp -d) godot --path . -s tests/station.gd   (braucht einen Bildschirm; mit SHOTS=/ordner entstehen Bilder)
 ## Teile einzeln: -- besprechung, bauplatz, besatzung, andocken
 const Campaign = preload("res://scripts/campaign.gd")
-const Station = preload("res://scripts/station.gd")
+const Station = preload("res://scripts/projects/station.gd")
 const Crew = preload("res://scripts/crew.gd")
 const Ship = preload("res://scripts/ship.gd")
 const Docking = preload("res://scripts/docking.gd")

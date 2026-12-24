@@ -2,7 +2,7 @@ extends RefCounted
 ## Die beiden Entscheidungen vor den Aufträgen: Leute aussuchen und das Bauprojekt wählen. Zeichnet auf draft.gd.
 
 const Crew = preload("res://scripts/crew.gd")
-const Station = preload("res://scripts/station.gd")
+const Station = preload("res://scripts/projects/station.gd")
 const Roster = preload("res://scripts/roster.gd")
 const Craft = preload("res://scripts/craft.gd")
 const Controls = preload("res://scripts/controls.gd")

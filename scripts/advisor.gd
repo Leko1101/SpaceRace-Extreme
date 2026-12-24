@@ -13,6 +13,8 @@ const DESIGNS := [
 
 ## Was ein Auftrag verlangt: [Δv, Schwierigkeit 0 bis 4, Flugtage, nötiges Teil]
 static func need(c: Dictionary) -> Array:
+	if c.has("need"):
+		return c["need"]
 	match c["type"]:
 		"alt": return [alt_dv(c["alt"]), 0, 0.05, "schirm" if c.get("ret", false) else ""]
 		"measure":

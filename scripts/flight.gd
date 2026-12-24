@@ -18,7 +18,7 @@ const Tex = preload("res://scripts/textures.gd")
 const Craft = preload("res://scripts/craft.gd")
 const Effects = preload("res://scripts/effects.gd")
 
-const Station = preload("res://scripts/station.gd")
+const Station = preload("res://scripts/projects/station.gd")
 
 const TEXT := Style.TEXT
 const GOOD := Style.GOOD

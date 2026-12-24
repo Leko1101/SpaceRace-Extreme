@@ -89,7 +89,8 @@ godot --headless --path . --import > "$tmp/import.log" 2>&1 || { cat "$tmp/impor
 
 if [ "$teil" = logik ] || [ "$teil" = alles ]; then
 	fehler=$(tests/check.sh)
-	[ -z "$fehler" ] || { echo "$fehler"; touch "$tmp/fehler"; }
+	# Mit einem Syntaxfehler hinge jeder Bot bis zur Zeitgrenze
+	[ -z "$fehler" ] || { echo "$fehler"; exit 1; }
 fi
 case $teil in
 ui)

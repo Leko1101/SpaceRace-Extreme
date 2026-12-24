@@ -26,7 +26,7 @@ const PARTS := {
 	"messgeraet": {"name": "Messgerät", "kind": "payload", "mass": 0.1, "h": 0.4, "w": 1.1},
 	"satellit": {"name": "Satellit", "kind": "payload", "mass": 0.3, "h": 1.0, "w": 1.1},
 	"fracht": {"name": "Fracht", "kind": "payload", "mass": 0.5, "h": 1.1, "w": 1.2},
-	"modul": {"name": "Stationsmodul", "kind": "payload", "mass": 0.7, "h": 2.2, "w": 1.7},   # gebaute Module stehen in special, siehe station.gd
+	"modul": {"name": "Stationsmodul", "kind": "payload", "mass": 0.7, "h": 2.2, "w": 1.7},   # gebaute Module stehen in special, siehe projects/project.gd
 }
 
 const INFO := {
@@ -125,7 +125,12 @@ const ZONES := [
 
 ## Schalter für die Mondbasis. Solange er aus ist, spielt sich alles wie Etappe 3: Es fehlen noch die Bildschirme dazu.
 ## Die Bots schalten ihn für ihre Prüfungen selbst ein.
-static var moon := false
+static var moon: bool:
+	get:
+		return playable.get("moonbase", false)
+	set(value):
+		playable["moonbase"] = value
+static var playable := {}           # Bauprojekt -> spielbar? Füllt projects/index.gd aus PLAYABLE in jeder Projektdatei
 static var special := {}            # Spezialteile: uid -> Teiledaten
 
 

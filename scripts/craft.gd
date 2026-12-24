@@ -2,7 +2,7 @@ extends RefCounted
 ## Zeichnet Station, Wrack und Notruf-Schiff. Maße in Metern um die Mitte, y nach unten. Rein optisch, Andocken rechnet ship.gd.
 
 const Style = preload("res://scripts/style.gd")
-const Station = preload("res://scripts/station.gd")
+const Station = preload("res://scripts/projects/station.gd")
 
 const HULL := Color("d3d8e1")
 const SHADE := Color("9aa3b3")

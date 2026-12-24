@@ -2,7 +2,7 @@ extends RefCounted
 ## Reiter „Besatzung“: wer ihr seid, wer womit beschäftigt ist und was die Einteilung bringt.
 
 const Crew = preload("res://scripts/crew.gd")
-const Station = preload("res://scripts/station.gd")
+const Station = preload("res://scripts/projects/station.gd")
 const Style = preload("res://scripts/style.gd")
 const W = preload("res://scripts/widgets.gd")
 const Symbols = preload("res://scripts/symbols.gd")

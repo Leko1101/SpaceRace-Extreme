@@ -45,10 +45,53 @@ Zukunftsprojekte machen eine Kette moderner, ohne einen neuen Vorrat einzuführe
 |---|---|---|
 | 1 bis 3 | ein Team, gemeinsame Welt, Station und Besatzung | fertig, in `koop` |
 | Grundlage | je Projekt, Herausforderung, Ort und Entscheidung eine eigene Datei | als Issues |
-| 4 | Mondbasis und Produktion | Regeln fertig auf `feature/koop-4-mondbasis`, Anzeigen als Issues |
+| 4 | Mondbasis und Produktion | Regeln fertig hinter einem Schalter, Anzeigen als Issues |
 | Gemeinsame Manöver | eine Uhr, Greifarm, Landelichter, Rettungsflug | als Issues |
 | 5 | Luxushotel und Wahl der Route | als Issues |
 | 6 | Sternenschiff und Countdown, der erste vollständige Abend | als Issues |
 | 7 | Raumwerft, Marsstadt, Sonnenschwarm | als Issues |
 
 Jede Etappe wird erst gespielt und eingestellt, bevor die nächste fertig wird. Das Tempo wird immer nach den neuen Inhalten einer Etappe eingestellt, nie daneben.
+
+## Etwas Neues bauen
+
+Jede dieser Zutaten hat genau einen Ort. Der Bot `tabellen` prüft sie alle und nennt bei einer Lücke die Datei, den Eintrag und was fehlt: `tests/bots.sh $(mktemp -d) tabellen`.
+
+### Ein Bauprojekt
+
+Die Datei `scripts/projects/NAME.gd` gibt es für alle geplanten Projekte schon, sie ist nur noch leer. Muster ist `scripts/projects/station.gd`, das kleinste vollständige Beispiel mit Zwickmühle und eigenem Auftrag ist `tests/attrappen/leuchtturm.gd`.
+
+1. Tabellen anlegen: `TYPES` (Module, das erste heißt `kern`), `ORDER`, `LOUD` und `PROJECTS` (die drei Richtungen mit Zielen und Lohn unter `pay`). In `_init()` an `setup()` übergeben.
+2. In `start()` das erste Modul hinlegen. Die Funktion läuft, sobald ihr Projekt und Richtung gewählt habt.
+3. Nur überschreiben, was anders ist als im Grundgerüst `scripts/projects/project.gd`:
+
+| Frage | Funktion |
+|---|---|
+| Wo darf ein Modul stehen? | `place_problem()`, `core()`, Rastergröße `cols` und `rows` |
+| Was leistet ein Grundriss? Höchstens eine Regel austauschen | `power()`, `yields()` oder `balance()` |
+| Was wird montags gefragt? | `question()` und `answer()`, nur für eigene Schritte |
+| Die Zwickmühle zur Hälfte | `dilemma` und `dilemma_news` setzen, Folgen in `solve()`, der Zeitpunkt in `half()` |
+| Einnahmen und Ereignisse der Woche | `week()` |
+| Eigene Aufträge | `offers()` |
+| Belohnung am Ende | `pay` in `PROJECTS`, Besonderes in `finish()` |
+| Beitrag zum Sternenschiff | `ship_part()` |
+| Eigene Werte speichern | `to_dict()` und `from_dict()`, beim Laden immer mit Vorgabewert und `int()` |
+
+4. Regeln mit einem Bot prüfen, erst danach `PLAYABLE` auf `true` stellen. Ab dann ist das Projekt nach der Mondbasis wählbar.
+
+`campaign.gd`, `team.gd` und `index.gd` bleiben dabei unverändert. Fehlt dort etwas, gehört es als neue Frage ins Grundgerüst, nicht als Sonderfall in die Kampagne. Andere Projekte nie über ihre inneren Werte ansprechen, nur über die Funktionen aus der Tabelle. Ein Test schaltet ein Projekt mit `Parts.playable["NAME"] = true` ein.
+
+### Einen Himmelskörper
+
+Ein weiterer Eintrag am Ende von `LIST` in `scripts/bodies.gd` und eine Konstante mit seiner Nummer darüber. Die Reihenfolge bleibt, weil Spielstände die Nummern speichern. Farben kommen als neue Namen nach `scripts/style.gd`. Wer wissen will, ob ein Körper Luft hat oder fest ist, fragt die Tabelle und vergleicht nie die Nummer.
+
+### Einen Test
+
+| Was | Wo | Vorlage |
+|---|---|---|
+| Regeln und Flüge ohne Bildschirm | `tests/bots/BEREICH.gd`, jede Funktion `t_NAME` ist ein Test | `tests/bots/beispiel.gd` |
+| Bildschirm und Tasten | `tests/ui/NAME.gd`, eine Datei je Test | `tests/ui/beispiel.gd` |
+| Wie Teams ein Projekt nutzen, für das Tempo | `tests/wirtschaft/PROJEKT.gd` | `tests/wirtschaft/beispiel.gd` |
+| Lücken in einer neuen Tabelle | eine Funktion in `tests/bots/tabellen.gd` | `bodies_problems()` dort |
+
+Neue Dateien laufen lokal und auf GitHub von selbst mit. Einzeln starten: `tests/bots.sh ORDNER NAME` oder `tests/ci.sh ui NAME`.

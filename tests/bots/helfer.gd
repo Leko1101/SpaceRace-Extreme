@@ -9,10 +9,10 @@ const Mission = preload("res://scripts/mission.gd")
 const Market = preload("res://scripts/market.gd")
 const D := 1.0 / 60.0
 const COMP := {"computer": 1}
-const Station = preload("res://scripts/station.gd")
+const Station = preload("res://scripts/projects/station.gd")
 const Crew = preload("res://scripts/crew.gd")
 const Docking = preload("res://scripts/docking.gd")
-const Base = preload("res://scripts/base.gd")
+const Base = preload("res://scripts/projects/moonbase.gd")
 const LANDER := ["sonde", "beine", "tank_m", "tank_m", "wespe", "wespe", "wespe"]
 
 var camp: Campaign

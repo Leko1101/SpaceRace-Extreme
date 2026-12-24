@@ -7,7 +7,7 @@ extends RefCounted
 
 const Parts = preload("res://scripts/parts.gd")
 const Docking = preload("res://scripts/docking.gd")
-const Base = preload("res://scripts/base.gd")
+const Base = preload("res://scripts/projects/moonbase.gd")
 
 const RADIUS: Array[float] = [100000.0, 25000.0]
 const MU: Array[float] = [9.81e10, 1.0125e9]
@@ -61,7 +61,7 @@ var target := "mond"
 var targets: Array = ["mond", "station", "wrack"]
 var depot := 0.0                    # so voll macht die eigene Station die laufende Stufe, 0 bis 1
 var soft := 0.0                     # so viel m/s härter darf dank Besatzung die Landung sein
-var berth := Callable()             # fragt die Station nach dem Andockplatz: berth(uid) -> Dictionary aus station.gd
+var berth := Callable()             # fragt die Station nach dem Andockplatz: berth(uid) -> Dictionary aus projects/project.gd
 var site := ""                      # Ort der Mondbasis, "" solange es keine gibt. Nur dort hat der Mond echtes Gelände
 var moon := Callable()              # fragt die Basis: moon() -> {"open", "boxes", "tank"}
 var cargo := {}                     # Waren vom Mond an Bord

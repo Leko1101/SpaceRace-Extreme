@@ -4,7 +4,7 @@ extends RefCounted
 ## Der Bauplatz gehört beiden, jeder hat nur seinen eigenen Zeiger. mode sagt, was OK gerade tut:
 ## raster (Feld wählen), menue (Knöpfe zum Feld), wahl (Modul aussuchen), greifen (versetzen), name (Buchstaben drehen).
 
-const Station = preload("res://scripts/station.gd")
+const Station = preload("res://scripts/projects/station.gd")
 const Style = preload("res://scripts/style.gd")
 const W = preload("res://scripts/widgets.gd")
 const Symbols = preload("res://scripts/symbols.gd")

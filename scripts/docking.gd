@@ -4,7 +4,7 @@ extends RefCounted
 ## Gerechnet wird um den Kern der Station, x nach rechts, y nach oben, Meter und Sekunden. Die Bahn um die Erde spürt man
 ## auf diese Entfernung nicht. Die Station dreht sich mit ihrem eigenen Tempo, wenn ihr Schwerpunkt nicht im Kern liegt.
 
-const Station = preload("res://scripts/station.gd")
+const Station = preload("res://scripts/projects/station.gd")
 
 const BEGIN := 90.0                 # hier beginnt der Anflug
 const LOST := 220.0                 # weiter weg fängt der Anflug neu an

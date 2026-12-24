@@ -3,8 +3,10 @@ extends RefCounted
 ## Persönliches (Baupläne, angeheftete Aufträge, Statistik) steht in progress.gd.
 
 const Parts = preload("res://scripts/parts.gd")
-const Station = preload("res://scripts/station.gd")
-const Base = preload("res://scripts/base.gd")
+const Projects = preload("res://scripts/projects/index.gd")
+const Project = preload("res://scripts/projects/project.gd")
+const Station = preload("res://scripts/projects/station.gd")
+const Base = preload("res://scripts/projects/moonbase.gd")
 const Crew = preload("res://scripts/crew.gd")
 
 const NET_SIZE := 3                 # so viele Satelliten auf ähnlicher Höhe bilden ein Netz
@@ -26,8 +28,13 @@ var sat_orbits: Array = []          # je Satellit [Himmelskörper, mittlere Höh
 var forged := 0                     # geschmiedete Teile, für eindeutige Kennungen
 var salvage_week := 0               # Woche des letzten Fundstücks vom Wrack
 var goods := {"treibstoff": 0, "bauteile": 0, "schmuck": 0}   # Waren zu Hause. Was noch auf dem Mond liegt, steht in base.goods
-var station := Station.new()
-var base := Base.new()
+var projects := Projects.fresh()    # Name aus projects/index.gd -> Bauprojekt
+var station: Station:
+	get:
+		return projects["station"]
+var base: Base:
+	get:
+		return projects["moonbase"]
 var crew := Crew.new()
 var items := {}                     # Spezialteile: uid -> Daten
 
@@ -40,14 +47,17 @@ func has_part(id: String) -> bool:
 	return items.has(id) or is_module(id) or id in Parts.START_PARTS or level(id) > 0
 
 
-## Wohin dieses Modul gehört: auf die Station oder auf den Mond.
-func home(uid: String) -> Station:
-	return base if uid.begins_with(base.prefix) else station
+## Zu welchem Projekt dieses Modul gehört. Unbekannte landen bei der Station.
+func home(uid: String) -> Project:
+	for p in projects.values():
+		if not p.find(uid).is_empty():
+			return p
+	return station
 
 
 ## Ein gebautes Modul, das in der Werkstatt auf seinen Flug wartet?
 func is_module(id: String) -> bool:
-	return station.is_ready(id) or base.is_ready(id)
+	return projects.values().any(func(p: Project) -> bool: return p.is_ready(id))
 
 
 ## Hat das Teil in irgendeiner Form, auch nur als Spezialteil.
@@ -99,11 +109,17 @@ func sats_in_net() -> int:
 
 
 func to_dict() -> Dictionary:
-	return {
+	var out := {
 		"money": money, "wissen": wissen, "earned": earned, "levels": levels, "milestones": milestones, "zones": zones, "best_alt": best_alt,
 		"sats": sats, "sat_orbits": sat_orbits, "forged": forged, "salvage_week": salvage_week, "goods": goods, "items": items,
-		"station": station.to_dict(), "base": base.to_dict(), "crew": crew.to_dict(),
+		"crew": crew.to_dict(), "projects": {},
 	}
+	for k in projects:
+		if Projects.SAVED_AS.has(k):
+			out[Projects.SAVED_AS[k]] = projects[k].to_dict()
+		else:
+			out["projects"][k] = projects[k].to_dict()
+	return out
 
 
 func from_dict(d: Dictionary) -> void:
@@ -122,10 +138,9 @@ func from_dict(d: Dictionary) -> void:
 		goods[g] = int(d.get("goods", {}).get(g, 0))
 	goods["bauteile"] += 2 * int(d.get("supplies", 0))      # Stände der Etappe 3: Fracht auf Lager
 	items = d.get("items", {})
-	station = Station.new()
-	station.from_dict(d.get("station", {}))
-	base = Base.new()
-	base.from_dict(d.get("base", {}))
+	projects = Projects.fresh()
+	for k in projects:      # ältere Stände kennen manche Projekte noch nicht
+		projects[k].from_dict(d.get(Projects.SAVED_AS[k], {}) if Projects.SAVED_AS.has(k) else d.get("projects", {}).get(k, {}))
 	crew = Crew.new()
 	crew.from_dict(d.get("crew", {}))
 	milestones = d.get("milestones", {})
