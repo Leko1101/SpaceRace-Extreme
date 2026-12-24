@@ -11,7 +11,9 @@ var errors := 0
 var checks := 0
 var fired := -1
 
-func _initialize() -> void: run()
+func _initialize() -> void:
+	create_timer(400.0).timeout.connect(func() -> void: print("FEHLER: Zeitgrenze, Zustand ", main.state, ", Seite ", main.menu.page, ", Punkt ", main.menu.cursor); quit(1))
+	run()
 func ok(cond: bool, what: String) -> void:
 	checks += 1
 	if not cond:
@@ -36,8 +38,9 @@ func press(source: String, action: String) -> void:
 		Input.parse_input_event(e)
 		await frame(2)
 
-func mouse(c: Control, at: Vector2, click := true) -> void:
+func mouse(c: Control, at: Vector2, click := true, way := Vector2(20, 0)) -> void:
 	var move := InputEventMouseMotion.new()
+	move.relative = way
 	move.position = root.get_final_transform() * c.get_global_transform() * at
 	root.push_input(move)
 	await frame()
@@ -60,6 +63,8 @@ func run() -> void:
 	labels()
 	await reach()
 	await new_game()
+	await resting()
+	await slow()
 	await pauses()
 	await covered()
 	await deals()
@@ -83,6 +88,7 @@ func labels() -> void:
 				var all: Array = names.duplicate()
 				if "Pfeile" in all: all.append_array(K.ARROWS)
 				if "Ziffernblock" in all: all.append_array(K.NUMPAD)
+				if source == "pad" and K.pad_ways(line[1]) != "": ok(("hoch" in K.pad_ways(line[1])) == (a.begins_with("zoom")), "Richtung am Steuerkreuz: " + a)
 				for n in real: ok(n in all, "Steuerung %s %s: %s fehlt, da steht %s" % [source, a, n, names])
 				ok(not real.is_empty() or (source == "pad" and a == "start"), "Steuerung %s %s: keine Belegung" % [source, a])
 	for a in C.KEYS[0]: ok(shown.has(a), "Steuerung zeigt %s nicht" % a)
@@ -172,6 +178,49 @@ func new_game() -> void:
 			ok(after[main.BACKUP_PATH] == before[main.SAVE_PATH], "%s %s: Stand davor stimmt nicht" % [home, source])
 			ok(after[main.slot_path(1)] == before[main.slot_path(1)], "%s %s: Platz 2 geändert" % [home, source])
 	print("Neues Spiel geprüft, ", errors, " Fehler")
+
+## Eine ruhende oder nur angestoßene Maus verstellt nichts, echtes Zeigen schon.
+func resting() -> void:
+	for page in ["titel", "neu"]:
+		main.has_save = true; main.state = "titel"; main.menu.open(page); await wait(0.18)
+		var target: Vector2 = main.menu._row_rect(1).get_center()
+		await mouse(main.menu, target, false, Vector2.ZERO); ok(main.menu.cursor == 0, page + ": ruhende Maus verstellt die Wahl")
+		await mouse(main.menu, target, false, Vector2(3, 0)); ok(main.menu.cursor == 0, page + ": angestoßene Maus verstellt die Wahl")
+		await mouse(main.menu, target, false); ok(main.menu.cursor == 1, page + ": Zeigen wählt nicht")
+		await press("Tastatur 1", "up"); await mouse(main.menu, target, false, Vector2.ZERO); ok(main.menu.cursor == 0, page + ": Maus nimmt die Wahl nach einer Taste zurück")
+
+## Kurzer Druck: gedrückt und losgelassen im selben Bild, wie bei wenigen Bildern je Sekunde üblich.
+func quick(source: String, action: String) -> void:
+	for down in [true, false]:
+		var e: InputEvent
+		if source == "Controller": e = InputEventJoypadButton.new(); e.device = C.pad; e.button_index = C.PAD_BUTTONS[action]
+		else: e = InputEventKey.new(); e.physical_keycode = C.KEYS[int(source.right(1)) - 1][action][0]
+		e.pressed = down; Input.parse_input_event(e)
+	await frame(2)
+
+## Ruckelt das Spiel, geht kein Druck verloren und keiner zählt doppelt.
+func slow() -> void:
+	for fps in [10, 15]:
+		Engine.max_fps = fps
+		main._close_menu(); main._use({}); main.save_game(); main.has_save = true; main.state = "titel"; main.menu.open("titel"); await wait(0.4)
+		for i in main.menu.items.size():
+			ok(main.menu.cursor == i, "%d Bilder: Punkt %d statt %d" % [fps, main.menu.cursor, i])
+			await quick(["Tastatur 1", "Tastatur 2", "Controller"][i % 3], "down")
+		ok(main.menu.cursor == 0, "%d Bilder: Runde endet falsch" % fps)
+		await quick("Controller", "down"); await quick("Controller", "ok"); ok(main.menu.page == "neu", "%d Bilder: keine Nachfrage" % fps)
+		await wait(0.4); await quick("Controller", "down"); await quick("Controller", "ok"); await wait(0.5)
+		ok(main.state == "auswahl", "%d Bilder: kein neues Spiel" % fps)
+		var turns := 0
+		while main.camp.picker() >= 0 and turns < 4:
+			var p: int = main.camp.picker()
+			var source: String = ["Tastatur 1", "Controller"][p]
+			for k in turns: await quick(source, "down")
+			await quick(source, "ok"); turns += 1; ok(main.camp.draft["turn"] == turns, "%d Bilder: Wahl %d zählt nicht genau einmal" % [fps, turns]); await wait(0.4)
+		await wait(1.1); await quick("Controller", "ok"); await wait(0.3); ok(main.state == "spiel", "%d Bilder: nicht im Spiel" % fps)
+		await quick("Controller", "menu"); await wait(0.4); ok(main.state == "pause", "%d Bilder: keine Pause" % fps)
+		await quick("Tastatur 1", "menu"); await wait(0.3); ok(main.state == "spiel", "%d Bilder: Pause endet nicht" % fps)
+	Engine.max_fps = 0
+	print("Wenige Bilder geprüft, ", errors, " Fehler")
 
 func world() -> String:
 	var out: Array = [main.play_time, main.camp.to_dict(), main.draft.cursors, main.camp.draft]

@@ -5,7 +5,9 @@ var main
 var out := OS.get_environment("SHOTS")
 const C = preload("res://scripts/controls.gd")
 
-func _initialize() -> void: run()
+func _initialize() -> void:
+	create_timer(240.0).timeout.connect(func() -> void: print("FEHLER: Zeitgrenze, Zustand ", main.state, ", Seite ", main.menu.page, ", Punkt ", main.menu.cursor); quit(1))
+	run()
 func wait(s: float) -> void: await create_timer(s).timeout; await process_frame
 func tap(a: String) -> void:
 	await process_frame
@@ -32,6 +34,7 @@ func run() -> void:
 ## Montag: wählt reihum den ersten freien Auftrag, bietet nichts und geht ins Spiel.
 func deal() -> void:
 	await wait(0.3)
+	if main.state != "auswahl": print("FEHLER: keine Auftragsvergabe, Zustand ", main.state, ", Seite ", main.menu.page, ", Punkt ", main.menu.cursor); quit(1); await wait(9.0)
 	while main.camp.picker() >= 0:
 		var p: int = main.camp.picker()
 		while main.camp.weekly()[main.draft.cursors[p]]["holder"] >= 0: await tap("p%d_down" % p)
