@@ -27,7 +27,7 @@ UI tests drive the real scene, so they need a display and open windows. `tests/a
 ```bash
 tests/alle.sh ORDNER "hangar klicks0" "hangar klicks1" "hangar klicks2" "hangar wege" "hangar wild" "hangar team" "hangar texte"
 tests/alle.sh ORDNER "hoehepunkte summen" "hoehepunkte viele" "hoehepunkte verfliegen" "hoehepunkte haelften zufall" "hoehepunkte eingaben" "hoehepunkte woche"
-tests/alle.sh ORDNER "menues wege" "menues neu" "menues rest" "menues verteilung"
+tests/alle.sh ORDNER "menues wege" "menues neu" "menues versionen" "menues rest" "menues verteilung"
 tests/alle.sh ORDNER "station besprechung" "station bauplatz" "station besatzung" "station andocken"   # people, editor, crew, both docking at once
 tests/alle.sh ORDNER "ui hangar" "ui flug" "ui menue" "ui vergabe"        # screenshots into ORDNER
 ```
@@ -39,7 +39,7 @@ tests/fotos.sh ZIELORDNER 1280x720            # third argument "ohnepad" for the
 GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/fotos.gd
 ```
 
-**Protect the real save.** The game and `tests/ui.gd` write to `user://` (`~/.local/share/godot/app_userdata/SpaceRace Koop/`), which holds the players' campaign, save slots and playtest recordings. Set `XDG_DATA_HOME` to a temporary folder for any automated run that loads the main scene.
+**Protect the real save.** The game and `tests/ui.gd` write to `user://` (`~/.local/share/godot/app_userdata/SpaceRace Koop Werkstatt/`), which holds a campaign, save slots and playtest recordings. The folder `SpaceRace Koop` next to it belongs to the version of the players' evening: the game copies its saves once at the first start and never writes there. Set `XDG_DATA_HOME` to a temporary folder for any automated run that loads the main scene.
 
 ## Reading test results
 
@@ -109,6 +109,7 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 - **Effects.** They use their own random generator, stay in their half and never hold input. Shaking moves only `flight`, not `flight.panel`.
 - **World layers.** Every layer follows one perspective (`LENS / distance`) and its patterns hang on fixed cells around the body, never on the frame, a random number or the zoom. Fast layers fade out through `_calm()`. The whole rim of the earth map is land, because every landing is on land. Check changes with consecutive frames (`GRUPPEN="folge bahnen"`).
 - **Menus.** The pause page covers everything. "Neues Spiel" never overwrites a save without the question, and the cursor starts on "Abbrechen". `tests/menues.gd` checks both. Desktops send mouse events for a resting pointer when a window opens or closes, so only real movement (`NUDGE`) or a click may move the cursor.
+- **Saves of other versions.** A save with a higher `"rules"` number is refused and stays as it is, one with a lower number is kept as `kampagne_regeln_N.json` before the upgrade. Whatever would replace a save with other rules goes through `Menu._ask()`. `tests/menues.gd -- versionen` checks it.
 - **Controls page.** `Menu.CONTROLS` lists actions, the key names come from `Controls.names()`, so they follow the real bindings. The short names in hangar, flight and result come from the same place through `Controls.labels()`, `Controls.SHORT` only lists the actions. Pass `Controls.on_pad(player)` when drawing a key: only pad buttons are round. `tests/menues.gd` checks both.
 - **Input.** Read it through `Controls` or `view.pressed()`, which ignores the key press that caused a view change. New actions need keys for both players, a pad binding and labels.
 - **Balance.** After changing costs, rewards or parts, run `wirtschaft.gd` for all three skills and compare. Baseline (72 flights): "partie" moon landing week 9, first station project week 6, "mensch" moon week 10 and a project in fewer than half of the runs. The only real measurement is 44 flights in 122 minutes of the competitive game.

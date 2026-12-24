@@ -16,6 +16,7 @@ const SAVE_PATH := "user://kampagne.json"
 const BACKUP_PATH := "user://kampagne_davor.json"   # letzter Stand vor "Neues Spiel" oder "Laden"
 const SETTINGS_PATH := "user://einstellungen.cfg"
 const SLOTS := 3
+const PLAYERS_FOLDER := "SpaceRace Koop"   # Ordner der Version, die am Spieleabend läuft. Hier wird nur gelesen
 const READING := 30.0               # so lange wartet das Wochenende höchstens, bis alle Abrechnungen gelesen sind
 const COLORS := PlayerView.COLORS
 
@@ -30,6 +31,7 @@ var state := "titel"                # titel, spiel, bericht, auswahl, bilanz, pa
 var paused_state := "spiel"         # wohin es nach der Pause zurückgeht
 var wait := 0.0
 var has_save := false
+var too_new := false               # der automatische Stand stammt aus einer neueren Version und bleibt liegen
 var play_time := 0.0
 var snapshot := 0.0
 var report := {}
@@ -40,6 +42,7 @@ var summary := Summary.new()
 func _ready() -> void:
 	Controls.find_pad()
 	Input.joy_connection_changed.connect(_on_joy_changed)
+	_adopt()
 	Telemetry.open_session()
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -210,15 +213,17 @@ func start_new() -> void:
 
 func load_slot(path: String) -> bool:
 	var data := _read(path)
-	if data.is_empty():
+	if data.is_empty() or _rules(data) > known_rules():
 		return false
 	if state == "pause":
 		save_game()
 	_keep_backup()
 	_close_menu()
+	_keep_old(data)
 	_use(data)
 	save_game()
 	has_save = true
+	too_new = false
 	Telemetry.note("load", -1, {"week": camp.week})
 	_start()
 	return true
@@ -269,6 +274,7 @@ func leave_draft() -> void:
 
 func new_game() -> void:
 	_keep_backup()
+	too_new = false
 	_use({})
 	save_game()
 
@@ -282,6 +288,60 @@ func _use(data: Dictionary) -> void:
 	for v in views:
 		v.camp = camp
 		v.reset()
+
+
+## Holt beim ersten Start die Spielstände der Version vom Spieleabend. Kopiert nur, dort ändert sich nichts.
+func _adopt() -> void:
+	var own := OS.get_user_data_dir()
+	var other := own.get_base_dir().path_join(PLAYERS_FOLDER)
+	if other == own or not DirAccess.dir_exists_absolute(other):
+		return
+	var files := [SAVE_PATH, BACKUP_PATH, SETTINGS_PATH] + range(SLOTS).map(slot_path)
+	if files.any(func(p: String) -> bool: return FileAccess.file_exists(p)):
+		return
+	for p: String in files:
+		var from := other.path_join(p.get_file())
+		if FileAccess.file_exists(from):
+			DirAccess.copy_absolute(from, ProjectSettings.globalize_path(p))
+
+
+## Stand der Regeln, den diese Version schreibt.
+func known_rules() -> int:
+	return int(Campaign.new().to_dict()["rules"])
+
+
+func _rules(data: Dictionary) -> int:
+	return int(data["campaign"].get("rules", 0)) if not data.is_empty() else known_rules()
+
+
+func is_newer(path: String) -> bool:
+	return _rules(_read(path)) > known_rules()
+
+
+## Liegt hier ein Stand mit anderen Regeln? Den ersetzt das Spiel nie ohne Nachfrage.
+func is_foreign(path: String) -> bool:
+	return _rules(_read(path)) != known_rules()
+
+
+func old_path(rules: int) -> String:
+	return "user://kampagne_regeln_%d.json" % rules
+
+
+## Der Stand vor dem letzten Wechsel auf neuere Regeln, "" wenn es keinen gibt.
+func last_old() -> String:
+	for r in range(known_rules() - 1, 0, -1):
+		if FileAccess.file_exists(old_path(r)):
+			return old_path(r)
+	return ""
+
+
+## Gleich wird ein Stand mit älteren Regeln umgestellt. Der erste bleibt so liegen, wie er war.
+func _keep_old(data: Dictionary) -> void:
+	var path := old_path(_rules(data))
+	if _rules(data) < known_rules() and not FileAccess.file_exists(path):
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f != null:
+			f.store_string(JSON.stringify(data))
 
 
 func _keep_backup() -> void:
@@ -317,6 +377,8 @@ func save_info(path: String) -> String:
 	var data := _read(path)
 	if data.is_empty():
 		return ""
+	if _rules(data) > known_rules():
+		return "aus einer neueren Version"
 	var when: String = data.get("saved", "")
 	var minutes := int(float(data.get("time", 0.0)) / 60.0)
 	return "Woche %d, %d Minute%s gespielt" % [int(data["campaign"]["week"]), minutes, "" if minutes == 1 else "n"] + (", %s.%s. %s" % [when.substr(8, 2), when.substr(5, 2), when.substr(11, 5)] if when.length() >= 16 else "")
@@ -324,8 +386,10 @@ func save_info(path: String) -> String:
 
 func load_game() -> bool:
 	var data := _read(SAVE_PATH)
-	if data.is_empty():
+	too_new = _rules(data) > known_rules()
+	if data.is_empty() or too_new:
 		return false
+	_keep_old(data)
 	play_time = float(data.get("time", 0.0))
 	camp.from_dict(data["campaign"])
 	return true

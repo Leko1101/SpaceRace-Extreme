@@ -38,7 +38,7 @@ const CONTROLS := [
 ]
 
 var main                            # main.gd (ohne Typ wegen gegenseitigem Laden)
-var page := ""                      # "" = geschlossen, titel, pause, speichern, laden, neu, steuerung
+var page := ""                      # "" = geschlossen, titel, pause, speichern, laden, neu, ersetzen, steuerung
 var home := "titel"                 # Seite, zu der „Zurück“ führt
 var items: Array = []               # [Text, Callable, Zusatz, Callable für links/rechts]
 var cursor := 0
@@ -46,6 +46,8 @@ var age := 0.0
 var message := ""
 var time := 0.0                     # läuft auf allen Seiten weiter, damit Sterne und Raketen nicht springen
 var loss: Array = []                # Zeilen der Nachfrage: [Symbol, Was, Angaben, Folge, Farbe]
+var after := Callable()             # was nach „Ja, ersetzen“ passiert
+var from := ""                      # Seite, auf der die Frage nach dem Ersetzen aufkam
 var mouse_way := 0.0                # Weg der Maus seit dem letzten Tastendruck
 var seen := 0.0                     # so lange sind die gerechneten Bilder schon fertig
 
@@ -66,6 +68,8 @@ func open(p: String, note := "") -> void:
 	mouse_way = 0.0
 	message = note
 	_build()
+	if not items.is_empty() and risky(0):
+		cursor = 1                  # Riskantes ist nie vorausgewählt
 	queue_redraw()
 
 
@@ -98,6 +102,8 @@ func _build() -> void:
 			for s in [["Automatisch gespeichert", main.SAVE_PATH], ["Stand davor", main.BACKUP_PATH]]:
 				if main.save_info(s[1]) != "":
 					items.append([s[0], _load.bind(s[1]), main.save_info(s[1])])
+			if main.last_old() != "":
+				items.append(["Vor dem Update", _load.bind(main.last_old()), main.save_info(main.last_old())])
 			for i in main.SLOTS:
 				if main.save_info(main.slot_path(i)) != "":
 					items.append(["Platz %d" % (i + 1), _load.bind(main.slot_path(i)), main.save_info(main.slot_path(i))])
@@ -108,29 +114,54 @@ func _build() -> void:
 			loss = _losses()
 			items.append(["Abbrechen", _back])
 			items.append(["Ja, neu anfangen", main.start_new])
+		"ersetzen":
+			items.append(["Abbrechen", _back])
+			items.append(["Ja, ersetzen", after])
 		"steuerung":
 			items.append(["Zurück", _back])
 	cursor = clampi(cursor, 0, maxi(0, items.size() - 1))
 
 
 func _new() -> void:
-	if home == "pause" or main.has_save:
+	if home == "pause" or main.has_save or main.too_new:
 		open("neu")
 	else:
 		main.start_new()
 
 
 func _back() -> void:
-	open(home)
+	open(from if page == "ersetzen" else home)
+
+
+## Fragt nach, bevor ein Stand mit anderen Regeln verschwindet.
+func _ask(what: String, path: String, then: Callable) -> void:
+	from = page
+	after = then
+	loss = [["warnung", what, main.save_info(path), "Er ist mit anderen Regeln gespeichert und geht für immer verloren.", Style.BAD]]
+	open("ersetzen")
 
 
 func _save(i: int) -> void:
+	if main.is_foreign(main.slot_path(i)):
+		_ask("Platz %d" % (i + 1), main.slot_path(i), func() -> void:
+			open("speichern")
+			cursor = i
+			_write(i))
+	else:
+		_write(i)
+
+
+func _write(i: int) -> void:
 	message = "Gespeichert auf Platz %d" % (i + 1) if main.write_save(main.slot_path(i)) else "Speichern hat nicht geklappt!"
 	_build()
 
 
 func _load(path: String) -> void:
-	if not main.load_slot(path):
+	if main.is_newer(path):
+		message = "Dieser Stand ist aus einer neueren Version. Er bleibt unverändert, ladet ihn dort."
+	elif path != main.BACKUP_PATH and main.is_foreign(main.BACKUP_PATH) and main.save_info(main.SAVE_PATH) != "":
+		_ask("Bisheriger „Stand davor“", main.BACKUP_PATH, main.load_slot.bind(path))
+	elif not main.load_slot(path):
 		message = "Dieser Spielstand lässt sich nicht laden"
 
 
@@ -182,7 +213,7 @@ func step(delta: float) -> void:
 
 ## Ersetzt dieser Punkt einen vorhandenen Stand? Ohne Spielstand auf dem Titelbild geht nichts verloren.
 func risky(i: int) -> bool:
-	return items[i][0] == "Ja, neu anfangen" or items[i][0] == "Neues Spiel" and (home == "pause" or main.has_save)
+	return items[i][0].begins_with("Ja, ") or items[i][0] == "Neues Spiel" and (home == "pause" or main.has_save or main.too_new)
 
 
 func _row_rect(i: int) -> Rect2:
@@ -193,7 +224,7 @@ func _row_rect(i: int) -> Rect2:
 	var top := 190.0
 	match page:
 		"steuerung": return Rect2(size.x * 0.5 - 160.0, size.y - 58.0, 320.0, 44.0)
-		"neu": top = 190.0 + loss.size() * 80.0
+		"neu", "ersetzen": top = 190.0 + loss.size() * 80.0
 		"pause":
 			for k in i + 1:
 				if risky(k):
@@ -266,7 +297,7 @@ func _draw_row(i: int) -> void:
 	var extra: String = items[i][2] if items[i].size() > 2 else ""
 	if page == "speichern" and extra == "" and i < items.size() - 1:
 		extra = "leer"
-	elif risk and page != "neu":
+	elif risk and page not in ["neu", "ersetzen"]:
 		extra = "ersetzt euren jetzigen Stand"
 	_text(Vector2(r.position.x, y - 1.0), extra, Style.MEDIUM, TEXT if chosen else DIM, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 18.0)
 
@@ -278,13 +309,14 @@ func _draw_page() -> void:
 	var box := Rect2(size.x * 0.5 - 430.0, 28.0, 860.0, low - 28.0)
 	draw_rect(box, Style.BACK)
 	draw_rect(box.grow(-0.5), Style.DIVIDER, false, 1.0)
-	var title: String = {"pause": "PAUSE", "speichern": "SPEICHERN", "laden": "SPIELSTAND LADEN", "neu": "NEUES SPIEL?"}[page]
+	var title: String = {"pause": "PAUSE", "speichern": "SPEICHERN", "laden": "SPIELSTAND LADEN", "neu": "NEUES SPIEL?", "ersetzen": "STAND ERSETZEN?"}[page]
 	_text(Vector2(0, 84), title, 44, TEXT, center, size.x)
 	var line: String = {
 		"pause": "Das Spiel speichert auch automatisch: nach jedem Flug, Kauf und Tag und beim Beenden",
 		"speichern": "Ein laufender Flug wird nicht mitgespeichert",
 		"laden": "Der jetzige Stand bleibt als „Stand davor“ erhalten",
 		"neu": "Damit fangt ihr beide wieder in Woche 1 an.",
+		"ersetzen": "Dieser Stand stammt aus einer anderen Version des Spiels.",
 	}[page]
 	_text(Vector2(0, 122), line, Style.MEDIUM, DIM, center, size.x)
 	if message != "":
@@ -292,7 +324,7 @@ func _draw_page() -> void:
 		var w := Widgets.text_width(message, Style.MEDIUM)
 		Symbols.draw(self, "haken" if good else "hinweis", Vector2((size.x - w) * 0.5 - 16.0, 151.0), 8.0, GOOD if good else GOLD)
 		_text(Vector2(0, 157), message, Style.MEDIUM, GOOD if good else GOLD, center, size.x)
-	if page == "neu":
+	if page in ["neu", "ersetzen"]:
 		_draw_loss(Vector2(size.x * 0.5 - 370.0, 154.0))
 
 
@@ -302,7 +334,7 @@ func _losses() -> Array:
 	var old: String = main.save_info(main.BACKUP_PATH)
 	var lines: Array = []
 	if now != "":
-		lines.append(["hinweis", "Euer jetziger Stand", now, "Er wird zu „Stand davor“ und lässt sich dort noch laden.", GOLD])
+		lines.append(["hinweis", "Euer jetziger Stand", now, "Er wird zu „Stand davor“" + (", laden kann ihn nur die neuere Version." if main.too_new else " und lässt sich dort noch laden."), GOLD])
 	else:
 		lines.append(["warnung", "Euer jetziger Stand", "Woche %d" % main.camp.week, "Er ist nicht gespeichert und geht verloren.", Style.BAD])
 	if now != "" and old != "":
@@ -338,6 +370,10 @@ func _draw_title() -> void:
 	for i in 2:
 		Widgets.player_sign(self, Vector2(LEFT + 12.0, y + i * 32.0), 9.0, i)
 		_text(Vector2(LEFT + 34.0, y + 7.0 + i * 32.0), Widgets.fit("Spieler %d: %s" % [i + 1, "Tastatur und Maus" if i == 0 else pad], Style.MEDIUM, 640.0), Style.MEDIUM, main.COLORS[i])
+	if main.too_new:
+		Symbols.draw(self, "hinweis", Vector2(LEFT + 12.0, y + 76.0), 9.0, GOLD)
+		_text(Vector2(LEFT + 34.0, y + 74.0), "Euer Spielstand ist aus einer neueren Version. Er bleibt unverändert.", Style.MEDIUM, GOLD)
+		_text(Vector2(LEFT + 34.0, y + 96.0), "Startet die neuere Version, um ihn weiterzuspielen.", Style.MEDIUM, GOLD)
 	_text(Vector2(LEFT, size.y - 22.0), "Playtest-Daten werden nur auf diesem Rechner gespeichert", Style.SMALL, Style.FOOTNOTE)
 
 

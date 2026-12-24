@@ -1,7 +1,7 @@
 extends SceneTree
 ## Prüft Titel, Pause, Nachfrage, Steuerung und Besprechung mit echten Eingaben. Endet mit 1 bei Fehlern.
 ## Aufruf: XDG_DATA_HOME=$(mktemp -d) godot --path . -s tests/menues.gd   (braucht einen Bildschirm, etwa 1 min)
-## Mit "-- verteilung" nur die Besprechung. Mit "-- wege", "-- neu" oder "-- rest" ein Teil, zum Nebeneinanderlaufen.
+## Mit "-- verteilung" nur die Besprechung. Mit "-- wege", "-- neu", "-- versionen" oder "-- rest" ein Teil, zum Nebeneinanderlaufen.
 const Campaign = preload("res://scripts/campaign.gd")
 const C = preload("res://scripts/controls.gd")
 var K = load("res://scripts/controls.gd")     # ohne Typ, damit "-- verteilung" auch auf älteren Ständen läuft
@@ -63,6 +63,7 @@ func run() -> void:
 	var part: Array = Array(OS.get_cmdline_user_args())
 	if part.is_empty() or "wege" in part: labels(); await reach()
 	if part.is_empty() or "neu" in part: await new_game()
+	if part.is_empty() or "versionen" in part: await versions()
 	if part.is_empty() or "rest" in part: await resting(); await slow(); await pauses(); await covered()
 	if part.is_empty(): await deals()
 	print("%d Prüfungen, %d Fehler" % [checks, errors])
@@ -134,8 +135,9 @@ func hints() -> void:
 func reach() -> void:
 	var menu = main.menu
 	main.has_save = true; main.save_game()
-	for page in ["titel", "steuerung", "neu", "laden", "pause", "speichern"]:
+	for page in ["titel", "steuerung", "neu", "laden", "pause", "speichern", "ersetzen"]:
 		if page == "pause": main.menu.open(""); main._start(); await frame(2); main.pause_game()
+		if page == "ersetzen": menu._ask("Platz 1", main.SAVE_PATH, func() -> void: pass)
 		menu.open(page)
 		var count: int = menu.items.size()
 		ok(menu.items[0][0] not in ["Neues Spiel", "Ja, neu anfangen"], page + ": Riskantes ist vorausgewählt")
@@ -209,6 +211,58 @@ func new_game() -> void:
 			ok(after[main.BACKUP_PATH] == before[main.SAVE_PATH], "%s %s: Stand davor stimmt nicht" % [home, source])
 			ok(after[main.slot_path(1)] == before[main.slot_path(1)], "%s %s: Platz 2 geändert" % [home, source])
 	print("Neues Spiel geprüft, ", errors, " Fehler")
+
+## Spielstände anderer Versionen: einmal übernehmen, neuere ablehnen, nichts ohne Nachfrage ersetzen.
+func versions() -> void:
+	var own := OS.get_user_data_dir()
+	var other: String = own.get_base_dir().path_join(main.PLAYERS_FOLDER)
+	ok(own != other, "Entwicklungsversion schreibt in den Ordner der Spieler"); if own == other: return
+	var all: Array = [main.SAVE_PATH, main.BACKUP_PATH, main.SETTINGS_PATH, main.slot_path(0), main.slot_path(1), main.slot_path(2)]
+	var clear := func() -> void:
+		for p in all + [main.old_path(10), main.old_path(main.known_rules() - 1)]: if FileAccess.file_exists(p): DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	var put := func(path: String, rules: int, week: int) -> void:
+		main._use({}); main.camp.week = week; var d: Dictionary = main.camp.to_dict(); d["rules"] = rules
+		var f := FileAccess.open(path, FileAccess.WRITE); f.store_string(JSON.stringify({"time": 60.0, "saved": "2026-12-24 20:15:00", "campaign": d})); f.close()
+	var read := func(path: String) -> PackedByteArray: return FileAccess.get_file_as_bytes(path)
+	# Übernehmen: genau einmal, die Quelle bleibt Byte für Byte gleich
+	clear.call(); DirAccess.make_dir_recursive_absolute(other)
+	put.call(other.path_join("kampagne.json"), main.known_rules(), 5); put.call(other.path_join("speicherplatz_2.json"), main.known_rules(), 3)
+	var source := [read.call(other.path_join("kampagne.json")), read.call(other.path_join("speicherplatz_2.json")), DirAccess.get_files_at(other)]
+	main._adopt()
+	ok(read.call(main.SAVE_PATH) == source[0] and read.call(main.slot_path(1)) == source[1] and not FileAccess.file_exists(main.BACKUP_PATH), "Stände nicht übernommen")
+	ok(main.load_game() and main.camp.week == 5 and not main.too_new, "Übernommener Stand lädt nicht")
+	main.camp.week = 7; main.save_game(); main._adopt(); ok(main.load_game() and main.camp.week == 7, "Zweimal übernommen")
+	ok([read.call(other.path_join("kampagne.json")), read.call(other.path_join("speicherplatz_2.json")), DirAccess.get_files_at(other)] == source, "Ordner der Spieler verändert")
+	# Neuerer automatischer Stand: nicht laden, nicht verändern, „Neues Spiel“ fragt
+	clear.call(); put.call(main.SAVE_PATH, 99, 4); var bytes: PackedByteArray = read.call(main.SAVE_PATH)
+	main._use({}); main.has_save = main.load_game(); main.state = "titel"; main.menu.open("titel"); await frame(3)
+	ok(not main.has_save and main.too_new and main.menu.items[0][0] == "Neues Spiel" and main.menu.risky(0) and main.menu.cursor == 1, "Neuerer Stand nicht erkannt")
+	await wait(0.18); await press("Tastatur 1", "up"); await press("Tastatur 1", "ok"); ok(main.menu.page == "neu" and "neuere Version" in main.menu.loss[0][3], "Neuer Stand ohne Nachfrage ersetzt: %s" % [main.menu.loss])
+	await wait(0.18); await press("Controller", "ok"); ok(main.menu.page == "titel" and read.call(main.SAVE_PATH) == bytes, "Neuerer Stand verändert")
+	# Im Menü abgelehnt, mit jedem Eingabegerät
+	put.call(main.slot_path(0), 99, 4); main._use({}); bytes = read.call(main.slot_path(0)); var camp = main.camp
+	for source_name in SOURCES:
+		main.menu.open("laden"); await wait(0.18); var row := -1
+		for i in main.menu.items.size(): if main.menu.items[i][0] == "Platz 1": row = i
+		if source_name == "Maus": await mouse(main.menu, main.menu._row_rect(row).get_center())
+		else:
+			for k in row: await press(source_name, "down")
+			await press(source_name, "ok")
+		ok("neueren Version" in main.menu.message and main.menu.page == "laden" and main.camp == camp and read.call(main.slot_path(0)) == bytes, source_name + ": neuerer Stand nicht abgelehnt: " + main.menu.message)
+		ok(load("res://scripts/widgets.gd").text_width(main.menu.message, 18) < 820.0, "Absage zu breit")
+	# Speichern auf einem fremden Platz fragt erst
+	main.menu.open("speichern"); main.menu._save(0); ok(main.menu.page == "ersetzen" and main.menu.cursor == 0 and read.call(main.slot_path(0)) == bytes, "Platz ohne Nachfrage ersetzt")
+	await wait(0.18); await press("Tastatur 2", "menu"); ok(main.menu.page == "speichern" and read.call(main.slot_path(0)) == bytes, "Abbrechen ersetzt den Platz")
+	main.menu._save(0); await wait(0.18); await press("Controller", "down"); await press("Controller", "ok"); ok(main.menu.page == "speichern" and main.menu.message.begins_with("Gespeichert") and not main.is_foreign(main.slot_path(0)), "Ja ersetzt den Platz nicht")
+	# Laden würde einen neueren „Stand davor“ verdrängen
+	put.call(main.BACKUP_PATH, 99, 4); main._use({}); main.save_game(); bytes = read.call(main.BACKUP_PATH); main.state = "titel"; main.menu.open("laden"); main.menu._load(main.slot_path(0))
+	ok(main.menu.page == "ersetzen" and read.call(main.BACKUP_PATH) == bytes, "Stand davor ohne Nachfrage verdrängt")
+	main.menu.items[1][1].call(); await frame(3); ok(main.menu.page == "" and not main.is_foreign(main.BACKUP_PATH), "Laden nach Ja klappt nicht")
+	# Ältere Regeln: lädt, und der alte Stand bleibt daneben liegen
+	clear.call(); put.call(main.SAVE_PATH, 10, 6); main._use({}); ok(main.load_game() and main.camp.week == 6, "Älterer Stand lädt nicht")
+	main.save_game(); ok(main._rules(main._read(main.old_path(10))) == 10 and main.last_old() == main.old_path(10), "Stand vor dem Update fehlt")
+	main.has_save = true; main.menu.open("laden"); ok(main.menu.items.any(func(i): return i[0] == "Vor dem Update"), "Stand vor dem Update nicht im Menü")
+	clear.call(); print("Versionen geprüft, ", errors, " Fehler")
 
 ## Eine ruhende oder nur angestoßene Maus verstellt nichts, echtes Zeigen schon.
 func resting() -> void:
@@ -290,6 +344,7 @@ func covered() -> void:
 		for tab in [0, 3]:
 			main._close_menu(); main.state = "spiel"
 			for v in main.views: v.hangar.set_tab(tab)
+			await frame(2)      # erst zeichnen lassen, in der Pause steht der Hangar still
 			main.pause_game(); main.menu.open(page); await wait(0.1); await drawn()
 			seen.append(root.get_texture().get_image().get_data())
 		ok(seen[0] == seen[1], page + ": der Hangar scheint durch")
