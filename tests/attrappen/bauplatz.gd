@@ -1,4 +1,5 @@
 extends "res://scripts/yard.gd"
-## Attrappe für tests/hangar.gd: ein Editor, der das gezeigte Projekt kennt, so wie yard.gd nach Issue 17.
+## Attrappe für tests/hangar.gd: zeigt überall den Grundriss der Station, weil die späteren Projekte noch keine Module haben.
 
-var site := "station"
+func st() -> Project:
+	return hangar.view.camp.team.station

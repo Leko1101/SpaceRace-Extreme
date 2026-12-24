@@ -81,6 +81,10 @@ Die Datei `scripts/projects/NAME.gd` gibt es für alle geplanten Projekte schon,
 
 `campaign.gd`, `team.gd` und `index.gd` bleiben dabei unverändert. Fehlt dort etwas, gehört es als neue Frage ins Grundgerüst, nicht als Sonderfall in die Kampagne. Andere Projekte nie über ihre inneren Werte ansprechen, nur über die Funktionen aus der Tabelle. Ein Test schaltet ein Projekt mit `Parts.playable["NAME"] = true` ein.
 
+### Einen Bauplatz im Editor
+
+Bedienung, Knöpfe und Karten stehen in `scripts/yard.gd` und gelten für alle. Wie ein Ort aussieht, steht in `scripts/views/NAME.gd`: Hintergrund, Module, Zeichen darüber, welche Zahlen in der Tabelle stehen und wie die Dinge heißen. Ohne eigene Funktionen gilt `view.gd`, damit lässt sich schon bauen. Eigene Knöpfe zu einem Modul kommen aus `actions()`. Muster: `station.gd`.
+
 ### Eine Frage in der Besprechung
 
 Das Projekt fragt in `question()` und wertet in `answer()` aus, gezeigt wird sie von `scripts/choices/`. Eine Zwickmühle mit der Tabelle `dilemma` (title, desc, gain, cost) hat damit schon fertige Karten. Wer mehr will, überschreibt in der eigenen Datei `title()`, `card()`, `picture()` oder `draw_card()`. Eine Frage, die es in `index.gd` nicht gibt, nennt ihre Datei selbst: `"file": "swarm_chain"` in `question()`. Einigkeit gilt sofort, sonst entscheidet, wer das Projekt leitet, das zählt `campaign.vote()`. Muster: `tests/ui/fragen.gd` und `tests/attrappen/frage.gd`.
