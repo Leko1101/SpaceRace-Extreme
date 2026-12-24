@@ -125,7 +125,7 @@ func _emit(ship: Ship, delta: float) -> void:
 	var up := ship.up_angle()
 	# so weit zeigt der Strahl nach unten
 	var down := cos(angle_difference(up, ship.ang))
-	var low := ship.altitude()
+	var low := ship.clearance()
 	if not Bodies.has_air(ship.body):
 		if low < 28.0 and down > 0.6:
 			owed_ground += delta * 60.0 * power * (1.0 - low / 28.0)
@@ -161,7 +161,7 @@ func _emit(ship: Ship, delta: float) -> void:
 func _dust(ship: Ship, up: float, out: float, high: float, alpha: float) -> void:
 	var side := 1.0 if rng.randi() % 2 == 0 else -1.0
 	var at := side * (Art.half_width(ship.segs) + rng.randf_range(0.6, 2.2))
-	var ground: float = Bodies.radius(ship.body)
+	var ground: float = Bodies.radius(ship.body) + ship.ground_level()
 	var p := _puff(cos(up) * ground + sin(up) * at, sin(up) * ground - cos(up) * at, sin(up) * side * out + cos(up) * high, -cos(up) * side * out + sin(up) * high, rng.randf_range(0.9, 1.7), 0.3, rng.randf_range(0.4, 0.9), Color(Style.MOON.lightened(0.35), alpha))
 	p.falls = true
 
@@ -238,7 +238,7 @@ func save_life() -> void:
 # --- Bewegen -----------------------------------------------------------------------------------
 
 func _move_puffs(ship: Ship, delta: float) -> void:
-	var ground: float = Bodies.radius(ship.body)
+	var ground: float = Bodies.radius(ship.body) + ship.ground_level()
 	var mu: float = Bodies.mu(ship.body)
 	var far: float = 1500.0 / maxf(flight.cam_scale, 0.01)
 	var keep: Array[Puff] = []
@@ -277,7 +277,7 @@ func _move_puffs(ship: Ship, delta: float) -> void:
 
 
 func _move_pieces(ship: Ship, delta: float) -> void:
-	var ground: float = Bodies.radius(ship.body)
+	var ground: float = Bodies.radius(ship.body) + ship.ground_level()
 	var mu: float = Bodies.mu(ship.body)
 	var air := ship.air()
 	for p in pieces:

@@ -136,7 +136,10 @@ static func _contract(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			ci.draw_arc(c + Vector2(0, -r * 0.2), r * 0.75, PI, TAU, 12, col, w)
 			ci.draw_line(c + Vector2(-r * 0.75, -r * 0.2), c + Vector2(0, r * 0.55), col, w * 0.7)
 			ci.draw_line(c + Vector2(r * 0.75, -r * 0.2), c + Vector2(0, r * 0.55), col, w * 0.7)
-		_: ci.draw_arc(c, r * 0.6, 0, TAU, 16, col, w)
+		_:
+			# Neue Auftragsarten bringen ihr Zeichen im eigenen Ort mit. Erst hier geladen, weil die Orte selbst Symbole zeichnen.
+			if not load("res://scripts/scenes/index.gd").sign(ci, kind, c, r, col, w):
+				ci.draw_arc(c, r * 0.6, 0, TAU, 16, col, w)
 
 
 static func _star(c: Vector2, r: float) -> PackedVector2Array:
