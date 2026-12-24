@@ -1,6 +1,7 @@
 extends SceneTree
 ## Simuliert ganze Runden mit einem Team aus zwei Bots, um das Tempo der Wirtschaft zu prüfen.
 ## Geflogen wird nicht: Ob ein Auftrag machbar ist, entscheidet das Δv der besten Rakete, der Erfolg ein Würfel.
+## Wie das Team ein Bauprojekt nutzt, steht je Projekt in tests/wirtschaft/, siehe dort beispiel.gd. Neue Dateien laufen von selbst mit.
 ## Aufruf: godot --headless --path . -s tests/wirtschaft.gd   (einzelne Spielstärken laufen auch nebeneinander: -- mensch)
 const Campaign = preload("res://scripts/campaign.gd")
 const Parts = preload("res://scripts/parts.gd")
@@ -10,50 +11,15 @@ const ORDER := ["satellit", "effizienz", "computer", "sponsoren", "booster", "le
 ## Erfolgschance je Schwierigkeit: [Hüpfer, Orbit, Station, Mond, Landung]. "partie" ist an der Partie vom 24.12.2026 geschätzt.
 const SKILL := {"perfekt": [0.97, 0.95, 0.9, 0.9, 0.9], "mensch": [0.8, 0.55, 0.35, 0.35, 0.3], "partie": [0.85, 0.75, 0.65, 0.7, 0.75]}
 
+## Alle Dateien aus tests/wirtschaft/ in der Reihenfolge ihrer Namen.
+static var STRATEGIES: Array = Array(DirAccess.get_files_at("res://tests/wirtschaft/")).filter(func(f): return f.ends_with(".gd")).map(func(f): return load("res://tests/wirtschaft/" + f))
+
 ## Montag: das Team nimmt die wertvollsten machbaren Aufträge an.
 func deal(c, skill: String) -> void:
 	var list: Array = c.weekly().filter(func(k): return Advisor.missing(c.team, k) == "")
 	list.sort_custom(func(a, b): return worth(a, skill) > worth(b, skill))
 	for k in list.slice(0, c.TAKE): c.toggle(0, k["id"])
 	c.agree(0); c.agree(1)
-
-static var memo := {}
-
-## Wie nah ein Grundriss an den Zielen ist. Fehlender Strom zählt dagegen.
-static func fitness(St, list: Array, goal: Dictionary) -> float:
-	var m: Dictionary = St.measure(list)
-	var sum := -0.12 * maxf(0.0, m["bedarf"] - m["strom"]) + 0.02 * minf(4.0, m["strom"] - m["bedarf"]) - 0.02 * absf(m["spin"])
-	for k in goal: sum += minf(1.0, float(m[k]) / goal[k])
-	return sum
-
-## Nächstes sinnvolles Modul für das Projekt: probiert jede Art auf jedem Feld, auch mit einem Solarmodul dazu.
-static func next_module(st) -> Array:
-	var id := JSON.stringify([st.project["kind"], st.finished.size(), st.modules.map(func(m): return [m["type"], m["x"], m["y"]])])
-	if memo.has(id): return memo[id]
-	var goal: Dictionary = st.goal(st.project["kind"]); var best := []; var top: float = fitness(st, st.modules, goal) + 0.001
-	for x in st.COLS:
-		for y in st.ROWS:
-			if st.place_problem("", Vector2i(x, y)) != "": continue
-			for t in st.allowed():
-				var f: float = fitness(st, st.modules + [{"uid": "neu", "type": t, "x": x, "y": y, "name": ""}], goal)
-				if f > top: top = f; best = [t, Vector2i(x, y)]
-	memo[id] = best
-	return best
-
-## Zeichnet das nächste Modul ein, baut es, wenn das Konto es hergibt, und verteilt die Leute auf die Module.
-func build(c, i: int) -> void:
-	var st = c.team.station
-	if st.project.is_empty() or c.team.level("fracht") == 0: return
-	if st.modules.size() == st.built().size() and not st.complete():
-		var n: Array = next_module(st)
-		if not n.is_empty(): c.add_module(i, n[0], n[1])
-	for m in st.modules:
-		if m["state"] == "plan" and c.team.money > c.module_price(m["uid"]) + 200: c.build_module(i, m["uid"]); break
-	if st.lines < 1 and st.manual >= 2 and c.team.money > 2500: c.set_lines(i, 1)
-	for m in st.built():
-		if st.TYPES[m["type"]].has("job") and c.team.crew.worker(m["uid"]) == "":
-			for id in c.team.crew.members:
-				if c.team.crew.jobs[id] == "": c.team.crew.assign(id, m["uid"], st); break
 
 func worth(k: Dictionary, skill: String) -> float:
 	var n: Array = Advisor.need(k)
@@ -67,7 +33,7 @@ func play(skill: String, sd: int, verbose: bool) -> Dictionary:
 	var c = Campaign.new(sd); var kinds := ["industrie", "forschung", "menschen", "industrie", "forschung"]; c.decide()
 	var order := ORDER.duplicate()
 	var out := {"orbit": 99, "station": 99, "moon": 99, "flights": 0, "done": 0, "tech": 99, "project": 99, "modules": 0, "projects": 0}
-	var flown := [0, 0]
+	var plans: Array = STRATEGIES.map(func(t): return t.new())
 	deal(c, skill)
 	while not c.over:
 		if c.week_finished():
@@ -83,23 +49,17 @@ func play(skill: String, sd: int, verbose: bool) -> Dictionary:
 			if not c.buy(i, r): break
 			order.pop_front()
 			if order.is_empty(): out["tech"] = c.week
-		build(c, i)
+		for t in plans: t.turn(c, i)
 		var best = null; var score := 0.0; var bn := []
 		for k in c.open_contracts():
 			var n: Array = Advisor.need(k)
 			if Advisor.best_dv(c.team, n[3]) < (2150.0 if k["id"] == "moon" and c.team.station.measure(c.team.station.built())["tank"] >= 50 else n[0]): continue
 			var v := worth(k, skill)
 			if v > score: score = v; best = k; bn = n
-		# Wartet ein Modul, fliegt es mit, sobald die Rakete zur Station reicht und kein wertvollerer Auftrag offen ist
-		var cargo: Array = c.team.station.ready_modules()
-		if cargo.size() > 0 and Advisor.best_dv(c.team, "fracht") >= 2000.0 and score < 1500.0 * SKILL[skill][2] and flown[i] != c.week:
-			flown[i] = c.week; var at: int = c.day(); c.launch(i, [cargo[0]]); out["flights"] += 1
-			if randf() < SKILL[skill][2]: c.dock_module(i, cargo[0]); if c.is_open(c.find("s_station")): c.complete(i, "s_station", at)
-			else: c.lose_module(cargo[0])
-			p.settle_flight(60000.0, {"orbit": true}); c.land(i, 0.5 * Campaign.DAY)
-			if out["project"] == 99 and c.team.station.finished.size() > 0: out["project"] = c.week
-			if out["station"] == 99 and c.find("s_station")["done"] > 0: out["station"] = c.week
-			continue
+		var flew := false
+		for t in plans:
+			if t.fly(c, i, skill, score, out): flew = true; break
+		if flew: continue
 		var day: int = c.day(); c.launch(i, [])
 		var alt := 4000.0; var flags := {}; var days := 0.05
 		out["flights"] += 1

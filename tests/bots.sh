@@ -5,7 +5,7 @@ cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
 ziel=$(realpath -m "${1:-$(mktemp -d)}"); shift
 mkdir -p "$ziel"
 if [ $# -gt 0 ]; then namen=("$@"); else
-	mapfile -t namen < <(grep -o '^func t_[a-z0-9_]*' tests/bots.gd | sed 's/func t_//' | grep -v '^schirm$')
+	mapfile -t namen < <(grep -ohP '^func t_\K\w+' tests/bots/*.gd | sort | grep -v '^schirm$')
 	namen+=("schirm 0" "schirm 1" "schirm 2" "schirm 3" "schirm 4")
 fi
 export ziel
