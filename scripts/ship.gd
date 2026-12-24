@@ -45,7 +45,8 @@ var x := 0.0
 var y := 100000.0
 var vx := 0.0
 var vy := 0.0
-var t := 0.0
+var t := 0.0                        # Flugzeit seit dem Start
+var epoch := 0.0                    # Weltzeit beim Start, danach richten sich Mond, Station und alles andere im All
 var ang := PI / 2.0
 var om := 0.0
 
@@ -63,6 +64,7 @@ var skip_rate := 1.0
 var hold_warp := false
 var coasting := false               # im Zeitraffer: Triebwerk aus, Lage folgt der Automatik
 var finishing := false              # Rest des Fluges wird abgewickelt
+var claim := Callable()             # fragt die Welt, ob hier noch etwas zu holen ist: claim(id) -> bool. Ohne Welt immer ja.
 var on_step := Callable()           # wird nach jedem Schritt mit dt aufgerufen
 var sas := 0
 var turn_input := 0.0
@@ -115,6 +117,11 @@ func _init(stack: Array, lv: Dictionary) -> void:
 	start_mass = Parts.total_mass(segs)
 
 
+## Weltzeit in Sekunden.
+func now() -> float:
+	return epoch + t
+
+
 static func moon_state(time: float) -> Array:
 	var a := MOON_START + MOON_OMEGA * time
 	var v := MOON_DIST * MOON_OMEGA
@@ -124,9 +131,13 @@ static func moon_state(time: float) -> Array:
 static func target_state(id: String, time: float) -> Array:
 	if id == "mond":
 		return moon_state(time)
-	var r: float = TARGETS[id]["r"]
-	var w := -sqrt(MU[0] / (r * r * r))
-	var a: float = TARGETS[id]["start"] + w * time
+	return circle_state(0, TARGETS[id]["r"], TARGETS[id]["start"], time)
+
+
+## Ort und Tempo auf einer Kreisbahn im Uhrzeigersinn, start ist der Winkel zur Weltzeit 0.
+static func circle_state(around: int, r: float, start: float, time: float) -> Array:
+	var w := -sqrt(MU[around] / (r * r * r))
+	var a := start + w * time
 	return [r * cos(a), r * sin(a), -r * w * sin(a), r * w * cos(a)]
 
 
@@ -134,7 +145,7 @@ static func target_state(id: String, time: float) -> Array:
 func target_relative(id: String) -> Array:
 	if body != 0:
 		return []
-	var s := target_state(id, t)
+	var s := target_state(id, now())
 	var dx: float = s[0] - x
 	var dy: float = s[1] - y
 	var dvx: float = vx - s[2]
@@ -197,7 +208,7 @@ func up_angle() -> float:
 func earth_altitude() -> float:
 	if body == 0:
 		return altitude()
-	var m := moon_state(t)
+	var m := moon_state(now())
 	var ex: float = x + m[0]
 	var ey: float = y + m[1]
 	return sqrt(ex * ex + ey * ey) - RADIUS[0]
@@ -616,7 +627,7 @@ func window_time() -> float:
 	var n2 := sqrt(MU[0] / (r2 * r2 * r2))
 	var semi := (r1 + r2) * 0.5
 	var need := PI - n2 * PI * sqrt(semi * semi * semi / MU[0])
-	var s := target_state(target, t)
+	var s := target_state(target, now())
 	var lead: float = up_angle() - atan2(s[1], s[0])
 	var rate := n1 - n2
 	if rate > 0.0:
@@ -860,7 +871,7 @@ func _drag(dt: float) -> void:
 
 
 func _change_body() -> void:
-	var m := moon_state(t)
+	var m := moon_state(now())
 	if body == 0:
 		var dx: float = x - m[0]
 		var dy: float = y - m[1]
@@ -946,7 +957,13 @@ func _dock(id: String) -> void:
 				events.append("dock_wrack")
 		"notruf":
 			flags["dock_notruf"] = true
-			if free_seats() > 0:
+			if free_seats() > 0 and claim.is_valid() and not claim.call("notruf"):
+				# Wer in der Nähe bleibt, bekommt ihn, falls der andere abstürzt.
+				flags.erase("dock_notruf")
+				if not flags.has("taken_notruf"):
+					events.append("taken_notruf")
+				flags["taken_notruf"] = true
+			elif free_seats() > 0:
 				flags["pick_notruf"] = true
 				passengers += 1
 				segs[0]["dry"] += RESCUE_MASS
@@ -1107,7 +1124,7 @@ func predict() -> void:
 			_add_closest()
 			return
 		if b == 0:
-			var m := moon_state(time)
+			var m := moon_state(epoch + time)
 			var dx: float = px - m[0]
 			var dy: float = py - m[1]
 			if dx * dx + dy * dy < MOON_SOI * MOON_SOI:
@@ -1128,7 +1145,7 @@ func predict() -> void:
 
 ## Merkt sich die engste Annäherung an das Ziel, linear zwischen zwei Schritten verfeinert.
 func _track_target(px: float, py: float, ux: float, uy: float, time: float, dt: float) -> void:
-	var s := target_state(target, time)
+	var s := target_state(target, epoch + time)
 	var dx: float = px - s[0]
 	var dy: float = py - s[1]
 	var dvx: float = ux - s[2]

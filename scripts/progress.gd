@@ -118,9 +118,9 @@ func pad_limit() -> float:
 	return team.pad_limit()
 
 
-func add_sat(body: int, alt: float, value := 1.0) -> int:
+func add_sat(body: int, alt: float, value := 1.0, start := 0.0, player := 0) -> int:
 	stats["sats"] += 1
-	return team.add_sat(body, alt, value)
+	return team.add_sat(body, alt, value, start, player)
 
 
 func net_size() -> int:

@@ -60,7 +60,7 @@ func put(s, body: int, x: float, y: float, vx: float, vy: float, ang := PI / 2) 
 	s.body = body; s.x = x; s.y = y; s.vx = vx; s.vy = vy; s.ang = ang; s.om = 0.0; s.grounded = false; s.ignited = true; s.throttle = 0.0
 
 func near(s, id: String, dx: float, dy: float, speed := 0.0) -> void:
-	var o = s.target_state(id, s.t)
+	var o = s.target_state(id, s.now())
 	put(s, 0, o[0] + dx, o[1] + dy, o[2] + speed, o[3], s.ang)
 	s.target = id
 
