@@ -132,7 +132,7 @@ func actions() -> Array:
 			out.append(["Linie beenden", func() -> void: _answer(camp.set_lines(p, -1), "Eine Frachtlinie weniger")])
 	else:
 		if m["state"] == "plan":
-			out.append(["Bauen %d €" % st().price(m["uid"], camp.team.supplies > 0), func() -> void: _answer(camp.build_module(p, m["uid"]), "%s ist gebaut. Es liegt in der Werkstatt bei den Spezialteilen." % m["name"])])
+			out.append(["Bauen %d €" % st().price(m["uid"]), func() -> void: _answer(camp.build_module(p, m["uid"]), "%s ist gebaut. Es liegt in der Werkstatt bei den Spezialteilen." % m["name"])])
 		out.append(["Versetzen", func() -> void:
 			mode = "greifen"
 			held = m["uid"]
@@ -210,8 +210,8 @@ func draw(top: float, bottom: float) -> void:
 	ci = hangar
 	var origin := Vector2(M, top)
 	var list := preview()
-	var now := Station.measure(st().built())
-	var then := Station.measure(list)
+	var now := st().measure(st().built())
+	var then := st().measure(list)
 	_draw_grid(origin, list, then)
 	_draw_values(Rect2(M + GRID.x + 10.0, top, ci.size.x - 2.0 * M - GRID.x - 10.0, GRID.y), now, then)
 	_draw_card(Rect2(M, top + GRID.y + 8.0, ci.size.x - 2.0 * M, bottom - top - GRID.y - 8.0), then)
@@ -346,7 +346,7 @@ func _draw_values(r: Rect2, now: Dictionary, then: Dictionary) -> void:
 	var cols := [r.end.x - 106.0, r.end.x - 48.0, r.end.x - 8.0]
 	for k in 3:
 		W.text(ci, Vector2(cols[k] - 60.0, y), ["fertig", "geplant", "Ziel"][k], Style.SMALL, Style.DIM, HORIZONTAL_ALIGNMENT_RIGHT, 60.0)
-	var before := then if mode not in ["wahl", "greifen"] else Station.measure(st().modules)
+	var before := then if mode not in ["wahl", "greifen"] else st().measure(st().modules)
 	for row in ROWS:
 		y += 20.0
 		W.text(ci, Vector2(x, y), row[1], Style.SMALL, Style.TEXT)
@@ -416,8 +416,6 @@ func _draw_card(r: Rect2, then: Dictionary) -> void:
 		W.value(ci, x, r.position.y + 108, "kreuz", problem, Style.SMALL, Style.BAD, Style.BAD)
 	elif m["type"] == "kern":
 		W.text(ci, Vector2(x, r.position.y + 108), W.fit(_line_text(), Style.SMALL, r.end.x - x - 12.0), Style.SMALL, Style.DIM)
-	elif m["state"] == "plan" and hangar.view.camp.team.supplies > 0 and not m["again"]:
-		W.text(ci, Vector2(x, r.position.y + 108), "Halber Preis dank eurer Fracht", Style.SMALL, Style.GOOD)
 	if mode == "greifen":
 		var why := st().place_problem(held, at)
 		W.text(ci, Vector2(r.position.x, r.end.y - 22.0), why if why != "" else "OK setzt das Modul hier ab", Style.MEDIUM, Style.BAD if why != "" else Style.GOOD, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
@@ -469,7 +467,7 @@ func _draw_choice(r: Rect2) -> void:
 	var y := r.position.y + 118.0
 	W.text(ci, Vector2(r.position.x + 14.0, y), d["name"], Style.MEDIUM)
 	var x := r.position.x + 28.0 + W.text_width(d["name"], Style.MEDIUM)
-	x += W.value(ci, x, y, "geld", "%d €" % (d["cost"] * (0.5 if hangar.view.camp.team.supplies > 0 else 1.0))) + 14.0
+	x += W.value(ci, x, y, "geld", "%d €" % d["cost"]) + 14.0
 	x += W.value(ci, x, y, "gewicht", "%.1f t" % d["mass"]) + 14.0
 	W.text(ci, Vector2(x, y), "braucht %d Strom" % d["need"], Style.SMALL, Style.DIM)
 	W.para(ci, Vector2(r.position.x + 14.0, y + 10.0), r.size.x - 28.0, d["desc"], Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2)

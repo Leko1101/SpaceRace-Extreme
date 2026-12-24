@@ -254,7 +254,7 @@ func _income(id: String, what: String) -> Dictionary:
 			there[crew().jobs[o]] = o
 	if what != "":
 		there[what] = id
-	return Station.measure(hangar.view.camp.team.station.built(), there, crew())
+	return hangar.view.camp.team.station.measure(hangar.view.camp.team.station.built(), there, crew())
 
 
 ## Gesicht im Helm, r ist der Radius des Helms.

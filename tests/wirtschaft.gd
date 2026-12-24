@@ -48,7 +48,7 @@ func build(c, i: int) -> void:
 		var n: Array = next_module(st)
 		if not n.is_empty(): c.add_module(i, n[0], n[1])
 	for m in st.modules:
-		if m["state"] == "plan" and c.team.money > st.price(m["uid"], c.team.supplies > 0) + 200: c.build_module(i, m["uid"]); break
+		if m["state"] == "plan" and c.team.money > st.price(m["uid"]) + 200: c.build_module(i, m["uid"]); break
 	if st.lines < 1 and st.manual >= 2 and c.team.money > 2500: c.set_lines(i, 1)
 	for m in st.built():
 		if st.TYPES[m["type"]].has("job") and c.team.crew.worker(m["uid"]) == "":

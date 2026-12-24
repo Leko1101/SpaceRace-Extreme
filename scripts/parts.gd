@@ -26,7 +26,7 @@ const PARTS := {
 	"messgeraet": {"name": "Messgerät", "kind": "payload", "mass": 0.1, "h": 0.4, "w": 1.1},
 	"satellit": {"name": "Satellit", "kind": "payload", "mass": 0.3, "h": 1.0, "w": 1.1},
 	"fracht": {"name": "Fracht", "kind": "payload", "mass": 0.5, "h": 1.1, "w": 1.2},
-	"modul": {"name": "Stationsmodul", "kind": "payload", "mass": 0.7, "h": 2.2, "w": 1.7},   # gebaute Module stehen in special, siehe station.gd
+	"modul": {"name": "Modul", "kind": "payload", "mass": 0.7, "h": 2.2, "w": 1.7},   # gebaute Module stehen in special, siehe station.gd
 }
 
 const INFO := {
@@ -52,8 +52,8 @@ const INFO := {
 	"schirm": "Bremst dich in der Erdatmosphäre. Öffnet unter 250 m/s.",
 	"messgeraet": "Misst unterwegs automatisch: bringt Wissen und erfüllt Messaufträge.",
 	"satellit": "Im stabilen Orbit aussetzen: bringt jede Woche Geld. Drei auf ähnlicher Höhe bilden ein Netz.",
-	"fracht": "Zur Raumstation bringen (unter 2 km und 15 m/s). Jede Lieferung macht euer nächstes Modul halb so teuer.",
-	"modul": "Bringt es zur Station: unter 2 km und 15 m/s heran, dann von Hand an seinen Platz andocken.",
+	"fracht": "Zur Raumstation bringen (unter 2 km und 15 m/s). Jede Lieferung bringt 2 Bauteile, daraus entstehen Module ohne Flug.",
+	"modul": "Zur Station: unter 2 km und 15 m/s heran, dann von Hand andocken. Zur Mondbasis: nah am Landeplatz aufsetzen.",
 }
 
 const PALETTE := [
@@ -85,7 +85,7 @@ const RESEARCH := [
 	{"id": "duesen", "name": "Steuerdüsen", "part": true, "costs": [[650, 15]], "desc": "Dreht schneller. Mit Flugcomputer übernimmt es die letzten 5 km zur Station."},
 	{"id": "seitentank", "name": "Seitentanks", "part": true, "costs": [[3800, 55]], "desc": "Zusatztanks, die leer abfallen: mehr Δv ohne neue Stufe."},
 	{"id": "merkur", "name": "Triebwerk Merkur", "part": true, "costs": [[800, 15]], "desc": "120 kN, starkes Triebwerk für die erste Stufe."},
-	{"id": "fracht", "name": "Fracht", "part": true, "costs": [[900, 20]], "desc": "Nachschub für die Raumstation, und ihr könnt eigene Module bauen und hinaufbringen."},
+	{"id": "fracht", "name": "Fracht", "part": true, "costs": [[900, 20]], "desc": "Nachschub für die Raumstation, und ihr könnt Module für Station und Mondbasis bauen."},
 	{"id": "kapsel_l", "name": "Große Kapsel", "part": true, "costs": [[1800, 30]], "desc": "Zwei freie Plätze: für Rettungen, und Touristen zahlen 50 % mehr. Wiegt 1,6 t."},
 	{"id": "hitzeschild", "name": "Hitzeschild", "part": true, "costs": [[1200, 25]], "desc": "Hält 70 % der Wiedereintrittshitze ab. Vom Mond kommt man sonst kaum heil zurück."},
 	{"id": "greifarm", "name": "Greifarm", "part": true, "costs": [[2000, 35]], "desc": "Holt Bergungsgut vom Wrack. Bringt einmal je Woche ein seltenes Spezialteil."},

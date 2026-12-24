@@ -106,7 +106,7 @@ func hangar() -> void:
 	# Schmiede: drei seltene Teile verschmelzen
 	var rng := RandomNumberGenerator.new(); rng.seed = 8
 	for k in 5: camp._give_item(1, M.make_item("u%d" % k, ["merkur", "tank_m", "booster", "tank_l", "schirm"][k], 2 if k == 3 else 1, rng))
-	camp.progs[1].supplies = 1
+	camp.team.goods["bauteile"] = 1
 	for u in camp.team.items.keys(): if not u.begins_with("u"): camp.lose_item(u)
 	await tap("p1_tab_next"); await tap("p1_ok"); await tap("p1_down"); await tap("p1_ok"); await tap("p1_down"); await tap("p1_ok"); await wait(0.1); await shot("h5_schmiede")
 	await tap("p1_dup"); await wait(0.2); print("geschmiedet ", camp.progs[1].items.keys()); await shot("h6_schmiede_fertig")
@@ -122,7 +122,7 @@ func flug() -> void:
 	await tap("p0_ok"); await deal()
 	var camp = main.camp
 	rich(camp.progs[1])
-	camp.team.supplies = 3; camp.progs[1].add_sat(0, 26000.0); camp.progs[1].add_sat(0, 27000.0)
+	camp.team.goods["bauteile"] = 3; camp.progs[1].add_sat(0, 26000.0); camp.progs[1].add_sat(0, 27000.0)
 	for id in ["s_space", "s_orbit", "s_station", "s_wreck"]: camp.find(id)["done"] = 1
 	camp.progs[1].stack = ["sonde", "greifarm", "satellit", "duesen", "tank_m", "wespe", "trenner", "tank_l", "merkur", "seitentank"]
 	await tap("p0_start"); await tap("p1_start"); print("modi ", main.views[0].mode, " ", main.views[1].mode)

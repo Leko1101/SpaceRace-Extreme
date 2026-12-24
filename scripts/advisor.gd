@@ -19,6 +19,7 @@ static func need(c: Dictionary) -> Array:
 			if c["body"] == 1:
 				return [2050.0, 3, 1.7, ""]
 			return [alt_dv(c["lo"]), 0, 0.05, ""]
+		"signal": return [2050.0, 3, 1.7, ""]
 		"speed": return [c["v"] * 1.7 + 150.0, 0, 0.03, ""]
 		"space": return [1500.0, 0, 0.12, "schirm"]
 		"orbit": return [1700.0, 1, 0.4, "schirm" if c.get("ret", false) else ""]

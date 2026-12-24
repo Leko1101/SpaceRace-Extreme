@@ -9,10 +9,10 @@ const PEOPLE := {
 	"emeka": {"name": "Emeka Obi", "role": "Ingenieur", "good": "Triebwerke holen 6 % mehr aus dem Treibstoff", "bad": "Schnarcht: Auf der Station ist sein Zimmer laut"},
 	"bo": {"name": "Bo Nakamura", "role": "Lotse", "good": "Zeigt beim Andocken die beste Linie", "bad": "Redet ohne Pause: Labore neben seinem Modul bringen 25 % weniger, sein eigenes die Hälfte"},
 	"sanna": {"name": "Sanna Lind", "role": "Forscherin", "good": "Messungen bringen 50 % mehr Wissen, im Labor auch", "bad": "Arbeitet nur allein gut: Mit Kollegen nebenan die Hälfte"},
-	"kaya": {"name": "Kaya Demir", "role": "Geologin", "good": "Kennt sich mit Metall aus: das Werk bringt 40 % mehr", "bad": "Nimmt sich jede dritte Woche frei"},
+	"kaya": {"name": "Kaya Demir", "role": "Geologin", "good": "Findet die besten Adern: Minen auf dem Mond bringen 50 % mehr, wenn sie dort arbeitet", "bad": "Nimmt sich jede dritte Woche frei"},
 	"theo": {"name": "Theo Marek", "role": "Koch", "good": "Alle in den Modulen neben ihm schaffen 25 % mehr", "bad": "Verträgt keine harten Starts: über 4 g fällt er eine Woche aus"},
 	"rosa": {"name": "Rosa Quispe", "role": "Ärztin", "good": "Auf der Station macht sie Verletzte sofort wieder fit", "bad": "Hat Flugangst: fliegt nur zur Arbeit, nie mit euch"},
-	"ines": {"name": "Ines Falk", "role": "Händlerin", "good": "Von der Station aus verhandelt sie: 30 % mehr Geld aus allen Modulen", "bad": "Gibt jede Woche 20 bis 60 € für Unsinn aus"},
+	"ines": {"name": "Ines Falk", "role": "Händlerin", "good": "Verkauft alles: Waren vom Mond bringen 40 % mehr Geld", "bad": "Gibt jede Woche 20 bis 60 € für Unsinn aus"},
 }
 const NONSENSE: Array[String] = ["Schneekugeln", "eine Discokugel", "Leuchtsterne", "ein Gummiboot", "Zauberwürfel", "ein Banjo", "Gartenzwerge", "Seifenblasen"]
 const TEAM := 4                     # so viele sucht ihr euch am Anfang aus
@@ -94,11 +94,11 @@ func assign(id: String, job: String, station) -> String:
 	var before := worker(job) if job != "" else ""
 	if job != "" and not job.begins_with("flug"):
 		var m: Dictionary = station.find(job)
-		if m.is_empty() or m["state"] != "gebaut" or not station.TYPES[m["type"]].has("job"):
+		if m.is_empty() or m["state"] != "gebaut" or not station.types[m["type"]].has("job"):
 			return "Dort gibt es keine Arbeit"
-		var busy := members.filter(func(o: String) -> bool: return o != id and o != before and jobs[o] != "" and not jobs[o].begins_with("flug")).size()
+		var busy := members.filter(func(o: String) -> bool: return o != id and o != before and not station.find(jobs[o]).is_empty()).size()
 		if busy >= station.measure(station.built())["platz"]:
-			return "Auf der Station ist kein Platz mehr, baut Wohnen an"
+			return "Dort ist kein Platz mehr, baut Wohnen an"
 	if before != "" and before != id:
 		jobs[before] = ""
 	jobs[id] = job
@@ -113,8 +113,6 @@ func output(m: Dictionary, around: Array, staffed: Dictionary, notes: Array) -> 
 	if lab and "bo" in near:
 		f *= 0.75
 		notes.append("Bo redet nebenan")
-	if m["type"] in ["werk", "raffinerie", "garten", "kuppel"] and "ines" in staffed.values():
-		f *= 1.3
 	if not staffed.has(m["uid"]):
 		notes.append("Niemand arbeitet hier: nur 40 %")
 		return f * 0.4
@@ -127,7 +125,22 @@ func output(m: Dictionary, around: Array, staffed: Dictionary, notes: Array) -> 
 			if not near.is_empty():
 				f *= 0.5
 				notes.append("Sanna will allein arbeiten")
-		"kaya": f *= 1.4 if m["type"] == "werk" else 1.0
+	if "theo" in near:
+		f *= 1.25
+		notes.append("Theo kocht nebenan")
+	return f * (1.0 + 0.2 * count_pick(id, "modul", "routine"))
+
+
+## So viel schafft diese Person in einer Mine oder Fabrik auf dem Mond. around sind die Nachbarmodule.
+func miner(id: String, m: Dictionary, around: Array, staffed: Dictionary, notes: Array) -> float:
+	var f := 0.7 if id == "juno" else 1.0
+	if id == "kaya" and m["type"] in ["mine", "bergwerk"]:
+		f *= 1.5
+		notes.append("Kaya findet die besten Adern")
+	var near: Array = around.filter(func(o: Dictionary) -> bool: return staffed.has(o["uid"])).map(func(o: Dictionary) -> String: return staffed[o["uid"]])
+	if id == "sanna" and not near.is_empty():
+		f *= 0.5
+		notes.append("Sanna will allein arbeiten")
 	if "theo" in near:
 		f *= 1.25
 		notes.append("Theo kocht nebenan")

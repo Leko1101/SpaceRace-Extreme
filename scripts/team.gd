@@ -4,6 +4,7 @@ extends RefCounted
 
 const Parts = preload("res://scripts/parts.gd")
 const Station = preload("res://scripts/station.gd")
+const Base = preload("res://scripts/base.gd")
 const Crew = preload("res://scripts/crew.gd")
 
 const NET_SIZE := 3                 # so viele Satelliten auf ähnlicher Höhe bilden ein Netz
@@ -24,8 +25,9 @@ var sats := 0
 var sat_orbits: Array = []          # je Satellit [Himmelskörper, mittlere Höhe, Ertrag, Winkel zur Weltzeit 0, Spieler]
 var forged := 0                     # geschmiedete Teile, für eindeutige Kennungen
 var salvage_week := 0               # Woche des letzten Fundstücks vom Wrack
-var supplies := 0                   # Fracht auf Lager: Jede macht das nächste Modul halb so teuer
+var goods := {"treibstoff": 0, "bauteile": 0, "schmuck": 0}   # Waren zu Hause. Was noch auf dem Mond liegt, steht in base.goods
 var station := Station.new()
+var base := Base.new()
 var crew := Crew.new()
 var items := {}                     # Spezialteile: uid -> Daten
 
@@ -35,7 +37,17 @@ func level(id: String) -> int:
 
 
 func has_part(id: String) -> bool:
-	return items.has(id) or station.is_ready(id) or id in Parts.START_PARTS or level(id) > 0
+	return items.has(id) or is_module(id) or id in Parts.START_PARTS or level(id) > 0
+
+
+## Wohin dieses Modul gehört: auf die Station oder auf den Mond.
+func home(uid: String) -> Station:
+	return base if uid.begins_with(base.prefix) else station
+
+
+## Ein gebautes Modul, das in der Werkstatt auf seinen Flug wartet?
+func is_module(id: String) -> bool:
+	return station.is_ready(id) or base.is_ready(id)
 
 
 ## Hat das Teil in irgendeiner Form, auch nur als Spezialteil.
@@ -89,8 +101,8 @@ func sats_in_net() -> int:
 func to_dict() -> Dictionary:
 	return {
 		"money": money, "wissen": wissen, "earned": earned, "levels": levels, "milestones": milestones, "zones": zones, "best_alt": best_alt,
-		"sats": sats, "sat_orbits": sat_orbits, "forged": forged, "salvage_week": salvage_week, "supplies": supplies, "items": items,
-		"station": station.to_dict(), "crew": crew.to_dict(),
+		"sats": sats, "sat_orbits": sat_orbits, "forged": forged, "salvage_week": salvage_week, "goods": goods, "items": items,
+		"station": station.to_dict(), "base": base.to_dict(), "crew": crew.to_dict(),
 	}
 
 
@@ -106,10 +118,14 @@ func from_dict(d: Dictionary) -> void:
 		sat_orbits[i] = [int(o[0]), o[1], o[2], o[3] if o.size() > 3 else i * 2.4, int(o[4]) if o.size() > 4 else 0]
 	forged = int(d.get("forged", 0))
 	salvage_week = int(d.get("salvage_week", 0))
-	supplies = int(d.get("supplies", 0))
+	for g in goods:
+		goods[g] = int(d.get("goods", {}).get(g, 0))
+	goods["bauteile"] += 2 * int(d.get("supplies", 0))      # Stände der Etappe 3: Fracht auf Lager
 	items = d.get("items", {})
 	station = Station.new()
 	station.from_dict(d.get("station", {}))
+	base = Base.new()
+	base.from_dict(d.get("base", {}))
 	crew = Crew.new()
 	crew.from_dict(d.get("crew", {}))
 	milestones = d.get("milestones", {})

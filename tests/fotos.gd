@@ -108,7 +108,7 @@ func hangar() -> void:
 	# Späte Kampagne
 	await fresh(6); camp = main.camp
 	for i in 2:
-		rich(camp.progs[i]); camp.progs[i].money = 12450; camp.progs[i].flights = 38; camp.progs[i].best_alt = 381000.0; camp.progs[i].supplies = 1
+		rich(camp.progs[i]); camp.progs[i].money = 12450; camp.progs[i].flights = 38; camp.progs[i].best_alt = 381000.0; camp.team.goods["bauteile"] = 1
 	for r in load("res://scripts/parts.gd").RESEARCH: camp.progs[1].levels[r["id"]] = r["costs"].size()
 	for id in ["s_weather", "s_space", "s_orbit", "s_station", "s_wreck", "s_sat", "s_flyby"]: camp.find(id)["done"] = 2
 	for key in M.UNIQUES: camp._give_item(0, M.make_unique(key))
@@ -155,7 +155,7 @@ func start() -> void:
 
 func all() -> void:
 	await fresh(4)
-	main.camp.progs[1].supplies = 3
+	main.camp.team.goods["bauteile"] = 3
 	var s = await launch(["kapsel", "messgeraet", "beine", "tank_m", "luna"], ["sonde", "greifarm", "satellit", "duesen", "tank_m", "wespe"])
 	put(s[0], 0, 0.0, 127000.0, 878.9, 0.0, 0.0); put(s[1], 0, 0.0, 127000.0, 878.9, 0.0, 0.0)
 	await wait(1.0); await shot("d1_all"); await wait(3.5); await shot("d1b_all_spaeter")
@@ -275,7 +275,7 @@ func round_trip(s, open: Array) -> void:
 
 ## Sturm, kleinster und größter Zoom, alle Böden, Ausbau der Station, Hitze, Umrisse je Höhe, Karte in allen Zoomstufen.
 func wetter() -> void:
-	await fresh(3); main.camp.progs[1].supplies = 4
+	await fresh(3); main.camp.team.goods["bauteile"] = 4
 	var s = await launch(TWO_STAGES, TWO_STAGES)
 	for n in ["sturm", "klar"]:
 		if n == "sturm": main.camp.events[14] = "sturm"
@@ -296,7 +296,7 @@ func wetter() -> void:
 		for i in 2: s[i].heat = 0.0; s[i].heat_proof = true; put(s[i], 0, 0.0, 109000.0, v, -120.0, [PI, PI / 2][i])
 		await wait(0.3); await shot("x4_hitze_%d" % int(v))
 	for m in 5:
-		main.camp.progs[1].supplies = m; s[1].heat = 0.0; near(s[1], "station", 26.0, -14.0); s[1].outcome = ""
+		main.camp.team.goods["bauteile"] = m; s[1].heat = 0.0; near(s[1], "station", 26.0, -14.0); s[1].outcome = ""
 		main.views[1].flight.zoom = 1.0; await wait(1.2); await shot("x5_station_%d" % m)
 	for z in [0.3, 1.0, 3.0, 12.0, 60.0, 400.0]:
 		for i in 2: put(s[i], 0, 0.0, 127000.0, 878.9, 0.0); main.views[i].flight.show_map = true; main.views[i].flight.map_zoom = z; main.views[i].flight.map_pan = Vector2(0, -27000.0 if i == 1 else 0.0)
@@ -404,7 +404,7 @@ func hoehepunkte() -> void:
 ## Eine Runde in Woche 9 mit vielen Erfolgen.
 func late() -> void:
 	await fresh(9); var camp = main.camp
-	rich(camp.team); camp.team.earned = 26080; camp.team.best_alt = 1.2e6; camp.team.supplies = 2
+	rich(camp.team); camp.team.earned = 26080; camp.team.best_alt = 1.2e6; camp.team.goods["bauteile"] = 2
 	for i in 2:
 		var p = camp.progs[i]; p.best_alt = [1.2e6, 381000.0][i]
 		p.stats = {"flights": [24, 23][i], "landed": [19, 14][i], "crashed": [4, 8][i], "contracts": [17, 13][i], "money": [14250, 11830][i], "docks": i * 2, "sats": 0}
