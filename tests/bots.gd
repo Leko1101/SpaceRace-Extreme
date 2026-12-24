@@ -495,6 +495,9 @@ func t_welt() -> void:
 	check(Vector2(at[0] - st[0], at[1] - st[1]).length() < 200.0, "Satellit läuft von seiner Bahn weg")
 	c.land(1, 900.0); var e = Campaign.new(1); e.from_dict(JSON.parse_string(JSON.stringify(c.to_dict())))
 	check(e.team.sat_orbits.size() == 1 and absf(e.team.sat_orbits[0][3] - o[3]) < 1e-6 and e.time == c.time, "Welt übersteht das Speichern nicht: %s %s" % [e.team.sat_orbits, e.time])
+	# Stände aus Etappe 1 kennen je Satellit nur Körper, Höhe und Ertrag
+	var old = JSON.parse_string(JSON.stringify(c.to_dict())); old["team"]["sat_orbits"] = [[0, 41000.0, 1.0], [1, 9000.0, 1.0]]; e = Campaign.new(1); e.from_dict(old)
+	check(e.team.sat_orbits.size() == 2 and e.team.sat_orbits.all(func(q): return q.size() == 5 and q[4] == 0) and e.team.weekly_sat_income() > 0, "Alter Stand lädt falsch: %s" % [e.team.sat_orbits])
 	# Beide erreichen den Gestrandeten im selben Schritt: einer bekommt ihn, der andere nicht, und nach einem Absturz ist er wieder da
 	for id in ["s_space", "s_orbit", "s_station"]: c.find(id)["done"] = 1
 	c.used = [0, 0] as Array[int]; c.launch(0, []); c.launch(1, []); var ships: Array = []
