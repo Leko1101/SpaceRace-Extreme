@@ -85,9 +85,9 @@ func _check(c: Dictionary, ship: Ship, dt: float) -> bool:
 		"measure":
 			var alt := ship.altitude()
 			return ship.body == c["body"] and alt >= c["lo"] and alt <= c["hi"] and ship.has_payload("messgeraet")
-		"speed": return ship.body == 0 and ship.altitude() < 10000.0 and ship.speed() >= c["v"]
+		"speed": return ship.at_home() and ship.altitude() < 10000.0 and ship.speed() >= c["v"]
 		"space":
-			var free: bool = ship.body == 0 and ship.altitude() > Ship.ATMO and ship.thrust_now <= 0.0 and ship.has_payload("messgeraet")
+			var free: bool = ship.at_home() and ship.altitude() > Ship.ATMO and ship.thrust_now <= 0.0 and ship.has_payload("messgeraet")
 			timers[c["id"]] = timers.get(c["id"], 0.0) + dt if free else 0.0
 			return timers[c["id"]] >= c["secs"]
 		"orbit": return ship.flags.has("orbit")
@@ -96,7 +96,7 @@ func _check(c: Dictionary, ship: Ship, dt: float) -> bool:
 		"rescue": return ship.flags.has("pick_notruf")
 		"salvage": return ship.flags.has("pick_wrack")
 		"net": return campaign.progs[player].net_size() >= int(c["count"])
-		"signal": return ship.body == 1 and ship.altitude() <= c["hi"] and ship.far_side()
+		"signal": return ship.body == Ship.MOND and ship.altitude() <= c["hi"] and ship.far_side()
 		"land": return ship.flags.has("moon") and (c["id"] != "moon" or ship.crewed() and not done.has("s_probe"))
 		"spot": return ship.outcome == "recovered" and absf(ship.ground_pos() - c["pos"]) <= c["radius"]
 		"tour": return ship.max_alt >= c["alt"] and ship.crewed()
@@ -108,8 +108,8 @@ func release_satellite(ship: Ship) -> String:
 	if not ship.has_payload("satellit"):
 		return "Kein Satellit an Bord"
 	var o := ship.orbit()
-	var floor_alt: float = Ship.ATMO if ship.body == 0 else 0.0
-	var roof: float = Ship.MOON_DIST - Ship.MOON_SOI - Ship.RADIUS[0] if ship.body == 0 else Ship.MOON_SOI - Ship.RADIUS[1]
+	var floor_alt: float = Ship.Bodies.atmo(ship.body)
+	var roof := Ship.orbit_roof(ship.body)
 	if o[1] < floor_alt or o[0] > roof:
 		return "Noch kein stabiler Orbit"
 	var uid := ship.remove_payload("satellit")
@@ -142,7 +142,7 @@ func progress_text(c: Dictionary, ship: Ship) -> Array:
 		var o := ship.orbit()
 		ok = c["body"] == ship.body and o[1] >= c["lo"] and o[0] <= c["hi"]
 		s += "  %s bis %s" % [Campaign.km(c["lo"]), Campaign.km(c["hi"])]
-	elif c["type"] == "measure" and c["body"] == 0:
+	elif c["type"] == "measure" and Ship.Bodies.is_home(int(c["body"])):
 		s += "  %s bis %s" % [Campaign.km(c["lo"]), Campaign.km(c["hi"])]
 	elif c["type"] == "alt":
 		s += "  ab %s" % Campaign.km(c["alt"])
