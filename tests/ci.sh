@@ -33,15 +33,17 @@ export -f lauf
 # Eigener unsichtbarer Bildschirm je Test, Xvfb sucht sich eine freie Nummer.
 # "blind" lässt nur das Ausmalen der Bildpunkte weg, das ohne Grafikkarte fast die ganze Zeit kostet. Zeichenbefehle,
 # Klickflächen, Eingaben und Prüfungen bleiben gleich. Wer Bildpunkte liest (get_image, pic), braucht "bild",
-# denn blind sehen alle Bilder gleich aus.
+# denn blind sehen alle Bilder gleich aus. "takt" malt auch alles aus und rechnet dazu 1/60 s Spielzeit je Bild,
+# egal wie langsam der Rechner ist: für Tests, die mehrere Bilder nacheinander vergleichen.
 schirm() {
 	art=$1 test=$2 name=$2${3:+_$3}; shift 2
 	Xvfb -displayfd 3 -screen 0 1280x720x24 3> "$tmp/$name.display" 2> /dev/null &
 	server=$!
 	for _ in $(seq 50); do [ -s "$tmp/$name.display" ] && break; sleep 0.1; done
+	fest=; [ "$art" = takt ] && fest="--fixed-fps 60"
 	[ "$art" = blind ] && export GALLIUM_NOOP=1
 	export LP_NUM_THREADS=1 LIBGL_ALWAYS_SOFTWARE=1 __GLX_VENDOR_LIBRARY_NAME=mesa
-	DISPLAY=:$(cat "$tmp/$name.display") WAYLAND_DISPLAY='' ZEIT=900 lauf "$name" godot --display-driver x11 --audio-driver Dummy --path . -s "tests/$test.gd" ${1:+-- "$@"}
+	DISPLAY=:$(cat "$tmp/$name.display") WAYLAND_DISPLAY='' ZEIT=900 lauf "$name" godot --display-driver x11 --audio-driver Dummy $fest --path . -s "tests/$test.gd" ${1:+-- "$@"}
 	kill $server
 }
 export -f schirm
@@ -53,9 +55,10 @@ teile() {
 		schirm blind hangar klicks1
 		schirm blind hangar klicks2
 		schirm bild menues rest
-		schirm bild hoehepunkte haelften
+		schirm takt hoehepunkte haelften
 		schirm blind menues wege
 		schirm blind menues neu
+		schirm blind menues versionen
 		schirm blind menues verteilung
 		schirm blind hoehepunkte summen viele verfliegen eingaben woche zufall
 		schirm blind station
@@ -88,7 +91,8 @@ oberflaeche) teile ;;
 hangar | hoehepunkte | menues | station)
 	if [ $# -eq 0 ]; then teile | grep " $teil\b"; fi
 	for t in "$@"; do
-		if teile | grep -q "blind $teil\b.* $t\b"; then echo "schirm blind $teil $t"; else echo "schirm bild $teil $t"; fi
+		art=$(teile | grep " $teil\b.* $t\b" | cut -d" " -f2)
+		echo "schirm ${art:-bild} $teil $t"
 	done
 	;;
 *) echo "echo Unbekannt: $teil; touch $tmp/fehler" ;;
