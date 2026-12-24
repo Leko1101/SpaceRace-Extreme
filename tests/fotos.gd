@@ -1,7 +1,7 @@
 extends "res://tests/ui.gd"
 ## Fotografiert alle wichtigen Bildschirme und Flugzustände nach $SHOTS, bei jedem Lauf mit derselben Kampagne.
 ## Aufruf über tests/fotos.sh. Einzeln: SHOTS=/ordner godot --path . -s tests/fotos.gd -- <gruppe> [ohnepad]
-## Gruppen: bildschirme, hangar, start, all, heim, mond, fluege, welt, wetter, bahnen, hoehepunkte, folge, bildzeit, bildzeit_hoehepunkte
+## Gruppen: menues, seltenes, bildschirme, hangar, start, all, heim, mond, fluege, welt, wetter, bahnen, hoehepunkte, folge, bildzeit, bildzeit_hoehepunkte, bildzeit_menues
 const Campaign = preload("res://scripts/campaign.gd")
 const Parts = preload("res://scripts/parts.gd")
 const TWO_STAGES := ["kapsel", "schirm", "messgeraet", "tank_m", "funke", "trenner", "tank_l", "merkur"]
@@ -534,3 +534,88 @@ func many_sum(lines: Array) -> Array:
 		var a: Array = load("res://scripts/result.gd").amounts(l[1])
 		if not a.is_empty(): sum[0] += a[0]; sum[1] += a[1]
 	return sum
+
+## Titel, Pause, Nachfrage, Steuerung und Auftragsvergabe in allen Stufen, mit fester Kampagne.
+func menues() -> void:
+	var m = main.menu
+	await wait(1.0); await shot("q0_titel_leer")
+	main.camp = Campaign.new(5); main.play_time = 2820.0; main.camp.week = 3; main.save_game(); main.has_save = true
+	m.open("titel"); await wait(0.3); await shot("q1_titel")
+	m.open("neu"); await wait(0.2); await shot("q2_neu_titel")
+	m.open("steuerung"); await wait(0.2); await shot("q3_steuerung")
+	var had: int = C.pad; C.pad = -1; C.setup(); m.open("steuerung"); await wait(0.2); await shot("q3_steuerung_ohnepad"); m.open("titel"); await wait(0.2); await shot("q1_titel_ohnepad"); C.pad = had; C.setup()
+	await fresh(3); main.play_time = 2820.0
+	main.views[0].hangar.set_tab(3); main.views[1].hangar.set_tab(2); await wait(0.1)
+	await tap("p0_menu"); await wait(0.3); await shot("q4_pause")
+	main.save_game(); main._keep_backup(); main.play_time = 60.0; main.save_game(); main.play_time = 2820.0
+	main.write_save(main.slot_path(1))
+	m.open("neu"); await wait(0.2); await shot("q5_neu_pause")
+	m.open("speichern"); await wait(0.2); await shot("q6_speichern")
+	m.open("laden"); await wait(0.2); await shot("q7_laden")
+	m.open("pause", "Controller getrennt: wieder einschalten und weiterspielen"); await wait(0.2); await shot("q4_pause_hinweis")
+	main.resume(); await wait(0.2)
+	for w in [1, 4, 9]:
+		await fresh(w, false); var camp = main.camp
+		for i in 2: rich(camp.progs[i])
+		camp.progs[1].levels = {"rampe": 1, "tank_m": 1}; main.draft.open()
+		var first: int = camp.picker(); await wait(0.6); await shot("r%d_wahl_a" % w)
+		await tap("p%d_ok" % first); await wait(0.6); await shot("r%d_wahl_b" % w)
+		await tap("p%d_down" % (1 - first)); await tap("p%d_ok" % (1 - first)); await wait(0.6); await shot("r%d_wahl_c" % w)
+		if w == 9:
+			for k in 2: camp.pick(camp.picker(), "")
+			main.draft._next()
+		while camp.picker() >= 0: camp.pick(camp.picker(), camp.weekly(-1)[0]["id"])
+		if camp.draft["stage"] != "gebote": continue
+		main.draft._next(); await wait(0.4); await tap("p0_right"); await tap("p1_right"); await tap("p1_left"); await tap("p1_left"); await wait(0.1); await shot("r%d_gebote" % w)
+		Input.action_press("p1_ok"); await wait(0.1); await shot("r%d_gebote_zeigen" % w); Input.action_release("p1_ok"); await process_frame
+		main.draft.finish_bids(0); await wait(0.1); await shot("r%d_warten" % w)
+		main.draft.finish_bids(1); await wait(1.3); await shot("r%d_ergebnis" % w)
+
+## Bildzeit auf Titelbild, Pause, Steuerung und Vergabe. Dazu aufeinanderfolgende Titelbilder: Nichts darf springen.
+func bildzeit_menues() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	await wait(1.5)
+	var last: Image; var most := 0.0; var jump := 0
+	for k in 30:
+		await RenderingServer.frame_post_draw
+		var img := root.get_texture().get_image(); img.convert(Image.FORMAT_RGB8)
+		if last != null:
+			var m := img.compute_image_metrics(last, true)
+			most = maxf(most, m["mean"]); jump = maxi(jump, int(m["max"]))
+		last = img
+	print("Titelbild, 30 Bilder nacheinander: mittlerer Unterschied höchstens %.4f von 255, größter Sprung eines Punktes %d" % [most, jump])
+	for page in ["titel", "pause", "neu", "steuerung", "Wahl", "Gebote", "Ergebnis"]:
+		if page == "pause": await fresh(9); main.pause_game()
+		elif page == "Wahl": await fresh(9, false)
+		elif page == "Gebote":
+			while main.camp.picker() >= 0: main.camp.pick(main.camp.picker(), main.camp.weekly(-1)[0]["id"])
+			main.draft._next()
+		elif page == "Ergebnis":
+			for p in 2: main.draft.finish_bids(p)
+		if page in ["neu", "steuerung"]: main.menu.open(page)
+		await wait(0.5)
+		var all: Array = []; var t := Time.get_ticks_usec(); var spent := 0
+		while spent < 2500000:
+			await process_frame
+			var now := Time.get_ticks_usec(); all.append((now - t) / 1000.0); spent += now - t; t = now
+		report_times(page, all)
+
+## Seltene Zustände für den Rundgang: Wochenende ohne Auktion, Hinweise für Anfänger, Fehlermeldungen, Simulator, Sieg für beide.
+func seltenes() -> void:
+	await fresh(1); await shot("s01_anfang")
+	for v in main.views: v.hangar.set_tab(3)
+	await wait(0.1); await shot("s02_markt_woche1")
+	for v in main.views: v.hangar.set_tab(4)
+	await wait(0.1); await shot("s03_schmiede_leer")
+	for v in main.views: v.hangar.set_tab(1); v.hangar.lab_cursor = 3
+	await tap("p0_ok"); await tap("p1_ok"); await wait(0.1); await shot("s04_zu_wenig_geld")
+	for v in main.views: v.hangar.set_tab(0); v.prog.stack = ["kapsel", "tank_m"]; v.reset()
+	await wait(0.1); await tap("p0_start"); await tap("p1_start"); await wait(0.1); await shot("s05_kein_triebwerk")
+	await fresh(1); main.camp.skip_week(0); await wait(0.3); await shot("s06_woche_vorbei")
+	await tap("p0_start"); await tap("p0_start"); await wait(0.4); await shot("s07_simulator")
+	await tap("p0_ok"); await wait(2.0); await shot("s08_simulator_flug")
+	await fresh(1); main.camp.skip_week(0); main.camp.skip_week(1); await wait(0.6)
+	while not main.report_view.done(): await process_frame
+	await wait(0.4); await shot("s09_bericht_ohne_gebote")
+	for p in 2:
+		await fresh(6); main.camp.winner = p; await wait(3.0); await shot("s1%d_sieg" % p)
