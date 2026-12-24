@@ -100,7 +100,7 @@ func _check(c: Dictionary, ship: Ship, dt: float) -> bool:
 		"land": return ship.flags.has("moon") and (c["id"] != "moon" or ship.crewed() and not done.has("s_probe"))
 		"spot": return ship.outcome == "recovered" and absf(ship.ground_pos() - c["pos"]) <= c["radius"]
 		"tour": return ship.max_alt >= c["alt"] and ship.crewed()
-	return false
+	return ship.challenges.values().any(func(h) -> bool: return h.fulfils(ship, c))
 
 
 ## Satellit aussetzen. Gibt eine Meldung zurück.

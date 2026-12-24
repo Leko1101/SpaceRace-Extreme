@@ -85,6 +85,17 @@ Die Datei `scripts/projects/NAME.gd` gibt es für alle geplanten Projekte schon,
 
 Ein weiterer Eintrag am Ende von `LIST` in `scripts/bodies.gd` und eine Konstante mit seiner Nummer darüber. Die Reihenfolge bleibt, weil Spielstände die Nummern speichern. Farben kommen als neue Namen nach `scripts/style.gd`. Wer wissen will, ob ein Körper Luft hat oder fest ist, fragt die Tabelle und vergleicht nie die Nummer.
 
+### Eine Flugherausforderung
+
+Die Datei `scripts/challenges/NAME.gd` gibt es für alle geplanten Herausforderungen schon, sie ist nur noch leer. Muster sind `docking.gd` (übernimmt den ganzen Flug) und `moonbase.gd` (Gelände, Ansagen, Landung). `tests/attrappen/sturm.gd` benutzt jede Funktion einmal.
+
+1. Nur die Funktionen aus `scripts/challenges/challenge.gd` überschreiben, die ihr braucht. Dort steht bei jeder, wann das Schiff sie fragt.
+2. Das Schiff kommt immer als `s` und wird nie gespeichert.
+3. Ein eigenes Anflugziel, etwa einen Ring in der Umlaufbahn, unter `GOALS` eintragen und in `begin()` freigeben. Zielwahl, Karte und Startfenster kennen es dann.
+4. Mit einem Bot prüfen, erst danach `READY` auf `true` stellen. Ab dann hat jedes Schiff sie dabei: `s.challenges["NAME"]`.
+
+`ship.gd`, `player_view.gd` und `mission.gd` bleiben dabei unverändert. Den schweren Teil fliegen immer die Spieler: hart, aber fair. Gerechnet wird nur in `step()`, `push()` und `check()`, weil die auch beim Vorspulen laufen.
+
 ### Eine Ware oder eine Kette
 
 Es bleibt bei drei Waren, mit Geld und Wissen sind das die fünf Vorräte. Ein Projekt macht eine Ware besser, statt eine neue einzuführen.
