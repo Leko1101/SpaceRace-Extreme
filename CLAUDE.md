@@ -78,10 +78,11 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 | `player_view.gd` | One screen half, switches between `hangar`, `flug` and `ergebnis`, starts and settles flights |
 | `hangar.gd` / `flight.gd` | Tab bar, calendar, messages and key help between flights / flight view, map and camera |
 | `tabs/` | One file per hangar tab with `step`, `draw`, `help` and `hint`, listed in `tabs/index.gd`. `sites.gd` holds all building sites and switches between them. `hangar.tabs["lab"]` reaches a tab |
-| `world.gd` / `craft.gd` | Sky, horizon, ground, moon and re-entry glow of the close view / station, wreck and rescue ship. Both draw on `flight`, before the rocket |
+| `world.gd` / `craft.gd` | Sky, horizon, ground, moon and re-entry glow of the close view / pictures of station modules, wreck and rescue ship. Both draw on `flight`, before the rocket |
 | `bodies.gd` | Table of celestial bodies. The views ask it (`has_air()`, `is_home()`, `"craters"`), never for a body number. Mars, asteroid and Sun are data only so far |
 | `textures.gd` | Clouds, craters, earth and moon map, computed once in a background thread. `biome()` gives the ground colour for the map and the flight |
 | `effects.gd` | Smoke, moon dust, explosion, second life ring, flag, landing title. Reads the flight, never changes it |
+| `scenes/` | One file per place in flight (station with docking, moon base, ...): drawing, camera, instruments, keys and answers to `ship.events`. The rules are in `challenges/` |
 | `hud.gd` | Flight display: instruments, contracts, messages, key help per flight phase. Draws on `flight.panel`, its own layer above the world |
 | `result.gd` / `report.gd` / `summary.gd` | Settlement after a flight / weekly report / team summary after week 12. The last two draw on `main.overlay` |
 | `messages.gd` | Queue of messages in flight and hangar: own successes first, waiting ones do not expire, news about the partner merged. Plain logic |

@@ -79,6 +79,12 @@ func _draw_head(size: Vector2) -> void:
 			title = "Flug abgebrochen"
 			col = Style.DIM.lightened(0.3)
 			kind = "stopp"
+	for sc in view.flight.scenes:
+		var own: Array = sc.title(ship)
+		if not own.is_empty():
+			title = own[0]
+			col = own[1]
+			kind = own[2]
 	var px := Style.LARGE if W.text_width(title, Style.LARGE) < size.x - 90.0 else 22
 	var w := W.text_width(title, px)
 	var x := (size.x - w) * 0.5 + 16.0

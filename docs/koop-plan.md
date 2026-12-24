@@ -100,6 +100,10 @@ Die Datei `scripts/challenges/NAME.gd` gibt es für alle geplanten Herausforderu
 
 `ship.gd`, `player_view.gd` und `mission.gd` bleiben dabei unverändert. Den schweren Teil fliegen immer die Spieler: hart, aber fair. Gerechnet wird nur in `step()`, `push()` und `check()`, weil die auch beim Vorspulen laufen.
 
+### Einen Ort im Flug
+
+Was eine Herausforderung zeigt, steht in `scripts/scenes/NAME.gd`: Boden, Bauwerke, Kamera, Instrumente, Tastenhilfe, eigene Tasten, Meldungen zu `ship.events`, Überschrift der Abrechnung und das Zeichen einer neuen Auftragsart. Nur überschreiben, was ihr braucht, bei jeder Funktion in `scene.gd` steht, wann sie dran ist. Gerechnet wird dort nichts, was den Flug entscheidet. Einen Auftrag, den man im All erfüllt, kennzeichnet `"space": true`. Muster: `station.gd` und `tests/attrappen/ort.gd`.
+
 ### Eine Ware oder eine Kette
 
 Es bleibt bei drei Waren, mit Geld und Wissen sind das die fünf Vorräte. Ein Projekt macht eine Ware besser, statt eine neue einzuführen.

@@ -33,6 +33,8 @@ var alt := 0.0
 var turn := 0.0                     # Ort als Winkel ab der Rampe im Uhrzeigersinn
 var arc := 0.0                      # derselbe Ort in Metern
 var body := 0
+var relief: Array = []               # Orte mit Hügeln und Gruben in der Nähe, siehe scenes/scene.gd
+var flown: Ship                     # das Schiff, das gerade gezeichnet wird
 var place: Dictionary = Bodies.LIST[0]
 var airy := true                    # hat dieser Himmelskörper Luft?
 var radius := 100000.0
@@ -490,7 +492,9 @@ func disc(pos: Vector2, r: float, tex: Texture2D, col := Color.WHITE) -> void:
 
 ## Boden unter der Rakete. Die Oberkante ist genau die Linie, auf der man landet.
 func draw_ground(ship: Ship, c: Vector2, camr: float, top: float, s: float) -> void:
-	if top >= h + 40.0:
+	relief = flight.scenes.filter(func(sc) -> bool: return sc.rough(ship))
+	flown = ship
+	if top >= h + 40.0 and relief.is_empty():
 		return
 	var ground: Color = Tex.biome(turn).darkened(0.35 * storm) if place["biome"] else place["ground"]
 	var half := w / s * 0.5
@@ -505,7 +509,11 @@ func draw_ground(ship: Ship, c: Vector2, camr: float, top: float, s: float) -> v
 		rows[1].append(y + 3.0)
 		rows[2].append(y + 90.0)
 		rows[3].append(maxf(h, y + 90.0) + 300.0)
-	_grid(xs, rows, [ground.lightened(0.28), ground.lightened(0.04), ground.darkened(0.14), ground.darkened(0.4)])
+	var tones := [ground.lightened(0.28), ground.lightened(0.04), ground.darkened(0.14), ground.darkened(0.4)]
+	if relief.is_empty():
+		_grid(xs, rows, tones)
+	else:
+		_draw_rough(c, camr, s, tones)
 	if place["craters"]:
 		for tier in 5:
 			_draw_craters(14.0 * pow(4.5, tier), top, s, tier)
@@ -514,6 +522,34 @@ func draw_ground(ship: Ship, c: Vector2, camr: float, top: float, s: float) -> v
 			_draw_patches(18.0 * pow(5.0, tier), top, s, tier, ground)
 		_draw_trees(top, s)
 		_draw_pad(top, s)
+
+
+## Höhe und Helligkeit des Bodens, off Meter rechts vom Schiff, aus den Orten, die hier Gelände haben.
+func _rise(off: float) -> float:
+	return relief.reduce(func(sum: float, sc) -> float: return sum + sc.height(flown, off), 0.0)
+
+
+func _light(off: float) -> float:
+	return relief.reduce(func(dim: float, sc) -> float: return dim * sc.light(flown, off), 1.0)
+
+
+## Boden mit Hügeln und Gruben: alle vier Pixel eine Stelle, jede so hell, wie der Ort sagt.
+func _draw_rough(c: Vector2, camr: float, s: float, tones: Array) -> void:
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for i in ceili(w / 4.0) + 1:
+		var x := i * 4.0
+		var off := (x - c.x) / s
+		var y := c.y + (camr - (radius + _rise(off)) * cos(clampf(off / radius, -1.2, 1.2))) * s
+		var lit := _light(off)
+		for k in 4:
+			pts.append(Vector2(x, [y, y + 3.0, y + 90.0, maxf(h, y + 90.0) + 300.0][k]))
+			cols.append(Color((tones[k] as Color).darkened(1.0 - lit), 1.0))
+			if i > 0 and k > 0:
+				var n := i * 4 + k
+				idx.append_array([n - 5, n - 4, n, n - 5, n, n - 1])
+	RenderingServer.canvas_item_add_triangle_array(flight.get_canvas_item(), idx, pts, cols)
 
 
 func _cells(size: float) -> Array:
@@ -535,7 +571,15 @@ func _draw_craters(size: float, top: float, s: float, tier: int) -> void:
 		var tall := wide * 0.24
 		var x: float = w * 0.5 + (i + 0.6 * ((r >> 8) % 100) / 100.0 - at) * grid[1] * s
 		var y := top + tall * 0.62 + 3.0 + ((r >> 16) % 100) / 100.0 * minf(grid[1] * s * 0.5, 110.0)
-		flight.draw_texture_rect_region(Tex.sheet(), Rect2(x - wide * 0.5, y - tall * 0.5, wide, tall), Tex.CRATER, Color(1, 1, 1, a))
+		var lit := 1.0
+		if not relief.is_empty():
+			var off := (x - w * 0.5) / s
+			y -= _rise(off) * s
+			lit = _light(off)
+			# An Kanten und steilen Hängen hinge ein Krater in der Luft
+			if absf(_rise(off - wide * 0.5 / s) - _rise(off + wide * 0.5 / s)) * s > tall:
+				continue
+		flight.draw_texture_rect_region(Tex.sheet(), Rect2(x - wide * 0.5, y - tall * 0.5, wide, tall), Tex.CRATER, Color(1, 1, 1, a * lit))
 
 
 func _draw_patches(size: float, top: float, s: float, tier: int, ground: Color) -> void:

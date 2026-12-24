@@ -22,7 +22,6 @@ const HELP := {
 	"aufstieg": [["turn", "Drehen"], ["thr", "Schub"], ["ok", "Stufe, Schirm"], ["map", "Karte"]],
 	"all": [["map", "Karte"], ["skip", "Vorspulen"], ["hold", "halten: Zeitraffer"], ["target", "Ziel"], ["sas", "Lagehilfe"]],
 	"docken": [["sas", "Lagehilfe"], ["thr", "Schub"], ["turn", "Drehen"], ["target", "Ziel"], ["zoom", "Zoom"]],
-	"andocken": [["thr", "vor, zurück"], ["turn", "drehen"], ["hold", "halten und drehen: seitlich schieben"], ["sas", "mitdrehen"], ["zoom", "Zoom"]],
 	"abstieg": [["ok", "Stufe, Schirm"], ["turn", "Drehen"], ["thr", "Schub"]],
 	"mond": [["thr", "Bremsen"], ["turn", "Drehen"], ["sas", "Lagehilfe"], ["zoom", "Zoom"]],
 	"karte": [["map", "zurück"], ["target", "Ziel"], ["zoom", "Zoom"], ["pan", "Verschieben"]],
@@ -70,10 +69,14 @@ func toggle_help() -> void:
 func _phase(ship: Ship) -> String:
 	if not ship.ignited:
 		return "rampe"
-	if ship.docking != null:
-		return "andocken"
+	for sc in flight.scenes:
+		if sc.owns(ship) and sc.phase(ship) != "":
+			return sc.phase(ship)
 	if flight.show_map:
 		return "karte"
+	for sc in flight.scenes:
+		if sc.phase(ship) != "":
+			return sc.phase(ship)
 	if not Bodies.is_home(ship.body):
 		return "mond"
 	if docking(ship):
@@ -83,9 +86,17 @@ func _phase(ship: Ship) -> String:
 	return "aufstieg" if ship.vertical_speed() >= 0.0 or ship.thrust_now > 0.0 else "abstieg"
 
 
+## Tasten einer Phase, auch der eigenen eines Ortes.
+func help_of(name: String) -> Array:
+	for sc in flight.scenes:
+		if sc.help().has(name):
+			return sc.help()[name]
+	return HELP[name]
+
+
 ## Nah genug an Station, Wrack oder Notruf, dass die Mitte ganz frei bleiben soll.
 func docking(ship: Ship) -> bool:
-	if ship.docking != null:
+	if flight.stage() != null:
 		return true
 	if not Bodies.is_home(ship.body) or ship.target == "mond" or ship.in_atmosphere():
 		return false
@@ -104,7 +115,7 @@ func draw() -> void:
 		_draw_contracts(ship, small)
 	if flight.show_map:
 		_draw_course(ship)
-	if ship.docking == null:
+	if flight.stage() == null:
 		_draw_orbit(ship)
 	if Bodies.is_home(ship.body) and ship.altitude() < 60000.0 and not flight.show_map and ship.outcome == "":
 		_draw_spots(ship)
@@ -128,12 +139,11 @@ func _draw_strip(ship: Ship) -> void:
 	W.text(ci, Vector2(12, 67), "%d Stufe%s" % [ship.segs.size(), "" if ship.segs.size() == 1 else "n"], Style.SMALL, Style.DIM)
 	var x0 := 136.0
 	var col := (width - x0 - 12.0) / 3.0
-	if ship.docking != null:
-		_draw_dock_strip(ship.docking, x0, col)
+	if flight.scenes.any(func(sc) -> bool: return sc.strip(ship, x0, col)):
 		return
 	var vs := ship.vertical_speed()
-	var falling := vs < -6.0 and ship.altitude() < 3000.0 and ship.chute_open < 0.5
-	_value(x0, "Höhe", view.dist(maxf(0.0, ship.altitude())))
+	var falling := vs < -6.0 and ship.clearance() < 3000.0 and ship.chute_open < 0.5
+	_value(x0, "Höhe", view.dist(maxf(0.0, ship.clearance())))
 	W.text(ci, Vector2(x0, 67), "%s %.1f m/s" % ["sinkt" if vs < -0.05 else "steigt", absf(vs)], Style.SMALL, Style.BAD if falling else Style.DIM)
 	_value(x0 + col, "Tempo", "%d m/s" % int(ship.speed()))
 	W.text(ci, Vector2(x0 + col, 67), "Schub", Style.SMALL, Style.DIM)
@@ -142,35 +152,6 @@ func _draw_strip(ship: Ship) -> void:
 	var fuel: float = Parts.seg_fuel(seg) / maxf(seg["fuel_max"] + (seg["side_max"] if seg["sides"] > 0 else 0.0), 0.001)
 	_value(x0 + 2.0 * col, "Treibstoff", "%d %%" % ceili(fuel * 100.0), Style.TEXT if fuel > 0.25 else Style.BAD)
 	W.bar(ci, Rect2(x0 + 2.0 * col, 58, col, 10), fuel, Style.GOOD if fuel > 0.25 else Style.BAD)
-
-
-## Beim Andocken zählen nur Abstand, Tempo und Schubgas.
-func _draw_dock_strip(d: Ship.Docking, x0: float, col: float) -> void:
-	var r := d.reading()
-	_value(x0, "Abstand", "%.1f m" % r["far"])
-	W.text(ci, Vector2(x0, 67), "%s %.1f m/s" % ["näher mit" if r["closing"] >= 0.0 else "weg mit", absf(r["closing"])], Style.SMALL, Style.DIM)
-	_value(x0 + col, "Tempo", "%.1f m/s" % r["speed"], Style.GOOD if r["speed"] <= Ship.Docking.SPEED else (Style.BAD if r["speed"] > Ship.Docking.CRASH else Style.TEXT))
-	W.text(ci, Vector2(x0 + col, 67), "Station dreht %.1f°/s" % absf(rad_to_deg(d.spin)) if d.spin != 0.0 else "Station steht still", Style.SMALL, Style.DIM)
-	var gas := d.gas / Ship.Docking.GAS
-	_value(x0 + 2.0 * col, "Schubgas", "%d %%" % ceili(gas * 100.0) if gas > 0.0 else "Reserve", Style.TEXT if gas > 0.2 else Style.BAD)
-	W.bar(ci, Rect2(x0 + 2.0 * col, 58, col, 10), gas, Style.GOOD if gas > 0.2 else Style.BAD)
-
-
-## Die drei Bedingungen fürs Andocken, jede mit Haken, sobald sie stimmt.
-func _draw_dock_checks(d: Ship.Docking) -> void:
-	var r := d.reading()
-	var list := [
-		["Versatz %.1f m" % absf(r["off"]), "höchstens %.1f" % 1.0, absf(r["off"]) <= 1.0],
-		["Tempo %.1f m/s" % r["speed"], "höchstens %.1f" % Ship.Docking.SPEED, r["speed"] <= Ship.Docking.SPEED],
-		["Schief %d°" % roundi(absf(r["tilt"])), "höchstens %d" % int(Ship.Docking.ANGLE), absf(r["tilt"]) <= Ship.Docking.ANGLE]]
-	var all: bool = list.all(func(k: Array) -> bool: return k[2])
-	var box := _row(52.0, minf(480.0, flight.size.x - 2.0 * G), Style.GOOD if all else Color(1, 1, 1, 0.08), 2.0 if all else 1.0)
-	for i in 3:
-		var x := box.position.x + 10.0 + i * (box.size.x - 10.0) / 3.0
-		var col: Color = Style.GOOD if list[i][2] else Style.TEXT
-		W.mark(ci, Vector2(x + 6.0, box.position.y + 18.0), "fertig" if list[i][2] else "offen")
-		W.text(ci, Vector2(x + 18.0, box.position.y + 23.0), list[i][0], Style.SMALL, col)
-		W.text(ci, Vector2(x + 18.0, box.position.y + 42.0), list[i][1], Style.SMALL, Style.DIM)
 
 
 ## Zustand eines Auftrags für die Anzeige. Der Haken aus mission.gd heißt nur, dass die Flugbedingung erfüllt ist:
@@ -270,6 +251,8 @@ func _draw_orbit(ship: Ship) -> void:
 		gas_max += g["gas_max"]
 	if gas_max > 0.0 and space:
 		rows.append(["Düsen", "%d %%" % ceili(gas / gas_max * 100.0), Style.TEXT])
+	for sc in flight.scenes:
+		rows.append_array(sc.rows(ship))
 	var width: float = flight.size.x * 0.5 - G * 1.5
 	var r := Rect2(flight.size.x * 0.5 + G * 0.5, right_y, width, 8.0 + 20.0 * ceili(rows.size() / 2.0))
 	W.field(ci, r)
@@ -355,8 +338,8 @@ func _draw_bottom(ship: Ship) -> void:
 	if hint[1] != "":
 		_prompt(hint[0], hint[1], Style.MEDIUM, 32.0)
 
-	if ship.docking != null:
-		_draw_dock_checks(ship.docking)
+	for sc in flight.scenes:
+		sc.bottom(ship)
 	var plan := ship.dock_plan()
 	if plan.is_empty():
 		plan = ship.nav_plan()
@@ -394,7 +377,7 @@ func _draw_help(ship: Ship, l: Dictionary) -> void:
 		W.field(ci, r)
 		W.keys(ci, r.position + Vector2(8, 4), [[l["help"], "Hilfe"]], [Vector2.ZERO], 1.0, Controls.on_pad(view.player))
 		return
-	var entries: Array = HELP["alle" if help_all else phase].filter(func(e: Array) -> bool:
+	var entries: Array = help_of("alle" if help_all else phase).filter(func(e: Array) -> bool:
 		return help_all or e[0] != "sas" or ship.has_computer())
 	entries = entries.map(func(e: Array) -> Array: return [l[e[0]], e[1]])
 	var width: float = flight.size.x - 2.0 * G
@@ -409,8 +392,10 @@ func _draw_help(ship: Ship, l: Dictionary) -> void:
 
 ## Was gerade zu tun ist: [Taste oder "", Text]
 func _hint(ship: Ship, l: Dictionary) -> Array:
-	if ship.docking != null:
-		return ["", "Bringt das Modul langsam in den Rahmen"]
+	for sc in flight.scenes:
+		var own: Array = sc.hint(ship, l)
+		if not own.is_empty():
+			return own
 	if ship.finishing:
 		return ["", "Flug wird abgeschlossen ..."]
 	if ship.skip_left > 0.0:
@@ -454,13 +439,13 @@ func _draw_heat(ship: Ship) -> void:
 
 ## Wie viel der Resthöhe der Bremsweg bei Vollgas braucht. -1, wenn es nichts zu bremsen gibt.
 func _brake_need(ship: Ship) -> float:
-	if ship.vertical_speed() > -3.0 or ship.altitude() > (3000.0 if Bodies.has_air(ship.body) else 30000.0) or ship.chute_open > 0.0 or ship.delta_v() < 1.0 or ship.outcome != "":
+	if ship.vertical_speed() > -3.0 or ship.clearance() > (3000.0 if Bodies.has_air(ship.body) else 30000.0) or ship.chute_open > 0.0 or ship.delta_v() < 1.0 or ship.outcome != "":
 		return -1.0
 	var out := Parts.engine_output(ship.bottom(), ship.levels, ship.air())
 	var a: float = out[0] / Parts.total_mass(ship.segs) - ship.local_gravity()
 	if a <= 0.1:
 		return -1.0
-	return ship.speed() * ship.speed() / (2.0 * a) / maxf(ship.altitude(), 1.0)
+	return ship.speed() * ship.speed() / (2.0 * a) / maxf(ship.clearance(), 1.0)
 
 
 func _draw_brake(ship: Ship) -> void:
