@@ -38,6 +38,33 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 
 **Protect the real save.** The game and `tests/ui.gd` write to `user://` (`~/.local/share/godot/app_userdata/Bau und Start/`), which holds the players' campaign, save slots and playtest recordings. Set `XDG_DATA_HOME` to a temporary folder for any automated run that loads the main scene.
 
+## Working in parallel (Gitflow)
+
+Several agents work on this repository at the same time. The remote is `Leko1101/SpaceRace-Extreme` on GitHub.
+
+| Branch | Purpose | Starts from | Merges into |
+|---|---|---|---|
+| `main` | Released, playable versions, tagged `vX.Y.Z` | | |
+| `develop` | Integration, default branch | | |
+| `feature/<topic>`, `fix/<topic>` | One task | `develop` | `develop`, squash |
+| `release/<version>` | Last fixes before a release | `develop` | `main`, then `main` back into `develop`, both as merge commits |
+| `hotfix/<topic>` | Urgent fix to a release | `main` | `main`, then `main` back into `develop`, both as merge commits |
+
+- **One task, one branch, one worktree.** Never edit, commit or switch branches in the main folder: Tom plays from it and other agents read it.
+
+  ```bash
+  git fetch origin
+  git worktree add --no-track -b feature/<topic> .claude/worktrees/<topic> origin/develop
+  cd .claude/worktrees/<topic> && godot --headless --path . --import
+  ```
+
+- **Look before you start.** `gh pr list` and `git worktree list` show what others are changing. `campaign.gd`, `hangar.gd` and `flight.gd` are touched by almost everything, so do not have two agents change the same rules at once. Say so in the pull request if yours overlaps another.
+- **Never push to `main` or `develop`.** They change only through pull requests with all four checks (`logik`, `hangar`, `hoehepunkte`, `menues`) green. GitHub does not enforce this on the free plan, so only the local hook blocks it. Install it once per clone, it then covers all worktrees: `install .githooks/pre-push "$(git rev-parse --git-common-dir)/hooks/"`. Do not bypass it with `--no-verify`, and never merge with a red or missing check.
+- **Keep pull requests small and current.** Before merging, run `git fetch origin && git merge origin/develop`, resolve conflicts in your own branch and test again. Merge into `develop` or `main` only when Tom has asked for it.
+- **Clean up only your own work.** Remove your worktree and branch after the merge. Leave those of others alone, even if they look finished.
+- `tests/ci.sh logik` and `tests/ci.sh oberflaeche` run the same tests as GitHub, without opening windows.
+- `.github/rulesets/` holds the branch rules for GitHub. They are not active: GitHub offers them for private repositories only from the Pro plan. After an upgrade, import both files in the repository settings.
+
 ## Reading test results
 
 - `check.sh` always exits 0. No output means no errors. It does not cover `tests/`.
