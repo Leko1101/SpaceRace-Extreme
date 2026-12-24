@@ -7,11 +7,16 @@ Aufruf:  python3 tools/auswertung.py            (neueste Sitzung)
 """
 import json
 import os
+import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-FOLDER = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "godot/app_userdata/SpaceRace Koop Werkstatt/playtest"
+ROOT = Path(__file__).resolve().parent.parent
+# Der Name bestimmt den Speicherordner. Eine override.cfg nur auf diesem Rechner geht vor, wie im Spiel selbst.
+NAME = next(m[1] for f in ("override.cfg", "project.godot") if (ROOT / f).exists()
+            for m in [re.search(r'^config/name="(.*)"$', (ROOT / f).read_text(encoding="utf-8"), re.M)] if m)
+FOLDER = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "godot/app_userdata" / NAME / "playtest"
 
 
 def load(paths):
