@@ -39,7 +39,7 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 
 ## Working in parallel (Gitflow)
 
-Several agents work on this repository at the same time. The remote is `tom-heidenreich/SpaceRace-Extreme` on GitHub.
+Several agents work on this repository at the same time. The remote is `Leko1101/SpaceRace-Extreme` on GitHub.
 
 | Branch | Purpose | Starts from | Merges into |
 |---|---|---|---|
