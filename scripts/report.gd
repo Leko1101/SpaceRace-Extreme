@@ -66,37 +66,62 @@ func draw() -> void:
 	var report: Dictionary = main.report
 	var camp: Campaign = main.camp
 	ci.draw_rect(Rect2(Vector2.ZERO, s), Style.BACK_MENU)
-	_center(54, "Woche %d ist vorbei" % (camp.week - 1), 38)
-	for i in 2:
-		var x := s.x * 0.5 * i + 60.0
-		var w := s.x * 0.5 - 120.0
-		W.player_sign(ci, Vector2(x + 9.0, 89), 8.0, i)
-		W.text(ci, Vector2(x + 26.0, 96), "Spieler %d" % (i + 1), 22, Style.PLAYERS[i])
-		var y := 124.0
-		for l in report["players"][i]["lines"]:
-			W.text(ci, Vector2(x, y), l[0], 17, Style.DIM)
-			W.text(ci, Vector2(x, y), "+%d €" % l[1], 17, Style.GOOD, HORIZONTAL_ALIGNMENT_RIGHT, w)
-			y += 24.0
-		if report["players"][i]["wissen"] > 0:
-			W.text(ci, Vector2(x, y), "Station und Wissensaustausch", 17, Style.DIM)
-			W.text(ci, Vector2(x, y), "+%d Wissen" % report["players"][i]["wissen"], 17, Style.WISSEN, HORIZONTAL_ALIGNMENT_RIGHT, w)
-	if not report["auctions"].is_empty():
-		_center(268, "Schwarzmarkt: die Gebote werden aufgedeckt", 22, Style.GOLD)
-	for i in report["auctions"].size():
-		_draw_auction(report["auctions"][i], time - FIRST - STEP * i, Vector2(s.x * 0.5, 288.0 + ROW * i + CARD.y * 0.5))
-	var du: Dictionary = report["duel"]
-	var who: int = du["winner"]
-	_center(s.y - 206, "Duell %s:  %s  gegen  %s" % [Campaign.DUELS[du["kind"]]["name"], Campaign.duel_score(du, du["scores"][0]), Campaign.duel_score(du, du["scores"][1])], 18, Style.DUEL)
-	_center(s.y - 182, "Spieler %d gewinnt %d € und %d Wissen" % [who + 1, du["money"], du["wissen"]] if who >= 0 else "Kein Gewinner", 17, Style.PLAYERS[who] if who >= 0 else Style.DIM)
+	_center(52, "Woche %d ist vorbei" % (camp.week - 1), 38)
 	var ev: Array = []
 	for d in 7:
 		var e: String = camp.events.get((camp.week - 1) * 7 + d, "")
 		if e != "":
 			ev.append("%s %s: %s" % [Campaign.DAYS[d], Campaign.EVENTS[e]["name"], Campaign.EVENTS[e]["desc"]])
-	_center(s.y - 140, "Woche %d" % camp.week, 22)
+	var auctions: Array = report["auctions"]
+	var rows := 0
+	for p in report["players"]:
+		rows = maxi(rows, p["lines"].size() + int(p["wissen"] > 0))
+	# Vier Blöcke, der freie Platz verteilt sich gleichmäßig dazwischen. Die Höhen hängen nie an den Geboten.
+	var pitch: float = [ROW, ROW + 26.0, ROW + 12.0, ROW][mini(auctions.size(), 3)]
+	var heights := [48.0 + rows * 24.0, 30.0 + pitch * auctions.size(), 62.0, 34.0 + ev.size() * 24.0]
+	var space := clampf((s.y - 52.0 - 70.0 - heights.reduce(func(a: float, b: float) -> float: return a + b)) / heights.size(), 4.0, 60.0)
+	var y := 70.0
+	for i in 2:
+		var x := s.x * 0.5 * i + 60.0
+		var w := s.x * 0.5 - 120.0
+		W.card(ci, Rect2(x - 20.0, y, w + 40.0, heights[0]))
+		W.player_sign(ci, Vector2(x + 9.0, y + 19.0), 8.0, i)
+		W.text(ci, Vector2(x + 26.0, y + 27.0), "Spieler %d" % (i + 1), 22, Style.PLAYERS[i])
+		var at := y + 54.0
+		for l in report["players"][i]["lines"]:
+			W.text(ci, Vector2(x, at), l[0], 17, Style.DIM)
+			W.text(ci, Vector2(x, at), "+%d €" % l[1], 17, Style.GOOD, HORIZONTAL_ALIGNMENT_RIGHT, w)
+			at += 24.0
+		if report["players"][i]["wissen"] > 0:
+			W.text(ci, Vector2(x, at), "Station und Wissensaustausch", 17, Style.DIM)
+			W.text(ci, Vector2(x, at), "+%d Wissen" % report["players"][i]["wissen"], 17, Style.WISSEN, HORIZONTAL_ALIGNMENT_RIGHT, w)
+	y += heights[0] + space
+	_center(y + 18.0, _market_line(auctions), 22, Style.GOLD)
+	for i in auctions.size():
+		_draw_auction(auctions[i], time - FIRST - STEP * i, Vector2(s.x * 0.5, y + 30.0 + pitch * (i + 0.5)))
+	y += heights[1] + space
+	var du: Dictionary = report["duel"]
+	var who: int = du["winner"]
+	var box := Rect2(s.x * 0.5 - 520.0, y, 1040.0, heights[2])
+	ci.draw_rect(box, Style.DUEL_BACK)
+	ci.draw_rect(box.grow(-0.5), Style.DUEL_EDGE, false, 1.0)
+	Symbols.draw(ci, du["kind"], box.position + Vector2(34.0, heights[2] * 0.5), 12.0, Style.DUEL)
+	_center(y + 25.0, "Duell %s:  %s  gegen  %s" % [Campaign.DUELS[du["kind"]]["name"], Campaign.duel_score(du, du["scores"][0]), Campaign.duel_score(du, du["scores"][1])], 18, Style.DUEL)
+	_center(y + 49.0, "Spieler %d gewinnt %d € und %d Wissen" % [who + 1, du["money"], du["wissen"]] if who >= 0 else "Kein Gewinner", 17, Style.PLAYERS[who] if who >= 0 else Style.DIM)
+	y += heights[2] + space
+	_center(y + 20.0, "Woche %d" % camp.week, 22)
 	for i in ev.size():
-		_center(s.y - 112 + i * 24, ev[i], 17, Style.DIM)
+		_center(y + 48.0 + i * 24, ev[i], 17, Style.DIM)
 	keys(ci, s.y - 40.0, "weiter" if done() else "alles aufdecken")
+
+
+## Überschrift über dem Schwarzmarkt. Dass niemand geboten hat, steht erst da, wenn alles aufgedeckt ist.
+func _market_line(auctions: Array) -> String:
+	if auctions.is_empty():
+		return "Schwarzmarkt: diese Woche gab es keine Auktion"
+	if done() and auctions.all(func(a: Dictionary) -> bool: return int(a["bids"][0]) == 0 and int(a["bids"][1]) == 0):
+		return "Schwarzmarkt: diese Woche hat niemand geboten"
+	return "Schwarzmarkt: die Gebote werden aufgedeckt"
 
 
 ## Tasten beider Spieler mit derselben Aktion, mittig. y ist die Oberkante.
@@ -107,7 +132,7 @@ static func keys(ci: Control, y: float, what: String) -> void:
 	x += W.key(ci, Vector2(x, y), labels[0]) + 6.0
 	W.text(ci, Vector2(x, y + 16), "oder", Style.SMALL, Style.DIM)
 	x += W.text_width("oder", Style.SMALL) + 6.0
-	x += W.key(ci, Vector2(x, y), labels[1]) + 10.0
+	x += W.key(ci, Vector2(x, y), labels[1], 1.0, Controls.on_pad(1)) + 10.0
 	W.text(ci, Vector2(x, y + 17), what, Style.MEDIUM, Style.GOLD)
 
 
