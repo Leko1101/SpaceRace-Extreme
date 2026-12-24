@@ -12,6 +12,7 @@
 | Anbauen, kaufen | Leertaste | A |
 | Entfernen | X | X |
 | Verdoppeln, schmieden | F | Y |
+| Station: einzeichnen, Menü zum Modul | Leertaste, zurück mit X | A, zurück mit X |
 | Reiter wechseln | Q / E | LB / RB |
 | Bauplan wechseln | 1 / 2 | LT / RT |
 | **Rakete starten** | **Knopf STARTEN mit Leertaste, oder T** | **Knopf STARTEN mit A** (ganz nach unten gehen) |
@@ -30,6 +31,9 @@
 | Karte verschieben | Maus ziehen, mit Controller für Spieler 2 auch Pfeile | rechter Stick |
 | Ziel wechseln | Tab | R3 |
 | Satellit aussetzen | V | B |
+| **Modul andocken:** vor und zurück | W / S | RT / LT |
+| Modul andocken: seitlich schieben | C halten und A / D | LB halten und Stick |
+| Modul andocken: mit der Station mitdrehen (Flugcomputer 2) | Q | X |
 | Tastenhilfe zeigen oder ausblenden | H | L3 (linken Stick drücken) |
 | Flug beenden | R halten | View-Taste halten |
 
@@ -47,6 +51,13 @@
 - **Kalender:** Jeder Start, egal von wem, rückt den gemeinsamen Kalender einen Tag weiter. Die Woche endet, wenn beide keine Starts mehr haben oder sich fertig melden. Danach könnt ihr üben, das zählt nicht.
 - **Eine Welt:** Mond, Station, Wrack und eure Satelliten ziehen nach einer gemeinsamen Weltuhr ihre Bahn. Ein Flug beginnt dort, wo die Welt gerade steht. Ausgesetzte Satelliten bleiben an ihrem Ort, in der Farbe dessen, der sie ausgesetzt hat, und ihr seht sie beide auf der Karte und aus der Nähe.
 - **Beide gleichzeitig unterwegs:** Jeder fliegt in seiner eigenen Zeit, Vorspulen stört den anderen nicht. Was einmalig ist, etwa der Gestrandete im All, bekommt, wer zuerst da ist. Stürzt er ab, ist es wieder frei.
+- **Station:** Nach dem ersten Orbit wählt ihr in der Besprechung ein Bauprojekt: Forschung, Industrie oder Menschen. Seid ihr uneins, entscheidet, wer das Projekt leitet, das wechselt jedes Mal. Das Projekt sagt nur, was die Station können muss, wie sie aussieht, entscheidet ihr im Reiter **Station**.
+  - Einzeichnen kostet nichts und lässt sich jederzeit ändern. „Bauen“ kostet Geld (nach der Forschung „Fracht“) und macht aus dem Plan ein Teil für die Rakete.
+  - **Strom:** Fast alles braucht welchen, Solar liefert nur mit freiem Platz daneben. **Nachbarn:** Dock, Werk und Raffinerie stören Labor, Sternwarte und Wohnen, grüne Haken zeigen gute Nachbarn. **Gleichgewicht:** Bleibt der Punkt im Kreis um den Kern, dreht sich nichts. Sonst dreht sich die Station langsam, und das Andocken wird schwerer.
+  - Die Spalte „geplant“ zeigt jede Wirkung, bevor ihr bestätigt.
+- **Andocken:** Fliegt mit dem Modul bis auf 2 km und unter 15 m/s an die Station, dann beginnt der Anflug von Hand. Das Modul muss in den Rahmen: höchstens 1 m/s und 10° schief. Leichte Stöße prallen ab, über 4 m/s ist es ein Absturz. Ist das Schubgas leer, drücken die Düsen nur noch schwach. Flugcomputer 3 oder Bo an Bord zeigen eine Linie, steuern müsst ihr immer selbst. Wer keine Starts mehr hat, kann mit einem gebauten Modul üben.
+- **Frachtlinien:** Nach zwei Modulen von Hand könnt ihr am Kern eine Linie einrichten. Sie bringt zum Wochenende das nächste Modul für 250 € plus Modulpreis. Normale Fracht zur Station macht das nächste Modul halb so teuer. Ein verlorenes Modul kostet im Ersatz auch nur die Hälfte.
+- **Besatzung:** Am Anfang sucht ihr abwechselnd vier von acht Leuten aus. Im Reiter **Besatzung** teilt ihr jeden ein: bei einem von euch mitfliegen oder in einem Modul arbeiten. Ohne jemanden darin bringt ein Modul nur 40 %. Wer geflogen ist, zählt erst ab der nächsten Woche im Modul. Wer oft dasselbe macht, lernt dazu, ihr wählt eine von zwei Verbesserungen. Nach einem Absturz fällt die Person bis zum Ende der nächsten Woche aus. Gerettete bleiben bei euch.
 - **Ereignisse** gelten für den Starttag: Messe (+50 % Geld aus Aufträgen), Forschung (doppelt Wissen aus Aufträgen), Rabatt (Labor 25 % günstiger), Sturm (der Tag fällt aus).
 - **Meilensteine** wie der erste Orbit stehen immer offen und zählen einmal fürs Team. Die **Mondlandung** braucht vorher die Landeprobe (eine Sonde reicht) und einen eigenen Flug mit Kapsel. Danach geht das Spiel weiter.
 - **Markt:** feste Preise, was ihr kauft, haben beide. Ein Spezialteil gibt es nur einmal: Fliegt es gerade mit einem, muss der andere warten.
@@ -75,4 +86,8 @@ Was gekauft, geflogen und verdient wurde, zeichnet das Spiel selbst auf. Notiert
 - War immer klar, welcher Tag ist und wie viele Starts noch gehen?
 - Hat die Mondlandung gefeiert gewirkt, obwohl das Spiel danach weitergeht?
 - Hat der Flugcomputer beim Transfer und beim Docken geholfen?
+- War das Andocken schwer, aber fair? Wie viele Anläufe hat das erste Modul gebraucht?
+- Habt ihr über den Grundriss geredet oder hat einer allein gebaut?
+- Ist euch jemand aus der Besatzung ans Herz gewachsen, war jemand nutzlos?
+- Reichen die Wochen für Station und Mond, oder kommt eins zu kurz?
 - Welches Teil oder welcher Auftrag war unfair oder nutzlos?

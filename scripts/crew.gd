@@ -10,7 +10,7 @@ const PEOPLE := {
 	"bo": {"name": "Bo Nakamura", "role": "Lotse", "good": "Zeigt beim Andocken die beste Linie", "bad": "Redet ohne Pause: Labore neben seinem Modul bringen 25 % weniger, sein eigenes die Hälfte"},
 	"sanna": {"name": "Sanna Lind", "role": "Forscherin", "good": "Messungen bringen 50 % mehr Wissen, im Labor auch", "bad": "Arbeitet nur allein gut: Mit Kollegen nebenan die Hälfte"},
 	"kaya": {"name": "Kaya Demir", "role": "Geologin", "good": "Kennt sich mit Metall aus: das Werk bringt 40 % mehr", "bad": "Nimmt sich jede dritte Woche frei"},
-	"theo": {"name": "Theo Marek", "role": "Koch", "good": "Alle in den Modulen neben ihm schaffen 25 % mehr", "bad": "Verträgt keine harten Starts: über 4 g fällt er eine Woche aus"},
+	"theo": {"name": "Theo Marek", "role": "Koch", "good": "Alle in den Modulen neben ihm schaffen 25 % mehr", "bad": "Verträgt keine harten Starts: über 4 g fällt er eine Woche aus"},
 	"rosa": {"name": "Rosa Quispe", "role": "Ärztin", "good": "Auf der Station macht sie Verletzte sofort wieder fit", "bad": "Hat Flugangst: fliegt nur zur Arbeit, nie mit euch"},
 	"ines": {"name": "Ines Falk", "role": "Händlerin", "good": "Von der Station aus verhandelt sie: 30 % mehr Geld aus allen Modulen", "bad": "Gibt jede Woche 20 bis 60 € für Unsinn aus"},
 }
@@ -54,7 +54,7 @@ static func first_name(id: String) -> String:
 ## Warum jemand diese Woche ausfällt, "" wenn alles gut ist.
 func away(id: String, week: int) -> String:
 	if rest.get(id, 0) >= week:
-		return "erholt sich noch bis nächste Woche" if rest[id] > week else "erholt sich diese Woche"
+		return "fällt aus bis Woche %d" % rest[id] if rest[id] > week else "fällt diese Woche aus"
 	if id == "kaya" and week % 3 == 0:
 		return "hat diese Woche frei"
 	return ""

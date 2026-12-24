@@ -32,7 +32,7 @@ const CONTROLS := [
 		["Zoom rein, raus, auch im Flug", ["zoom_in", "zoom_out"], {"keys0": "Mausrad"}]]]],
 	[["Flug", [
 		["Schub mehr, weniger", ["thr_up", "thr_down"], {}], ["Drehen", ["left", "right"], {}], ["Zünden, nächste Stufe, Fallschirm", ["ok"], {}],
-		["Vorspulen, Flug abschließen", ["skip"], {}], ["Zeitraffer (halten)", ["hold"], {}], ["Lagehilfe", ["sas"], {}],
+		["Vorspulen, Flug abschließen", ["skip"], {}], ["Halten: Zeitraffer, Andocken seitlich", ["hold"], {}], ["Lagehilfe", ["sas"], {}],
 		["Ziel wechseln", ["target"], {}], ["Satellit aussetzen", ["payload"], {}], ["Tastenhilfe zeigen", ["help"], {}], ["Flug beenden (halten)", ["abort"], {}]]],
 	["Überall", [["Menü und Pause", ["menu"], {}]]]],
 ]

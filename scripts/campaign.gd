@@ -465,6 +465,8 @@ func toggle(player: int, id: String) -> bool:
 
 ## Stimmt dem Plan zu oder zieht die Zustimmung zurück. Stimmen beide zu, beginnt die Woche.
 func agree(player: int) -> bool:
+	if plan["stage"] != "planung":
+		return plan["stage"] == "fertig"
 	plan["ready"][player] = not plan["ready"][player]
 	if plan["ready"][0] and plan["ready"][1]:
 		plan["stage"] = "fertig"
@@ -690,8 +692,10 @@ func move_module(player: int, uid: String, at: Vector2i) -> String:
 	var problem := move_problem(uid, at)
 	if problem == "":
 		var m := team.station.find(uid)
+		var lie := team.station.angle_at(time)
 		m["x"] = at.x
 		m["y"] = at.y
+		team.station.hold_turn(lie, time)
 		log_events.append(["module_move", player, {"type": m["type"], "x": at.x, "y": at.y, "week": week}])
 		if m["state"] == "gebaut":
 			_check_project(player)
@@ -744,16 +748,20 @@ func module_aloft(player: int) -> String:
 
 
 ## Ein Modul ist angedockt, von Hand oder mit der Frachtlinie (player -1). Gibt die Meldung zurück.
-func dock_module(player: int, uid: String) -> String:
+## now ist die Weltzeit des Fluges, lie die Lage der Station in diesem Moment.
+func dock_module(player: int, uid: String, now := time, lie := INF) -> String:
 	var m := team.station.find(uid)
 	if m.is_empty() or m["state"] == "gebaut":
 		return ""
+	if lie == INF:
+		lie = team.station.angle_at(now)
 	m["state"] = "gebaut"
 	m["by"] = player
 	# Die Reihenfolge entscheidet, wer bei zu wenig Strom dunkel bleibt: zuletzt Angedocktes zuerst.
 	var list := team.station.modules
 	list.erase(m)
 	list.insert(team.station.built().size(), m)
+	team.station.hold_turn(lie, now)
 	_unload(uid)
 	if player >= 0:
 		team.station.manual += 1

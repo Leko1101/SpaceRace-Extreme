@@ -28,6 +28,7 @@ UI tests drive the real scene, so they need a display and open windows. `tests/a
 tests/alle.sh ORDNER "hangar klicks0" "hangar klicks1" "hangar klicks2" "hangar wege" "hangar wild" "hangar team" "hangar texte"
 tests/alle.sh ORDNER "hoehepunkte summen" "hoehepunkte viele" "hoehepunkte verfliegen" "hoehepunkte haelften zufall" "hoehepunkte eingaben" "hoehepunkte woche"
 tests/alle.sh ORDNER "menues wege" "menues neu" "menues rest" "menues verteilung"
+tests/alle.sh ORDNER "station besprechung" "station bauplatz" "station besatzung" "station andocken"   # people, editor, crew, both docking at once
 tests/alle.sh ORDNER "ui hangar" "ui flug" "ui menue" "ui vergabe"        # screenshots into ORDNER
 ```
 
@@ -69,6 +70,10 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 | `campaign.gd` | Rules of a run: shared calendar, world time, contracts, market, forge, lab, week end, save format |
 | `team.gd` | What belongs to both: money, science, research, special parts, satellites, station |
 | `progress.gd` | One player's blueprints, pins and statistics. Passes the shared values through from `team` |
+| `station.gd` | Module grid of the team's station: placing rules, `measure()` for power, neighbours, balance and yields, building projects, approach side of a module |
+| `crew.gd` | The eight people: strengths, quirks, jobs, absences, experience |
+| `docking.gd` | Last metres to the station by hand, own small simulation around the core. `ship.docking` holds it while it runs |
+| `yard.gd` / `roster.gd` / `kickoff.gd` | Hangar tab "Station" / hangar tab "Besatzung" / picking people and the project before the contracts, draws on `draft` |
 | `parts.gd` | Data: parts catalogue, research costs, milestones, stage maths |
 | `market.gd` | Special parts with rarity tiers and traits |
 | `advisor.gd` | Estimates from Δv whether the team's tech can do a contract |
@@ -76,9 +81,15 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 | `controls.gd` | Input map for both players and the key labels shown in the UI |
 | `art.gd`, `sfx.gd`, `telemetry.gd` | Rocket drawing, generated sounds, playtest log (JSON lines) |
 
-`ship`, `mission`, `campaign`, `team`, `progress`, `parts`, `market` and `advisor` are plain `RefCounted` logic with no nodes or drawing. Keep them that way, because the bots and the economy simulation run on them headless.
+`ship`, `mission`, `campaign`, `team`, `progress`, `parts`, `market`, `advisor`, `station`, `crew` and `docking` are plain `RefCounted` logic with no nodes or drawing. Keep them that way, because the bots and the economy simulation run on them headless.
 
 ## Things that are easy to break
+
+- **Station layout.** `Station.measure(list, staff, crew)` is the only place that knows what a layout does. Without `crew` it counts an average worker everywhere, that is what the project goals use. The preview in `yard.gd` calls it with a changed list, so nothing may be computed elsewhere.
+- **Module states.** `plan` → `bereit` (built, registered in `Parts.special` under its uid with base `modul`, flies as payload) → `gebaut` (docked). All changes go through `campaign.gd`, because the partner may be approaching a module: `move_problem()` protects that approach.
+- **Station attitude.** It is `phase + spin * world time`. Every change of the built modules must keep the attitude with `hold_turn()`, otherwise the station jumps for the player who is docking. A running approach asks `berth` again four times per second.
+- **Docking by hand.** `docking.gd` works in metres around the core with y up. While `ship.docking` is set, orbits, autopilot, skip and map are off and `up_angle()` stands still. Computer levels and Bo only show, they never steer. `t_andocken` and `t_lieferung` fly it with the same three inputs a player has.
+- **Monday stages.** `plan["stage"]` goes `leute`, `projekt`, `planung`, `fertig`. Tests that need a running week call `Campaign.decide()` before `agree()`.
 
 - **One world clock.** `campaign.time` is world time in seconds. A flight gets `ship.epoch` at launch, `ship.now()` is its world time, `ship.t` only the time since launch. Positions of the moon, the station and everything else in space come from `now()`, never from `t` alone. Flights run side by side and move the clock forward when they land (the later one wins). Joint manoeuvres on a shared clock do not exist yet, they would only need both ships to have the same `now()`.
 - **Things that exist only once** go through `campaign.claim(player, what)`, which the flight reaches as `ship.claim`. The first to arrive holds it until landing, the other gets `false`. After a crash it is free again. `bots.gd -- welt` checks it.
@@ -100,7 +111,7 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 - **Menus.** The pause page covers everything. "Neues Spiel" never overwrites a save without the question, and the cursor starts on "Abbrechen". `tests/menues.gd` checks both. Desktops send mouse events for a resting pointer when a window opens or closes, so only real movement (`NUDGE`) or a click may move the cursor.
 - **Controls page.** `Menu.CONTROLS` lists actions, the key names come from `Controls.names()`, so they follow the real bindings. The short names in hangar, flight and result come from the same place through `Controls.labels()`, `Controls.SHORT` only lists the actions. Pass `Controls.on_pad(player)` when drawing a key: only pad buttons are round. `tests/menues.gd` checks both.
 - **Input.** Read it through `Controls` or `view.pressed()`, which ignores the key press that caused a view change. New actions need keys for both players, a pad binding and labels.
-- **Balance.** After changing costs, rewards or parts, run `wirtschaft.gd` for all three skills and compare. Baseline (72 flights): "partie" moon landing week 8, all research week 11, "mensch" moon week 10. The only real measurement is 44 flights in 122 minutes of the competitive game.
+- **Balance.** After changing costs, rewards or parts, run `wirtschaft.gd` for all three skills and compare. Baseline (72 flights): "partie" moon landing week 9, first station project week 6, "mensch" moon week 10 and a project in fewer than half of the runs. The only real measurement is 44 flights in 122 minutes of the competitive game.
 
 ## Conventions
 

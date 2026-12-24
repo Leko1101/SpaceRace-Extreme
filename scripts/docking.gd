@@ -52,6 +52,14 @@ func _init(berth: Dictionary, ship_length: float, from: float, speed: float, sta
 	_begin(from, clampf(speed * 0.2, 0.8, 2.5))
 
 
+## Der andere hat inzwischen angedockt oder umgebaut: neue Wände, neues Tempo, vielleicht eine neue Richtung.
+func refresh(berth: Dictionary) -> void:
+	port = berth["port"]
+	normal = berth["normal"]
+	boxes = berth["boxes"]
+	spin = deg_to_rad(berth["spin"])
+
+
 func _begin(from: float, speed: float) -> void:
 	x = cos(from) * BEGIN
 	y = sin(from) * BEGIN

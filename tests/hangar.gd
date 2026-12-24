@@ -36,7 +36,17 @@ func click(h: Control, at: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 ## Was sich an diesem Spieler durch einen Klick ändern kann.
 func state(h) -> String:
 	var p = h.view.prog
-	return var_to_str([h.tab, h.row, h.col, h.slot, h.in_palette, h.lab_cursor, h.board_cursor, h.market_cursor, h.forge_cursor, h.picks, p.slot, p.stack, p.levels, p.money, p.pins, p.items.keys(), main.camp.offers, main.camp.ready, h.view.mode])
+	return var_to_str([h.tab, h.row, h.col, h.slot, h.in_palette, h.lab_cursor, h.board_cursor, h.market_cursor, h.forge_cursor, h.picks, p.slot, p.stack, p.levels, p.money, p.pins, p.items.keys(), main.camp.offers, main.camp.ready, h.view.mode, h.yard.mode, h.yard.at, h.yard.button, h.yard.pick, h.yard.held, h.roster.mode, h.roster.cursor, h.roster.job, main.camp.team.station.to_dict(), main.camp.team.crew.to_dict()])
+
+## Halbfertige Station mit laufendem Projekt, allen acht Leuten und jemandem, der etwas lernen kann.
+func grow(camp) -> void:
+	var st = camp.team.station
+	st.project = {"kind": "forschung", "lead": 1, "week": 2}
+	for l in [["solar", 2, 2], ["labor", 3, 1], ["dock", 4, 2], ["werk", 5, 2], ["wohnen", 2, 1], ["sternwarte", 4, 1]]: st.add(l[0], Vector2i(l[1], l[2]))
+	for uid in ["m1", "m2", "m3", "m4", "m5"]: st.find(uid)["state"] = "gebaut"
+	st.add("solar", Vector2i(3, 3)); st.add("garten", Vector2i(1, 1)); camp.team.levels["fracht"] = 1; camp.build_module(0, "m7"); st.manual = 2
+	for id in camp.Crew.PEOPLE: camp.team.crew.join(id)
+	camp.team.crew.assign("sanna", "m2", st); camp.team.crew.xp["emeka"]["flug"] = 3
 
 func rich(p) -> void:
 	p.money = 90000; p.wissen = 900
@@ -45,6 +55,7 @@ func rich(p) -> void:
 func setup(kind: int) -> void:
 	main.camp = Campaign.new(5 + kind)
 	var camp = main.camp
+	camp.decide()
 	if kind > 0:
 		camp.week = kind * 3; camp._plan_week()
 	for v in main.views: v.camp = camp; v.reset(); v.messages.list.clear()
@@ -57,6 +68,7 @@ func setup(kind: int) -> void:
 	if kind > 1:
 		for r in Parts.RESEARCH.slice(0, 12): camp.team.levels[r["id"]] = r["costs"].size()
 		for id in ["s_station", "s_wreck", "s_sat", "s_flyby"]: camp.find(id)["done"] = 2
+		grow(camp)
 		for k in 9: camp._give_item(0, M.make_item("u%d" % k, ["merkur", "tank_m", "booster", "tank_l", "schirm", "beine", "satellit", "titan", "seitentank"][k], 1 + k % 3, rng))
 	main._close_menu(); main._start()
 	await frame(4)
@@ -73,7 +85,7 @@ func run() -> void:
 		if only[0].begins_with("klicks"):
 			for px in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 				root.size = px; await frame(6)
-				for tab in 5: await clicks(int(only[0].right(1)), tab, px)
+				for tab in 7: await clicks(int(only[0].right(1)), tab, px)
 		elif only[0] == "wege":
 			for kind in 3: await ways(kind)
 		elif only[0] == "team": await shared()
@@ -82,7 +94,7 @@ func run() -> void:
 	for px in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		root.size = px; await frame(6)
 		for kind in 3:
-			for tab in 5: await clicks(kind, tab, px)
+			for tab in 7: await clicks(kind, tab, px)
 	root.size = Vector2i(1280, 720); await frame(6)
 	print("Klicks geprüft, Fenster ", root.size, ", bisher ", checks, " Prüfungen, ", errors, " Fehler")
 	for kind in 3: await ways(kind)
@@ -164,7 +176,7 @@ func ways(kind: int) -> void:
 		await tap("p%d_left" % p); ok(not h.in_palette, n + "nach links in den Stapel")
 		for k in 20: await tap("p%d_down" % p)
 		ok(h.on_launch, n + "aus dem Stapel zum Startknopf")
-		for t in 5: h.set_tab(t); await tap("p%d_tab_next" % p); ok(h.tab == (t + 1) % 5, n + "Reiter")
+		for t in 7: h.set_tab(t); await tap("p%d_tab_next" % p); ok(h.tab == (t + 1) % 7, n + "Reiter")
 
 ## Die längsten Texte passen in ihre Felder.
 func texts() -> void:
@@ -322,3 +334,5 @@ func monkeys() -> void:
 			var h = v.hangar
 			if v.mode != "hangar": v.set_mode("hangar"); v.ship = null
 			ok(h.slot >= 0 and h.slot < v.prog.stack.size() + 1 and h.lab_cursor >= 0 and h.lab_cursor < Parts.RESEARCH.size() and v.messages.list.filter(func(m): return m["rank"] == 0).size() <= 1, "Zustand nach %s" % [now])
+			var st = main.camp.team.station
+			ok(st.connected(st.modules) and st.connected(st.built()) and h.yard.at.x in range(st.COLS) and h.yard.at.y in range(st.ROWS), "Station zerfällt nach %s" % [now])

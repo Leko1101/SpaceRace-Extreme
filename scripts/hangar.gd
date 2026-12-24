@@ -13,7 +13,10 @@ const Widgets = preload("res://scripts/widgets.gd")
 const Symbols = preload("res://scripts/symbols.gd")
 const Messages = preload("res://scripts/messages.gd")
 
-const TABS: Array[String] = ["Werkstatt", "Labor", "Aufträge", "Markt", "Schmiede"]
+const Yard = preload("res://scripts/yard.gd")
+const Roster = preload("res://scripts/roster.gd")
+
+const TABS: Array[String] = ["Werkstatt", "Labor", "Aufträge", "Markt", "Schmiede", "Station", "Besatzung"]
 const PANEL := Style.PANEL
 const TEXT := Style.TEXT
 const DIM := Style.DIM
@@ -40,11 +43,20 @@ var board_cursor := 0
 var market_cursor := 0
 var forge_cursor := 0
 var picks: Array = []               # für die Schmiede gewählte Spezialteile
+var yard := Yard.new()
+var roster := Roster.new()
 var week_hold := 0.0
 var hits: Array = []                # Mausflächen: [Rect2, Callable links, Callable rechts]
 
 
+func _init() -> void:
+	yard.hangar = self
+	roster.hangar = self
+
+
 func reset() -> void:
+	yard.reset()
+	roster.reset()
 	tab = 0
 	in_palette = true
 	on_launch = true
@@ -73,6 +85,8 @@ func _process(delta: float) -> void:
 				2: _process_board()
 				3: _process_market()
 				4: _process_forge()
+				5: yard.step()
+				6: roster.step()
 	# Ohne Eingabe steht das Bild fast still: dann wechseln sich die Hälften ab. Beim Drücken sofort.
 	if Input.is_anything_pressed() or Engine.get_process_frames() % 2 == view.player:
 		queue_redraw()
@@ -83,6 +97,8 @@ func set_tab(t: int) -> void:
 	tab = posmod(t, TABS.size())
 	tab_time = 0.0
 	grabbed = false
+	yard.mode = "raster"
+	roster.mode = "liste"
 	view.sound("click")
 
 
@@ -131,7 +147,8 @@ func try_launch() -> void:
 
 func palette_rows() -> Array:
 	var rows: Array = Parts.PALETTE.duplicate()
-	var items: Array = view.prog.items.keys()
+	# Gebaute Stationsmodule stehen vor den Spezialteilen, beide gibt es nur einmal.
+	var items: Array = view.camp.team.station.ready_modules() + view.prog.items.keys()
 	if not items.is_empty():
 		rows.append(["Spezialteile", items])
 	return rows
@@ -202,8 +219,8 @@ func add_part(id: String) -> void:
 	if stack.size() >= Progress.MAX_SLOTS and Parts.part(id)["kind"] != "capsule":
 		_say("Die Rakete ist voll", "kreuz")
 		return
-	if prog.items.has(id) and id in stack:
-		_say("Dieses Spezialteil gibt es nur einmal", "kreuz")
+	if Parts.special.has(id) and id in stack:
+		_say("Dieses Teil gibt es nur einmal", "kreuz")
 		return
 	# Schirm, Beine und Nutzlast gehören in die oberste Stufe, alles andere hinter das gewählte Teil.
 	var kind: String = Parts.part(id)["kind"]
@@ -370,7 +387,7 @@ func _gui_input(event: InputEvent) -> void:
 ## Kurze Namen für Kacheln und Stapel. Der volle Name steht in der Beschreibung.
 const SHORT := {
 	"kapsel_l": "Kapsel L", "seitentank": "Seite", "wespe": "Wespe", "funke": "Funke", "merkur": "Merkur", "luna": "Luna", "titan": "Titan",
-	"trenner": "Trenner", "booster": "Booster", "beine": "Beine", "schirm": "Schirm", "duesen": "Düsen", "hitzeschild": "Schild", "greifarm": "Arm", "messgeraet": "Messen",
+	"trenner": "Trenner", "booster": "Booster", "beine": "Beine", "schirm": "Schirm", "duesen": "Düsen", "hitzeschild": "Schild", "greifarm": "Arm", "messgeraet": "Messen", "modul": "Modul",
 }
 ## Marken der Reichweite: nötiges Δv in m/s
 const REACH := [[1700.0, "Orbit", "für den Orbit"], [2000.0, "Station", "bis zur Station"], [2500.0, "Mond", "bis zum Mond"]]
@@ -413,6 +430,8 @@ func _draw() -> void:
 		2: _draw_board(camp)
 		3: _draw_market(camp)
 		4: _draw_forge(camp)
+		5: yard.draw(TOP, _bottom())
+		6: roster.draw(TOP, _bottom())
 	_draw_strip(camp)
 	_draw_help()
 
@@ -521,6 +540,8 @@ func _hint(camp: Campaign) -> String:
 			return " ".join(out)
 		1: return "Deine Flüge: %d   Rekordhöhe: %s   Satelliten: %d, im Netz: %d (+%d € je Woche)" % [prog.flights, view.dist(prog.best_alt), prog.sats, prog.sats_in_net(), prog.weekly_sat_income()]
 		2: return _station_text()
+		5: return yard.hint()
+		6: return roster.hint()
 		3: return "Verlorene Teile kommen nur mit Glück zurück: der Peilsender zeigt die Chance."
 	return "Die drei Teile sind danach weg. In Bauplänen rückt das normale Teil nach."
 
@@ -542,6 +563,8 @@ func help_entries() -> Array:
 		2: out = [[l["move"], "wählen"], [l["ok"], "im Flug anzeigen"]]
 		3: out = [[l["move"], "Teil"], [l["ok"], "für das Team kaufen"]]
 		4: out = [[l["move"], "Teil"], [l["ok"], "wählen"], [l["dup"], "schmieden"]]
+		5: out = yard.help(l)
+		6: out = roster.help(l)
 	out.append_array([[l["tabs"], "Reiter"], [l["abort"], "halten: fertig für diese Woche"], [l["menu"], "Menü"]])
 	return out
 
@@ -554,6 +577,8 @@ func _draw_help() -> void:
 
 static func short_name(id: String) -> String:
 	var base := Parts.base_of(id)
+	if base == "modul" and Parts.special.has(id):
+		return Parts.part(id)["name"]
 	return SHORT.get(base, Parts.PARTS[base]["name"])
 
 
@@ -601,12 +626,12 @@ func _draw_build(prog: Progress) -> void:
 func _draw_tile(r: Rect2, id: String, chosen: bool, prog: Progress) -> void:
 	var have := prog.has_part(id)
 	var tier: int = Parts.part(id).get("tier", 0)
-	var used: bool = tier > 0 and id in prog.stack
+	var used: bool = Parts.special.has(id) and id in prog.stack
 	Widgets.card(self, r, chosen, PANEL if have else Style.BACK, Market.TIER_COLORS[tier] if tier > 0 else Style.DIVIDER)
 	Art.tile(self, Rect2(r.position + Vector2(5, 4), Vector2(r.size.x - 10.0, r.size.y - 24.0)), id, view.color)
 	if not have or used:
 		draw_rect(r.grow(-2.0), Color(Style.BACK, 0.68))
-	Widgets.text(self, Vector2(r.position.x, r.end.y - 5.0), short_name(id), Style.SMALL, TEXT if have and not used else DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	Widgets.text(self, Vector2(r.position.x, r.end.y - 5.0), Widgets.fit(short_name(id), Style.SMALL, r.size.x - 2.0), Style.SMALL, TEXT if have and not used else DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	if not have:
 		Symbols.draw(self, "schloss", r.position + Vector2(r.size.x - 11.0, 12), 7.0)
 	elif used:
@@ -679,7 +704,7 @@ func _draw_pad(r: Rect2, prog: Progress, mass: float) -> void:
 			draw_line(rr.position, rr.position + Vector2(rr.size.x, 0), GOLD, 2.0)
 		var y := rr.get_center().y + 5.0
 		Art.tile(self, Rect2(rr.position + Vector2(2, 1), Vector2(18, rr.size.y - 2.0)), stack[i], view.color)
-		Widgets.text(self, Vector2(rr.position.x + 23.0, y), short_name(stack[i]), Style.SMALL, Market.TIER_COLORS[tier] if tier > 0 else TEXT)
+		Widgets.text(self, Vector2(rr.position.x + 23.0, y), Widgets.fit(short_name(stack[i]), Style.SMALL, rr.size.x - 72.0), Style.SMALL, Market.TIER_COLORS[tier] if tier > 0 else TEXT)
 		Widgets.text(self, Vector2(rr.position.x, y), "%.2f t" % (p["mass"] + p.get("fuel", 0.0)), Style.SMALL, TEXT if selected else DIM, HORIZONTAL_ALIGNMENT_RIGHT, rr.size.x - 4.0)
 		hits.append([rr, func() -> void: slot = i; in_palette = false, remove_part.bind(i)])
 

@@ -53,7 +53,7 @@ const PROJECTS := {
 		"desc": "Viel Platz, ein Garten und eine Aussichtskuppel.", "reward": "Zum Abschluss: noch jemand für eure Besatzung und 800 €"},
 }
 const KINDS: Array[String] = ["forschung", "industrie", "menschen"]
-const GOAL_NAMES := {"platz": "Plätze", "docks": "Docks", "wissen": "Wissen je Woche", "geld": "€ je Woche", "tank": "% Tankfüllung", "strom": "Strom reicht"}
+const GOAL_NAMES := {"platz": "Plätze", "docks": "Docks", "wissen": "Wissen je Woche", "geld": "€ je Woche", "tank": " % Tankfüllung", "strom": "Strom reicht"}
 const COLORS := 6                   # Farben zum Aussuchen, siehe craft.gd
 
 const LINE_AFTER := 2               # so viele Module müsst ihr von Hand bringen, dann gibt es Frachtlinien
@@ -65,6 +65,7 @@ var project := {}                   # {"kind", "lead", "week"}, leer solange kei
 var finished: Array = []            # fertige Projekte: [Art, Woche]
 var manual := 0                     # von Hand angedockte Module
 var lines := 0                      # laufende Frachtlinien
+var phase := 0.0                    # Lage zur Weltzeit 0 in Grad, damit die Station beim Umbau nicht springt
 
 
 func _init() -> void:
@@ -206,12 +207,22 @@ func berth(uid: String) -> Dictionary:
 	if side < 0:
 		return {}
 	var out := Vector2(DIRS[side].x, -DIRS[side].y)
-	return {"uid": uid, "port": spot(cell(find(uid))) - out * CELL * 0.5, "normal": out, "spin": spin(), "boxes": built().map(func(m: Dictionary) -> Vector2: return spot(cell(m)))}
+	return {"uid": uid, "port": spot(cell(find(uid))) - out * CELL * 0.5, "normal": out, "spin": spin(), "phase": phase, "boxes": built().map(func(m: Dictionary) -> Vector2: return spot(cell(m)))}
 
 
 ## Drehung der fertigen Station in Grad je Sekunde, im Uhrzeigersinn negativ.
 func spin() -> float:
 	return measure(built(), {}, {})["spin"]
+
+
+## Lage der Station zu einer Weltzeit, gegen den Uhrzeigersinn im Bogenmaß.
+func angle_at(time: float) -> float:
+	return deg_to_rad(fmod(phase + spin() * time, 360.0))
+
+
+## Nach einem Umbau dreht sie sich vielleicht anders. Zu dieser Weltzeit liegt sie trotzdem so wie zuvor.
+func hold_turn(angle: float, time: float) -> void:
+	phase = fmod(rad_to_deg(angle) - spin() * time, 360.0)
 
 
 # --- Was ein Grundriss leistet ---------------------------------------------------------
@@ -368,7 +379,7 @@ func next_for_line() -> String:
 
 
 func to_dict() -> Dictionary:
-	return {"modules": modules, "count": count, "project": project, "finished": finished, "manual": manual, "lines": lines}
+	return {"modules": modules, "count": count, "project": project, "finished": finished, "manual": manual, "lines": lines, "phase": phase}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -388,3 +399,4 @@ func from_dict(d: Dictionary) -> void:
 	finished = d["finished"].map(func(f: Array) -> Array: return [f[0], int(f[1])])
 	manual = int(d["manual"])
 	lines = int(d["lines"])
+	phase = float(d.get("phase", 0.0))

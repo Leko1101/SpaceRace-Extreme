@@ -62,6 +62,8 @@ var depot := 0.0                    # so voll macht die eigene Station die laufe
 var soft := 0.0                     # so viel m/s härter darf dank Besatzung die Landung sein
 var berth := Callable()             # fragt die Station nach dem Andockplatz: berth(uid) -> Dictionary aus station.gd
 var docking: Docking = null         # läuft, solange ein Modul von Hand angedockt wird
+var dock_up := 0.0
+var dock_check := 0.0
 var strafe := false                 # beim Andocken: Lenken schiebt zur Seite, statt zu drehen
 var passengers := 0                 # Gerettete an Bord
 var skip_left := 0.0                # noch vorzuspulende Flugzeit
@@ -207,6 +209,8 @@ func vertical_speed() -> float:
 
 
 func up_angle() -> float:
+	if docking != null:
+		return dock_up      # beim Andocken bleibt das Bild stehen, sonst wandert die Lenkung unter der Hand
 	return atan2(y, x)
 
 
@@ -535,6 +539,8 @@ static func approach_speed(d: float) -> float:
 
 ## Ansage des Dockrechners: [Text, Zusatz, dringend] oder [].
 func dock_plan() -> Array:
+	if docking != null or flags.has("dock_module") and target == "station" and target_relative("station")[4] < DOCK_DIST:
+		return []
 	var p := dock_phase()
 	if p.is_empty():
 		return []
@@ -999,7 +1005,8 @@ func _begin_docking() -> void:
 	var rel := target_relative("station")
 	t += rel[4] / 20.0
 	throttle = 0.0
-	docking = Docking.new(at, _bare_height(), atan2(-rel[1], -rel[0]), rel[5], wrapf(deg_to_rad(at["spin"]) * now(), -PI, PI))
+	dock_up = up_angle()
+	docking = Docking.new(at, _bare_height(), atan2(-rel[1], -rel[0]), rel[5], wrapf(deg_to_rad(at["phase"] + at["spin"] * now()), -PI, PI))
 	events.append("docking")
 	_follow_docking()
 
@@ -1024,6 +1031,16 @@ func _follow_docking() -> void:
 func _step_docking(dt: float) -> void:
 	t += dt
 	thrust_now = 0.0
+	dock_check -= dt
+	if dock_check <= 0.0:
+		dock_check = 0.25
+		var at: Dictionary = berth.call(docking.uid) if berth.is_valid() else {}
+		if at.is_empty():
+			docking = null
+			events.append("no_berth")
+			flags["no_berth"] = true
+			return
+		docking.refresh(at)
 	var turning := 0.0 if strafe else turn_input
 	docking.step(dt, throttle_input, turn_input if strafe else 0.0, turning)
 	_follow_docking()
@@ -1036,7 +1053,17 @@ func _step_docking(dt: float) -> void:
 	elif docking.docked:
 		flags["dock_station"] = true
 		flags["dock_module"] = docking.uid
+		flags["dock_turn"] = docking.turn
 		remove_payload("modul")
+		# Das Modul bleibt, das Schiff löst sich davon und treibt langsam nach außen
+		var out := docking.normal.rotated(docking.turn)
+		var foot := docking.port_now() + out * (Docking.Station.CELL + 0.3 + Parts.total_height(segs))
+		var s := target_state("station", now())
+		ang = (-out).angle()
+		x = s[0] + foot.x
+		y = s[1] + foot.y
+		vx = s[2] + out.x * 0.4
+		vy = s[3] + out.y * 0.4
 		docking = null
 		events.append("dock_module")
 	if on_step.is_valid():

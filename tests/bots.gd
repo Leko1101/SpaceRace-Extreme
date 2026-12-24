@@ -400,7 +400,7 @@ func anflug(ox: float, oy: float, ovx: float, ovy: float) -> void:
 
 ## Kalender, Besprechung, Wochenende, Markt und Labor nach den Regeln für ein Team.
 func t_regeln() -> void:
-	var c = Campaign.new(11)
+	var c = Campaign.new(11); c.decide()
 	# Besprechung: höchstens vier, jede Änderung hebt die Zustimmung auf
 	var ids: Array = c.weekly().map(func(k): return k["id"])
 	check(ids.size() == 5 and c.plan["stage"] == "planung", "Woche 1 hat keine fünf Vorschläge")
@@ -476,7 +476,7 @@ func t_gleichzeitig() -> void:
 
 ## Eine Welt: Flüge beginnen zur Weltzeit, Satelliten bleiben an ihrem Ort, den Gestrandeten gibt es nur einmal.
 func t_welt() -> void:
-	var c = Campaign.new(4)
+	var c = Campaign.new(4); c.decide()
 	c.launch(0, []); check(c.aloft[0]["start"] == 0.0, "Erster Flug beginnt nicht bei null"); c.land(0, 7000.0)
 	c.launch(1, []); var start: float = c.aloft[1]["start"]; check(start == 7000.0, "Zweiter Flug beginnt nicht zur Weltzeit: %s" % start)
 	# Ein Schiff, das später startet, sieht Mond und Station weitergewandert, und die Vorhersage trifft den Mond dort
@@ -514,7 +514,7 @@ func t_welt() -> void:
 
 ## Speichern und Laden mitten in der Runde, auch mit einem laufenden Flug.
 func t_speichern() -> void:
-	var c = Campaign.new(9); c.toggle(0, c.weekly()[1]["id"]); c.agree(0); c.agree(1); c.launch(0, []); c.land(0, 4000.0); c.next_week()
+	var c = Campaign.new(9); c.decide(); c.toggle(0, c.weekly()[1]["id"]); c.agree(0); c.agree(1); c.launch(0, []); c.land(0, 4000.0); c.next_week()
 	c.team.money = 5000; c.buy_offer(1, 0); c.toggle(1, c.weekly()[2]["id"]); c.complete(1, "s_back", 7.0); c.agree(0)
 	var uid: String = c.offers[0]["item"]["uid"]; c.progs[1].stack = ["kapsel", uid, "tank_s", "funke"]; c.progs[0].pins = ["s_orbit"]
 	c.team.add_sat(0, 41000.0); c.set_ready(1, true)
@@ -721,6 +721,15 @@ func t_andocken() -> void:
 	d = Docking.new(b, 6.0, 0.0, 5.0, 0.0); d.vx = 6.0
 	for i in 60 * 30: d.step(D, 0.0, 0.0, 0.0)
 	check("again" in d.events, "Wer wegtreibt, bekommt keinen neuen Anflug")
+	# Der andere dockt daneben an: Die Station springt nicht, der Anflug kennt die neue Wand. Verbaut er den Weg, endet der Anflug.
+	var c := Campaign.new(3); st = c.team.station; for l in [["dock", 4, 2], ["werk", 5, 2], ["solar", 6, 2], ["tank", 3, 1]]: st.add(l[0], Vector2i(l[1], l[2]))
+	c.dock_module(0, "m1", 1000.0); var lie := st.angle_at(5000.0); c.dock_module(0, "m2", 5000.0); check(absf(angle_difference(lie, st.angle_at(5000.0))) < 0.001 and st.spin() != 0.0, "Station springt beim Andocken")
+	var s = Ship.new(["kapsel", "tank_m", "funke"], {}); s.grounded = false; s.berth = st.berth; s.docking = Docking.new(st.berth("m4"), 6.0, 1.5, 5.0, 0.0); var old: int = s.docking.boxes.size()
+	c.dock_module(1, "m3", 6000.0); for i in 30: s._step(D)
+	check(s.docking.boxes.size() == old + 1 and absf(rad_to_deg(s.docking.spin) - st.spin()) < 0.001, "Anflug kennt die neue Station nicht")
+	st.add("dock", Vector2i(2, 2)); st.add("dock", Vector2i(2, 1)); st.find("m5")["state"] = "gebaut"; st.find("m6")["state"] = "gebaut"; st.modules.append({"uid": "x", "type": "solar", "x": 3, "y": 0, "name": "", "color": 0, "state": "gebaut", "by": 0, "side": -1, "again": false})
+	for i in 30: s._step(D)
+	check(s.docking != null and s.docking.normal == Vector2(1, 0), "Neue Anflugseite kommt nicht an: %s" % [st.approaches("m4")])
 	verdict("ANDOCKEN")
 
 ## Fliegt ein Schiff vom Boden an die Station heran, bis der Anflug von Hand beginnt.
@@ -753,8 +762,11 @@ func t_lieferung() -> void:
 			var s = ships[p][0]
 			if pilot_dock(s):
 				s.docking.follow = true; s.update(D)
-				if s.docking == null and s.flags.has("dock_module"): c.dock_module(p, s.flags["dock_module"])
+				if s.docking == null and s.flags.has("dock_module"): c.dock_module(p, s.flags["dock_module"], s.now(), s.flags["dock_turn"])
 		g += D
 	for p in 2: check(ships[p][0].flags.get("dock_module", "") == "m%d" % (p + 1) and ships[p][0].outcome == "", "Spieler %d hat nicht angedockt" % (p + 1))
+	for f in ships:
+		for i in 60 * 20: f[0]._step(D)
+		check(f[0].target_relative("station")[4] > 14.0 and f[0].outcome == "", "Schiff treibt nach dem Andocken in die Station: %.1f m" % f[0].target_relative("station")[4])
 	check(c.team.station.built().size() == 3 and c.team.station.manual == 2, "Station: %s" % [c.team.station.modules]); c.land(0, ships[0][0].t); c.land(1, ships[1][0].t)
 	print("  beide angedockt nach ", int(g), " s, Station dreht ", snappedf(c.team.station.spin(), 0.01)); verdict("LIEFERUNG")
