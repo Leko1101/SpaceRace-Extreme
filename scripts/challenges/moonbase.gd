@@ -245,6 +245,8 @@ func result(s, view) -> Array:
 	if s.flags.has("module_down"):
 		var m: Dictionary = view.camp.team.base.find(s.flags["module_down"])
 		out.append([m.get("name", "Modul"), "kommt mit dem Rover" if m.get("state", "") == "unterwegs" else ("Punktlandung" if m.get("fine", false) else "steht auf dem Mond")])
+	elif s.outcome == "moon" and s.find_payload("modul") != "" and Parts.part(s.find_payload("modul"))["place"] == "l":
+		out.append([Parts.part(s.find_payload("modul"))["name"], "zu weit weg für den Rover, es wartet wieder in der Werkstatt"])
 	if cargo.is_empty():
 		return out
 	var goods := Base.list_text(cargo)

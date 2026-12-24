@@ -3,7 +3,18 @@ extends "res://tests/bots/helfer.gd"
 
 ## Ein Modul an jedem Ort landen: aus dem Mondorbit, ohne Hilfe des Spiels für die letzten Meter. Aufruf: mondmodul <suedpol|ebene|hoehle>
 func t_mondmodul() -> void:
-	var args := OS.get_cmdline_user_args(); var site: String = args[1] if args.size() > 1 else "ebene"
+	var args := OS.get_cmdline_user_args()
+	for site in (Array(Base.SITE_KEYS) if args.size() < 2 else [args[1]]): module_to(site)
+	# Die vier Stufen: Punktlandung, nah, der Rover holt es, zu weit. In der Höhle zählt der Schacht
+	check([10.0, -200.0, 3000.0, 6000.0].map(func(d: float) -> int: return Base.rating("ebene", d)) == [3, 2, 1, 0] and Base.rating("hoehle", 60.0) == 1, "Stufen der Landung")
+	var c := with_base("ebene"); var b := c.team.base
+	for d in [[200.0, Vector2i(3, 2)], [3000.0, Vector2i(2, 3)]]:
+		check(c.add_module(0, "wohnen", d[1], b) == "", "Einzeichnen"); var uid: String = b.at(d[1])["uid"]; c.build_module(0, uid); c.land_module(0, uid, d[0]); var m := b.find(uid)
+		check(m["state"] == ("gebaut" if d[0] < 400.0 else "unterwegs") and not m.get("fine", false), "Nach %d m: %s" % [d[0], m])
+		if d[0] > 400.0: c.agree(0); c.agree(1); c.next_week(); check(b.find(uid)["state"] == "gebaut", "Der Rover holt das Modul nicht")
+	verdict("MONDMODUL")
+
+func module_to(site: String) -> void:
 	var c := with_base(site, "forschung", false)
 	var stack: Array = LANDER.duplicate(); stack.insert(1, "l0"); var a := moon_ship(c, 0, stack); var s = a[0]; moon_orbit(s)
 	check(fly_down(s), "%s: Landung misslingt: %s v=%.1f d=%.0f hoehe %.0f" % [site, s.outcome, s.impact_speed, s.site_gap(), s.clearance()])
@@ -11,7 +22,6 @@ func t_mondmodul() -> void:
 	check("module_down" in s.events and "moon_base" in s.events, "Modul wird nicht ausgeladen: %s" % [s.events])
 	print("  ", c.land_module(0, s.flags["module_down"], s.flags["module_off"])); check(c.team.base.open(), "Basis steht nicht")
 	check(absf(s.site_gap()) < Base.CLOSE and c.team.base.find("l0")["fine"], "Keine Punktlandung")
-	verdict("MONDMODUL")
 
 ## Von der Basis starten, in den Orbit, mit Waren an Bord zur Erde. Aufruf: abholung <Ort>
 func t_abholung() -> void:
@@ -98,3 +108,52 @@ func t_basis() -> void:
 	c = Campaign.new(3); c.decide(); var old: Dictionary = JSON.parse_string(JSON.stringify(c.to_dict())); old["rules"] = 11; old["team"].erase("base"); old["team"].erase("goods"); old["team"]["supplies"] = 2
 	var f := Campaign.new(1); f.from_dict(old); check(f.team.goods["bauteile"] == 4 and f.team.base.site == "", "Alter Stand: %s" % f.team.goods); f.agree(0); f.agree(1); f.next_week()
 	verdict("BASIS")
+
+## Waren vom Mond direkt zur Station: Heimflug, am erdnächsten Punkt einbremsen, auf die Station warten, langsam heran.
+func t_mondwaren() -> void:
+	var c := with_base("ebene"); c.team.base.goods = {"treibstoff": 0, "bauteile": 6, "schmuck": 0}
+	var a := moon_ship(c, 0, ["kapsel", "schirm", "hitzeschild", "trenner", "beine", "tank_m", "tank_m", "luna"]); var s = a[0]; moon_orbit(s)
+	check(fly_down(s) and s.at_base(), "Landung misslingt: %s" % s.outcome)
+	var got := c.load_goods(0, Base.CARRY, false); s.add_cargo(got["goods"]); s.bottom()["fuel"] = s.bottom()["fuel_max"]; check(got["goods"] == {"bauteile": 6} and climb_out(s), "Laden oder Start: %s" % got)
+	skip(s, "Heimflug")
+	while s.home_burn().size() > 0 and s.home_burn()[0] > 0.3: s.update(D)
+	var v0: float = s.speed(); var dv: float = s.home_burn()[1]
+	while s.speed() < v0 + dv and s.delta_v() > 0.0: burn(s, atan2(s.vy, s.vx))
+	off(s); skip(s, "Mondbereich"); check(s.body == 0, "Kommt nicht vom Mond weg")
+	var far: float = Ship.TARGETS["station"]["r"]; var home: float = Ship.RADIUS[0]
+	while absf(s.orbit()[1] + home - far) > 1500.0 and s.delta_v() > 1.0: burn(s, atan2(s.vy, s.vx) if s.orbit()[1] + home < far else atan2(-s.vy, -s.vx))
+	off(s); s.coasting = true
+	while s.vertical_speed() < 0.0 and s.outcome == "": s._step(0.2)
+	s.coasting = false
+	# Die Umlaufzeit so wählen, dass die Station beim nächsten Mal zur selben Zeit hier ist
+	var st: Array = Ship.target_state("station", s.now()); var way := signf(st[0] * st[3] - st[1] * st[2]); var turn := TAU * sqrt(far * far * far / Ship.MU[0])
+	var time := turn * (1.0 + fposmod((atan2(s.y, s.x) - atan2(st[1], st[0])) * way, TAU) / TAU)
+	var period := func() -> float: var r: float = (s.orbit()[0] + s.orbit()[1]) * 0.5 + home; return INF if s.orbit()[0] < 0.0 else TAU * sqrt(r * r * r / Ship.MU[0])
+	while period.call() > time and s.delta_v() > 0.0: burn(s, atan2(-s.vy, -s.vx))
+	off(s); print("MONDWAREN Umlauf %d s, dv %d, Bahn %s" % [int(time), int(s.delta_v()), s.orbit()]); s.target = "station"; s.coasting = true; var t: float = s.t
+	while s.t < t + time - 120.0 and s.outcome == "": s._step(0.2)
+	s.coasting = false; s.sas = 4; var g := 0
+	while not "goods_home" in s.events and g < 60 * 900 and s.outcome == "":
+		g += 1; var r: Array = s.target_relative("station"); var closing: float = (r[0] * r[2] + r[1] * r[3]) / r[4]
+		if r[4] > 2500.0 and closing < 10.0: s.sas = 5; s.throttle = 0.3
+		elif r[4] < 6000.0 or closing <= 0: s.sas = 4; s.throttle = 1.0 if r[5] > 12.0 and r[4] < 200.0 + r[5] * r[5] / 4.0 + 1800.0 else 0.0
+		else: s.throttle = 0.0
+		s._step(D)
+	var e: Array = s.target_relative("station"); print("  an der Station: %d m, %.1f m/s, dv %d, %s" % [int(e[4]), e[5], int(s.delta_v()), s.events])
+	check("goods_home" in s.events, "Die Station nimmt die Waren nicht an"); print("  ", c.bring_home(0, s.drop_cargo())); check(c.team.goods["bauteile"] == 6 and c.team.base.pickups == 1 and s.cargo_count() == 0, "Nicht im Lager: %s" % c.team.goods)
+	for i in 120: s._step(D)
+	check(s.events.count("goods_home") <= 1, "Die Station nimmt dieselben Waren zweimal"); verdict("MONDWAREN")
+
+## Wer auf die eigene Basis stürzt, erfährt es. Das Modul ist weg, der Ersatz kostet die Hälfte.
+func t_mondsturz() -> void:
+	var c := with_base("ebene", "industrie"); var b := c.team.base; c.add_module(0, "solar", Vector2i(3, 2), b); check(c.build_module(0, "l1") == "", "Bauen: %s" % c.build_problem("l1")); var price := b.price("l1")
+	var stack: Array = LANDER.duplicate(); stack.insert(1, "l1"); var a := moon_ship(c, 0, stack.duplicate()); var s = a[0]; s.challenges["moonbase"].site = "ebene"; s.challenges["moonbase"].moon = c.moon_info
+	var angle: float = Base.SITES["ebene"]["angle"] + Base.PAD / Base.MOON; var r := Base.MOON + 50.0
+	s.grounded = false; s.body = 1; s.x = cos(angle) * r; s.y = sin(angle) * r; s.vx = -cos(angle) * 40.0; s.vy = -sin(angle) * 40.0; s.ang = angle
+	for i in 600: if s.outcome == "": s._step(D)
+	var why: Array = s.challenges["moonbase"].loss(s); check(s.outcome == "crash" and s.flags.has("hit_base") and why[0] == "Auf die Basis gestürzt", "Sturz: %s %s" % [s.outcome, why])
+	check(not s.flags.has("module_down"), "Ein zerschelltes Modul wird ausgeladen"); c.lose_module("l1"); check(b.find("l1")["state"] == "plan" and b.price("l1") * 2 == price, "Ersatz kostet %d statt %d" % [b.price("l1"), price / 2])
+	# Weiter als 5 km daneben kommt kein Rover hin. Das Modul bleibt an Bord, und die Abrechnung sagt es
+	check(c.build_module(0, "l1") == "", "Neu bauen"); a = make(stack, {}); s = a[0]; var h = s.challenges["moonbase"]; h.site = "ebene"; h.moon = c.moon_info
+	s.body = 1; s.x = 0.0; s.y = -Base.MOON; check(not h.landed(s) and s.find_payload("modul") == "l1", "Weit weg wird ausgeladen"); s.outcome = "moon"
+	check(h.result(s, {"camp": c}).any(func(l: Array) -> bool: return "zu weit weg" in l[1]), "Kein Wort in der Abrechnung"); verdict("MONDSTURZ")
