@@ -1,7 +1,7 @@
 extends "res://tests/ui.gd"
 ## Fotografiert alle wichtigen Bildschirme und Flugzustände nach $SHOTS, bei jedem Lauf mit derselben Kampagne.
 ## Aufruf über tests/fotos.sh. Einzeln: SHOTS=/ordner godot --path . -s tests/fotos.gd -- <gruppe> [ohnepad]
-## Gruppen: menues, seltenes, bildschirme, hangar, start, all, heim, mond, fluege, welt, wetter, bahnen, hoehepunkte, folge, bildzeit, bildzeit_hoehepunkte, bildzeit_menues
+## Gruppen: feinschliff, menues, seltenes, bildschirme, hangar, start, all, heim, mond, fluege, welt, wetter, bahnen, hoehepunkte, folge, bildzeit, bildzeit_hoehepunkte, bildzeit_menues
 const Campaign = preload("res://scripts/campaign.gd")
 const Parts = preload("res://scripts/parts.gd")
 const TWO_STAGES := ["kapsel", "schirm", "messgeraet", "tank_m", "funke", "trenner", "tank_l", "merkur"]
@@ -619,3 +619,38 @@ func seltenes() -> void:
 	await wait(0.4); await shot("s09_bericht_ohne_gebote")
 	for p in 2:
 		await fresh(6); main.camp.winner = p; await wait(3.0); await shot("s1%d_sieg" % p)
+
+## Die fünf kleinen Stellen: Kartenhilfe, Taste X, lange Auftragsnamen, Meldungen neben dem Ergebnis, Bericht ohne Gebote.
+func feinschliff() -> void:
+	await fresh(6); var camp = main.camp
+	for i in 2: rich(camp.progs[i]); camp.progs[i].money = 12450; camp.progs[i].levels["sponsoren"] = 3
+	for c in camp.contracts:
+		if c["expires"] == 0 and c["id"] != "moon": camp.progs[0].pins.append(c["id"])
+	for id in ["s_space", "s_orbit", "s_station", "s_wreck", "s_sat", "s_flyby"]: camp.find(id)["done"] = [2, 3]
+	camp.change_bet(0, "s_rescue", 1)
+	for v in main.views: v.hangar.set_tab(2)
+	await wait(0.2); await shot("t3_brett_viele")
+	for v in main.views: v.hangar.set_tab(0); v.hangar.on_launch = false; v.hangar.in_palette = true
+	await wait(0.1); await shot("t2_taste_x")
+	await fresh(3); var s = await launch(TWO_STAGES, TWO_STAGES)
+	for i in 2: put(s[i], 0, 0.0, 127000.0, 878.9, 1.0); main.views[i].flight.show_map = true
+	await wait(0.6); await shot("t1_kartenhilfe")
+	await fresh(); s = await launch(["kapsel", "tank_s", "funke"], TWO_STAGES)
+	put(s[0], 0, 0.0, 100001.0, 0.0, -40.0); put(s[1], 0, 0.0, 100001.0, 0.0, -2.0); s[1].max_alt = 23000.0
+	await wait(3.0); await shot("t4_ergebnis_meldungen")
+	await fresh(1); main.camp.skip_week(0); main.camp.skip_week(1); await wait(0.6)
+	while not main.report_view.done(): await process_frame
+	await wait(0.4); await shot("t5_bericht_ohne_gebote")
+	for n in [2, 3]:
+		await fresh([3, 6][n - 2])
+		for i in 2: rich(main.camp.progs[i]); main.camp.progs[i].add_sat(0, 26000.0); main.camp.progs[i].supplies = 4
+		if n == 3: main.camp.progs[0].earned = 9000; main.camp.offers[0]["bids"] = [0, 900]
+		main.camp.skip_week(0); main.camp.skip_week(1); await wait(0.6); await shot("t6_bericht_%d_anfang" % n)
+		while not main.report_view.done(): await process_frame
+		await wait(0.4); await shot("t6_bericht_%d" % n)
+	await fresh(3)
+	for i in 2: main.camp.progs[i].money = 900; main.camp.progs[i].wissen = 18; main.camp.progs[i].levels = {"rampe": 1, "tank_m": 1}; main.views[i].hangar.set_tab(1); main.views[i].hangar.lab_cursor = 3
+	main.camp.offers[0]["bids"] = [800, 0]; await wait(0.2); await shot("t7_labor_gebot")
+	await tap("p0_ok"); await wait(0.1); await shot("t8_labor_abgelehnt")
+	C.pad = 0; C.setup(); for v in main.views: v.hangar.set_tab(0); v.hangar.on_launch = false; v.hangar.in_palette = true; v.messages.list.clear()
+	await wait(0.2); await shot("t9_controller")
