@@ -435,10 +435,20 @@ func lead() -> int:
 	return team.projects.values().reduce(func(sum: int, p: Project) -> int: return sum + p.finished.size(), 0) % 2
 
 
-## Worüber gerade abgestimmt wird, [] wenn über nichts.
-func choices() -> Array:
+## Ist in der Besprechung noch etwas offen, bevor es um die Aufträge geht?
+func asking() -> bool:
+	return plan["stage"] not in ["planung", "fertig"]
+
+
+## Die Frage, über die gerade abgestimmt wird, {} wenn über nichts: stage, options, project, dazu file, wenn sie eine eigene Datei nennt.
+func question() -> Dictionary:
 	var q := Projects.question(self)
-	return q["options"] if q.get("stage", "") == plan["stage"] else []
+	return q if q.get("stage", "") == plan["stage"] else {}
+
+
+## Die Antworten darauf, [] wenn über nichts abgestimmt wird.
+func choices() -> Array:
+	return question().get("options", [])
 
 
 ## Stimme für eine Antwort, nochmal drücken nimmt sie zurück. Haben beide gestimmt, steht die Entscheidung.
@@ -472,7 +482,7 @@ func add_extra(contract: Dictionary, item := []) -> void:
 
 ## Trifft alle offenen Entscheidungen der Besprechung selbst, für Tests und Bots.
 func decide(kind := "forschung", site := "ebene", answer := "bauen") -> void:
-	while plan["stage"] not in ["planung", "fertig"]:
+	while asking():
 		if plan["stage"] == "leute":
 			hire(plan["turns"][0], team.crew.leftover()[0])
 			continue

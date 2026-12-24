@@ -21,6 +21,7 @@ const MOTTEN := {
 	"zusehen": {"title": "Zusehen", "desc": "Sie sind eigentlich sehr schön.", "gain": "Ein Modul geschenkt", "cost": "Kein Geld."},
 }
 
+var asks := ""
 var moths := 0                      # eigener Wert, der mit gespeichert wird
 
 
@@ -28,6 +29,12 @@ func _init() -> void:
 	setup("leuchtturm", "Leuchtturm", "t", TYPES, ORDER, LOUD, PROJECTS)
 	dilemma = MOTTEN
 	dilemma_news = "Am Leuchtturm sind Motten. Am Montag sprecht ihr darüber."
+
+
+## Mit asks nennt die Frage ihre eigene Datei aus scripts/choices/.
+func question(c) -> Dictionary:
+	var out := super.question(c)
+	return out.merged({"file": asks}) if asks != "" and not out.is_empty() else out
 
 
 func start(c, what: String, who: int) -> void:

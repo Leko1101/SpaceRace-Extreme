@@ -81,6 +81,10 @@ Die Datei `scripts/projects/NAME.gd` gibt es für alle geplanten Projekte schon,
 
 `campaign.gd`, `team.gd` und `index.gd` bleiben dabei unverändert. Fehlt dort etwas, gehört es als neue Frage ins Grundgerüst, nicht als Sonderfall in die Kampagne. Andere Projekte nie über ihre inneren Werte ansprechen, nur über die Funktionen aus der Tabelle. Ein Test schaltet ein Projekt mit `Parts.playable["NAME"] = true` ein.
 
+### Eine Frage in der Besprechung
+
+Das Projekt fragt in `question()` und wertet in `answer()` aus, gezeigt wird sie von `scripts/choices/`. Eine Zwickmühle mit der Tabelle `dilemma` (title, desc, gain, cost) hat damit schon fertige Karten. Wer mehr will, überschreibt in der eigenen Datei `title()`, `card()`, `picture()` oder `draw_card()`. Eine Frage, die es in `index.gd` nicht gibt, nennt ihre Datei selbst: `"file": "swarm_chain"` in `question()`. Einigkeit gilt sofort, sonst entscheidet, wer das Projekt leitet, das zählt `campaign.vote()`. Muster: `tests/ui/fragen.gd` und `tests/attrappen/frage.gd`.
+
 ### Einen Himmelskörper
 
 Ein weiterer Eintrag am Ende von `LIST` in `scripts/bodies.gd` und eine Konstante mit seiner Nummer darüber. Die Reihenfolge bleibt, weil Spielstände die Nummern speichern. Farben kommen als neue Namen nach `scripts/style.gd`. Wer wissen will, ob ein Körper Luft hat oder fest ist, fragt die Tabelle und vergleicht nie die Nummer.
