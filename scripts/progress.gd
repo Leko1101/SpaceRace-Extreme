@@ -18,6 +18,7 @@ var slot := 0
 var pins: Array = []                # angeheftete Aufträge für die Fluganzeige
 var stats := STATS.duplicate()
 var best_alt := 0.0
+var moon_fuel := false              # der nächste Start tankt Treibstoff vom Mond
 
 var money: int:
 	get:
@@ -69,11 +70,6 @@ var salvage_week: int:
 		return team.salvage_week
 	set(value):
 		team.salvage_week = value
-var supplies: int:
-	get:
-		return team.supplies
-	set(value):
-		team.supplies = value
 var items: Dictionary:
 	get:
 		return team.items
@@ -143,7 +139,9 @@ func launch_problem() -> String:
 	var cargo := modules_aboard()
 	if cargo.size() > 1:
 		return "Nur ein Modul je Flug"
-	if cargo.size() == 1 and team.station.approach(cargo[0]) < 0:
+	if moon_fuel and team.goods["treibstoff"] <= 0:
+		return "Kein Treibstoff vom Mond mehr da, schaltet ihn ab"
+	if cargo.size() == 1 and team.home(cargo[0]).approach(cargo[0]) < 0:
 		return "Der Platz für dieses Modul ist gerade nicht erreichbar"
 	var segs := Parts.build_segments(stack, levels)
 	if Parts.total_mass(segs) > pad_limit() + 0.0001:
@@ -156,7 +154,19 @@ func launch_problem() -> String:
 	return ""
 
 
-## Stationsmodule im aktuellen Bauplan.
+## Forschung samt Mondtreibstoff im Tank, für Werkstatt und Start.
+func ship_levels() -> Dictionary:
+	var out := levels.duplicate()
+	if moon_fuel:
+		out["sparsam"] = out.get("sparsam", 0.0) + fuel_bonus()
+	return out
+
+
+func fuel_bonus() -> float:
+	return 0.12 if team.base.kind == "forschung" else 0.08
+
+
+## Module im aktuellen Bauplan.
 func modules_aboard() -> Array:
 	return stack.filter(func(id: String) -> bool: return Parts.base_of(id) == "modul")
 
@@ -197,12 +207,13 @@ func drop_item(uid: String) -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"blueprints": blueprints, "slot": slot, "pins": pins, "stats": stats, "best_alt": best_alt}
+	return {"blueprints": blueprints, "slot": slot, "pins": pins, "stats": stats, "best_alt": best_alt, "moon_fuel": moon_fuel}
 
 
 func from_dict(d: Dictionary) -> void:
 	pins = d.get("pins", [])
 	best_alt = float(d.get("best_alt", 0.0))
+	moon_fuel = d.get("moon_fuel", false)
 	slot = clampi(int(d.get("slot", 0)), 0, BLUEPRINTS - 1)
 	var raw: Dictionary = d.get("stats", {})
 	for k in STATS:
@@ -211,7 +222,7 @@ func from_dict(d: Dictionary) -> void:
 	for i in mini(saved.size(), BLUEPRINTS):
 		var clean: Array = []
 		for id in saved[i]:
-			if Parts.PARTS.has(id) and id != "modul" or items.has(id) or team.station.is_ready(id):
+			if Parts.PARTS.has(id) and id != "modul" or items.has(id) or team.is_module(id):
 				clean.append(id)
 		if not clean.is_empty() and Parts.base_of(clean[0]) in ["kapsel", "kapsel_l", "sonde"]:
 			blueprints[i] = clean

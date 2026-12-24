@@ -7,6 +7,7 @@ extends RefCounted
 
 const Parts = preload("res://scripts/parts.gd")
 const Docking = preload("res://scripts/docking.gd")
+const Base = preload("res://scripts/base.gd")
 
 const RADIUS: Array[float] = [100000.0, 25000.0]
 const MU: Array[float] = [9.81e10, 1.0125e9]
@@ -61,6 +62,10 @@ var targets: Array = ["mond", "station", "wrack"]
 var depot := 0.0                    # so voll macht die eigene Station die laufende Stufe, 0 bis 1
 var soft := 0.0                     # so viel m/s härter darf dank Besatzung die Landung sein
 var berth := Callable()             # fragt die Station nach dem Andockplatz: berth(uid) -> Dictionary aus station.gd
+var site := ""                      # Ort der Mondbasis, "" solange es keine gibt. Nur dort hat der Mond echtes Gelände
+var moon := Callable()              # fragt die Basis: moon() -> {"open", "boxes", "tank"}
+var cargo := {}                     # Waren vom Mond an Bord
+var miss := INF                     # so viele Meter neben dem Landeplatz träfe die Bahn ohne Schub auf, INF = gar nicht
 var docking: Docking = null         # läuft, solange ein Modul von Hand angedockt wird
 var dock_up := 0.0
 var dock_check := 0.0
@@ -198,6 +203,44 @@ func radius() -> float:
 
 func altitude() -> float:
 	return radius() - RADIUS[body]
+
+
+## Höhe über dem Boden, auch über Hängen und im Schacht der Mondbasis.
+func clearance() -> float:
+	return altitude() - ground_level()
+
+
+## Meter rechts vom Landeplatz der Mondbasis. INF, wenn es hier keinen gibt.
+func site_gap() -> float:
+	if body != 1 or site == "":
+		return INF
+	return gap_at(x, y)
+
+
+func gap_at(px: float, py: float) -> float:
+	return wrapf(PI / 2.0 - atan2(py, px) - (PI / 2.0 - Base.SITES[site]["angle"]), -PI, PI) * RADIUS[1]
+
+
+func ground_level() -> float:
+	var d := site_gap()
+	return Base.height(site, d) if absf(d) < 2500.0 else 0.0
+
+
+## Steigung des Bodens nach rechts als Winkel.
+func ground_slope() -> float:
+	var d := site_gap()
+	return Base.slope(site, d) if absf(d) < 2500.0 else 0.0
+
+
+## Steht das Schiff so nah an der offenen Basis, dass sie es betanken und beladen kann?
+func at_base() -> bool:
+	return grounded and flags.has("at_base") and moon.is_valid() and moon.call()["open"] and Base.rating(site, site_gap()) >= 2
+
+
+## Über der Seite des Mondes, von der man die Erde nicht sieht?
+func far_side() -> bool:
+	var m := moon_state(now())
+	return body == 1 and x * m[0] + y * m[1] > 0.35 * radius() * MOON_DIST
 
 
 func speed() -> float:
@@ -484,13 +527,69 @@ func nav_plan() -> Array:
 	return ["Startfenster %s in %d:%02d" % [TARGETS[target]["name"], int(w) / 60, int(w) % 60], "Dann %d m/s %s. Du hast noch %d m/s." % [int(absf(dv)), way, int(delta_v())], false]
 
 
+const DIVE := -5000.0                # so tief unter den Boden zielt die Bahn zur Mondbasis
+
+## Umlauf um den Mond in Rechenform: [Radius, Winkel, Drehsinn, Winkeltempo], [] ohne ruhige Bahn.
+func _moon_ring() -> Array:
+	if body != 1 or grounded:
+		return []
+	var o := orbit()
+	if o[1] < 1500.0 or o[0] > 90000.0 or o[2] > 0.35:
+		return []
+	var r: float = (o[0] + o[1]) * 0.5 + RADIUS[1]
+	return [r, atan2(y, x), signf(x * vy - y * vx), sqrt(MU[1] / (r * r * r))]
+
+
+## Wann und wie stark bremsen, damit die Bahn am Landeplatz auftrifft: [Sekunden, m/s]. Die letzten Meter bleiben Handarbeit.
+func landing_burn() -> Array:
+	var ring := _moon_ring()
+	if ring.is_empty() or site == "":
+		return []
+	var ra: float = ring[0]
+	var rp := RADIUS[1] + DIVE
+	var e := (ra - rp) / (ra + rp)
+	var p := rp * (1.0 + e)
+	var travel := PI - acos(clampf((p / RADIUS[1] - 1.0) / e, -1.0, 1.0))
+	var dv := sqrt(MU[1] / ra) - sqrt(2.0 * MU[1] * rp / (ra * (ra + rp)))
+	var way: float = fposmod((Base.SITES[site]["angle"] - ring[1]) * ring[2] - travel, TAU)
+	return [maxf(0.0, way / ring[3] - dv / maxf(_full_accel(), 0.5) * 0.5), dv]
+
+
+## Vom Mondorbit nach Hause: Wann und wie viel in Flugrichtung, damit die Bahn knapp in die Lufthülle führt.
+func home_burn() -> Array:
+	var ring := _moon_ring()
+	if ring.is_empty():
+		return []
+	var r: float = ring[0]
+	var low := RADIUS[0] + 9000.0
+	var slow := sqrt(2.0 * MU[0] * low / (MOON_DIST * (MOON_DIST + low)))
+	var out := absf(MOON_OMEGA) * MOON_DIST - slow
+	var v := sqrt(out * out + 2.0 * MU[1] * (1.0 / r - 1.0 / MOON_SOI))
+	var e := maxf(r * v * v / MU[1] - 1.0, 1.01)
+	var turn := acos(clampf(-1.0 / e, -1.0, 1.0))
+	# Dorthin muss das Schiff den Mond verlassen: gegen dessen Flugrichtung, wenn es am Rand ankommt
+	var leave := MOON_SOI / maxf(out * 1.15, 1.0)
+	var m := moon_state(now() + leave)
+	var goal := atan2(-m[3], -m[2])
+	var way := fposmod((goal - ring[1]) * ring[2] - turn, TAU)
+	var dv: float = v - sqrt(MU[1] / r)
+	return [maxf(0.0, way / ring[3] - dv / maxf(_full_accel(), 0.5) * 0.5), dv]
+
+
 ## Am Mond: wie stark am tiefsten Punkt gebremst werden muss, um im Orbit zu bleiben.
 func _moon_plan() -> Array:
 	var r := radius()
 	var energy := 0.5 * speed() * speed() - MU[1] / r
 	var low: float = orbit()[1] + RADIUS[1]
 	if energy < 0.0 and orbit()[0] < MOON_SOI * 0.5:
-		return []
+		var home := not cargo.is_empty() or flags.has("at_base")
+		var burn := home_burn() if home else landing_burn()
+		if burn.is_empty():
+			return []
+		var what := "in Flugrichtung" if home else "gegen die Flugrichtung bremsen"
+		if burn[0] < 3.0:
+			return ["JETZT %d m/s %s" % [int(burn[1]), what], "Lage %s. Danach auf der Karte nachbessern." % ("Prograd" if home else "Retrograd"), true]
+		return ["%s in %d:%02d" % ["Heimflug" if home else "Abstieg zur Mondbasis", int(burn[0]) / 60, int(burn[0]) % 60], "Dann %d m/s %s. Du hast noch %d m/s." % [int(burn[1]), what, int(delta_v())], false]
 	if low < RADIUS[1]:
 		return ["Kurs trifft den Mond", "Zum Vorbeifliegen kurz Schub in Lage Senkrecht geben.", false] if altitude() > 30000.0 else []
 	var dv := sqrt(2.0 * (energy + MU[1] / low)) - sqrt(MU[1] / low)
@@ -593,6 +692,7 @@ func finish() -> void:
 		chute_armed = true
 		used_chute = true
 	throttle = 0.0
+	sas = 0                 # mit „Prograd“ fiele die Kapsel Spitze voran und würde nie langsam genug für den Schirm
 	finishing = true
 
 
@@ -601,6 +701,8 @@ func next_event() -> Array:
 	var best: Array = []
 	for e in event_list:
 		var dt: float = e[1] - t
+		if e[0] == ("Bremspunkt Mondbasis" if flags.has("at_base") else "Heimflug"):
+			continue        # nach dem Besuch der Basis geht es heim, vorher dorthin
 		if dt > 6.0 and (best.is_empty() or dt < best[1]):
 			best = [e[0], dt]
 	return best
@@ -616,6 +718,10 @@ func skip_to_event() -> bool:
 	throttle = 0.0
 	if computer_level() >= 2 and e[0].begins_with("Startfenster"):
 		sas = 1 if transfer_dv() > 0.0 else 2
+	elif e[0].begins_with("Bremspunkt"):
+		sas = 2
+	elif e[0] == "Heimflug":
+		sas = 1
 	elif computer_level() >= 3 and e[0] == "Annäherung":
 		sas = 6
 	skip_left = e[1]
@@ -712,6 +818,7 @@ func _step(dt: float) -> void:
 		if acc <= mu / (r * r):
 			return
 		grounded = false
+		flags["lifted"] = true
 	_rcs(dt)
 	var tx := cos(ang) * acc + rcs_x
 	var ty := sin(ang) * acc + rcs_y
@@ -735,8 +842,10 @@ func _step(dt: float) -> void:
 	max_alt = maxf(max_alt, earth_altitude())
 	if time_10km == 0.0 and max_alt >= 10000.0:
 		time_10km = t
-	if altitude() <= 0.0 and outcome == "":
+	if altitude() <= ground_level() and outcome == "":
 		_touch_down()
+	elif site != "" and body == 1 and outcome == "":
+		_hit_base()
 	if thrust_now <= 0.0 and not in_atmosphere():
 		for seg in segs:
 			if seg["regen"] > 0.0:
@@ -917,7 +1026,13 @@ func _after_body_change() -> void:
 
 func _touch_down() -> void:
 	impact_speed = speed()
-	var tilt := absf(angle_difference(up_angle(), ang))
+	var level := ground_level()
+	# Tief unter dem Boden heißt: seitlich in eine Wand geflogen, etwa am Schacht der Lavahöhle
+	if altitude() < level - 4.0:
+		_hit_wall()
+		return
+	var normal := up_angle() + ground_slope()
+	var tilt := absf(angle_difference(normal, ang))
 	var legs: bool = bottom()["legs"]
 	var limit: float = bottom()["leg_limit"] if legs else 6.0
 	limit += soft
@@ -926,35 +1041,122 @@ func _touch_down() -> void:
 		limit = maxf(limit, 13.0 + soft)
 		max_tilt = PI
 	var r := radius()
-	x *= RADIUS[body] / r
-	y *= RADIUS[body] / r
+	x *= (RADIUS[body] + level) / r
+	y *= (RADIUS[body] + level) / r
 	if (impact_speed > limit or tilt > max_tilt) and not _use_life():
 		outcome = "crash"
 		return
 	vx = 0.0
 	vy = 0.0
 	om = 0.0
-	ang = up_angle()
+	ang = normal
 	grounded = true
 	if body == 1:
-		outcome = "moon"
+		_land_on_moon()
 	elif max_alt > 50.0:
 		outcome = "recovered"
+
+
+## In der Nähe der Basis geht der Flug weiter: ausladen, tanken, Waren laden, wieder starten. Anderswo endet er.
+func _land_on_moon() -> void:
+	flags["moon"] = true
+	throttle = 0.0
+	var d := site_gap()
+	if site == "" or Base.rating(site, d) == 0:
+		outcome = "moon"
+		return
+	flags["at_base"] = true
+	var uid := find_payload("modul")
+	if uid != "" and Parts.part(uid)["place"] == "l":
+		remove_payload("modul")
+		flags["module_down"] = uid
+		flags["module_off"] = d
+		events.append("module_down")
+	refuel_at_base(false)
+	events.append("moon_base")
+
+
+## Die Basis füllt die laufende Stufe halb, mit einem Treibstoff aus eigener Herstellung ganz.
+func refuel_at_base(full: bool) -> void:
+	var seg := bottom()
+	if not at_base() or seg["engines"].is_empty():
+		return
+	var part: float = 1.0 if full else moon.call()["tank"] / 100.0
+	if seg["fuel"] < seg["fuel_max"] * part:
+		seg["fuel"] = seg["fuel_max"] * part
+		seg["gas"] = seg["gas_max"]
+		events.append("moon_fuel")
+
+
+func cargo_count() -> int:
+	return cargo.values().reduce(func(a: int, b: int) -> int: return a + b, 0)
+
+
+func add_cargo(what: Dictionary) -> void:
+	for g in what:
+		cargo[g] = cargo.get(g, 0) + int(what[g])
+		segs[0]["dry"] += int(what[g]) * Base.GOOD_MASS
+
+
+func drop_cargo() -> Dictionary:
+	var out := cargo
+	segs[0]["dry"] -= cargo_count() * Base.GOOD_MASS
+	cargo = {}
+	return out
+
+
+## Seitlich gegen Fels: langsam prallt das Schiff ab, schnell zerschellt es.
+func _hit_wall() -> void:
+	var up := Vector2(x, y).normalized()
+	var right := Vector2(up.y, -up.x)
+	var side := vx * right.x + vy * right.y
+	if absf(side) > 4.0 + soft:
+		flags["wall"] = true
+		outcome = "crash"
+		return
+	# zurück zur Mitte des Schachts
+	var back := -signf(site_gap())
+	var push := back * absf(side) * 0.4 - side
+	x += right.x * back * 0.6
+	y += right.y * back * 0.6
+	vx += right.x * push
+	vy += right.y * push
+	if absf(side) > 0.3:
+		events.append("dock_bump")
+
+
+## Auf die eigene Basis gestürzt?
+func _hit_base() -> void:
+	var d := site_gap()
+	if absf(d) > 150.0 or altitude() > 60.0 or not moon.is_valid():
+		return
+	for b in moon.call()["boxes"]:
+		if absf(d - b.x) < Base.CELL * 0.5 and altitude() < b.y + Base.CELL * 0.5:
+			impact_speed = speed()
+			flags["hit_base"] = true
+			outcome = "crash"
+			return
 
 
 ## Gibt es an diesem Ziel noch etwas zu tun?
 func _wants(id: String) -> bool:
 	match id:
-		"station": return (has_payload("fracht") and not flags.has("dock_station")) or has_payload("modul") or can_refuel()
+		"station": return (has_payload("fracht") and not flags.has("dock_station")) or _station_module() or can_refuel() or not cargo.is_empty()
 		"wrack": return not flags.has("dock_wrack") or (has_arm() and not flags.has("pick_wrack"))
 	return not flags.has("dock_" + id)
+
+
+func _station_module() -> bool:
+	return has_payload("modul") and Parts.part(find_payload("modul")).get("place", "m") == "m"
 
 
 func _dock(id: String) -> void:
 	stop_skip()
 	match id:
 		"station":
-			if has_payload("modul"):
+			if not cargo.is_empty():
+				events.append("goods_home")
+			if _station_module():
 				_begin_docking()
 				if docking != null:
 					return
@@ -1142,12 +1344,19 @@ func predict() -> void:
 	path_moon_pe = INF
 	event_list = []
 	closest_dist = INF
+	miss = INF
 	if docking != null:
 		return
 	_track_transfer()
 	heat_forecast = _fall(x, y, vx, vy, heat)[1] if in_atmosphere() and not grounded and vertical_speed() < 0.0 else 0.0
 	if grounded:
 		return
+	var brake := landing_burn()
+	if has_computer() and not brake.is_empty():
+		event_list.append(["Bremspunkt Mondbasis", t + brake[0] - 4.0])
+	var home := home_burn()
+	if has_computer() and not home.is_empty():
+		event_list.append(["Heimflug", t + home[0] - 4.0])
 	if has_computer():
 		var w := window_time()
 		if w < INF:
@@ -1214,6 +1423,10 @@ func predict() -> void:
 				_add_closest()
 				return
 		if r < RADIUS[b]:
+			if b == 1 and site != "":
+				# zwischen den beiden letzten Schritten genau treffen
+				var back := (RADIUS[1] - r) / maxf(-climb_now / r * dt, 0.001)
+				miss = gap_at(px - ux * dt * clampf(back, 0.0, 1.0), py - uy * dt * clampf(back, 0.0, 1.0))
 			path_impact = true
 			_add_closest()
 			return

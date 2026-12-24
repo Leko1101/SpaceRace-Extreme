@@ -740,7 +740,7 @@ func _draw_part_info(r: Rect2, id: String, prog: Progress) -> void:
 		return
 	var p := Parts.part(id)
 	var tier: int = p.get("tier", 0)
-	var info: String = Parts.INFO.get(Parts.base_of(id), "")
+	var info: String = Parts.info(Parts.base_of(id))
 	# Erste Zeile: Name und Werte, darunter was das Teil kann
 	var numbers: Array = [["gewicht", "%.2f t" % (p["mass"] + p.get("fuel", 0.0))]]
 	if p.has("thrust"):

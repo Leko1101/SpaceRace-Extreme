@@ -177,7 +177,7 @@ func _draw_person(r: Rect2) -> void:
 	var y := r.position.y + 92.0
 	for k in ["good", "bad"]:
 		Symbols.draw(ci, "haken" if k == "good" else "kreuz", Vector2(x + 6.0, y + 9.0), 6.0, Style.GOOD if k == "good" else Style.BAD)
-		y += W.para(ci, Vector2(x + 22.0, y), r.size.x - 46.0, p[k], Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 3) + 5.0
+		y += W.para(ci, Vector2(x + 22.0, y), r.size.x - 46.0, Crew.about(id, k), Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 3) + 5.0
 	y += 16.0
 	for what in ["flug", "modul"]:
 		var have: Array = crew().picks[id][what]
@@ -254,7 +254,7 @@ func _income(id: String, what: String) -> Dictionary:
 			there[crew().jobs[o]] = o
 	if what != "":
 		there[what] = id
-	return Station.measure(hangar.view.camp.team.station.built(), there, crew())
+	return hangar.view.camp.team.station.measure(hangar.view.camp.team.station.built(), there, crew())
 
 
 ## Gesicht im Helm, r ist der Radius des Helms.

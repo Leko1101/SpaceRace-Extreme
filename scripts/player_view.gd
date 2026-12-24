@@ -136,14 +136,18 @@ func launch() -> void:
 	used_items = prog.stack.filter(func(id: String) -> bool: return prog.items.has(id))
 	if not simulation:
 		camp.launch(player, used_items + prog.modules_aboard())
+		if prog.moon_fuel:
+			camp.team.goods["treibstoff"] -= 1
 	# eigene Kopie: Was der andere während des Fluges erforscht, wirkt erst beim nächsten Start
 	var levels: Dictionary = prog.levels.duplicate()
 	levels["montag"] = int(camp.is_monday())
 	pilot = camp.team.crew.pilot(player, camp.week) if Parts.base_of(prog.stack[0]) != "sonde" else ""
-	levels["sparsam"] = camp.team.crew.thrift(pilot)
+	levels["sparsam"] = camp.team.crew.thrift(pilot) + (prog.fuel_bonus() if prog.moon_fuel else 0.0)
 	ship = Ship.new(prog.stack, levels)
 	ship.soft = camp.team.crew.soft(pilot)
 	ship.berth = camp.team.station.berth
+	ship.site = camp.team.base.site
+	ship.moon = camp.moon_info
 	ship.epoch = maxf(camp.time, camp.day() * Campaign.DAY) if simulation else camp.aloft[player]["start"]
 	mission = Mission.new(camp, player)
 	mission.pilot = pilot
@@ -159,12 +163,14 @@ func launch() -> void:
 	flown = prog.stack.duplicate()
 	flight.begin()
 	flight_real_time = 0.0
-	var stats := Parts.stage_stats(prog.stack, prog.levels)
+	var stats := Parts.stage_stats(prog.stack, levels)
 	var dv := 0.0
 	for st in stats:
 		dv += st["dv"]
 	Telemetry.note("launch", player, {"sim": simulation, "stack": prog.stack.map(func(id: String) -> String: return Parts.base_of(id)), "items": used_items.size(), "mass": snappedf(stats[0]["mass"], 0.01), "dv": int(dv), "twr": snappedf(stats[0]["twr"], 0.01), "edits": edits, "build_secs": snappedf(mode_time, 0.1), "day": camp.day()})
 	edits = 0
+	if prog.moon_fuel and camp.team.goods["treibstoff"] <= 0:
+		prog.moon_fuel = false
 	set_mode("flug")
 
 
@@ -191,11 +197,23 @@ func finish_flight() -> void:
 			used_items.erase(ship.life_used)
 		result_lines.append_array(camp.settle_items(player, used_items, ship.parts_aboard(), safe))
 		for id in flown:
-			if camp.team.station.is_ready(id) and not (safe and id in ship.parts_aboard()):
-				result_lines.append([Parts.part(id)["name"], "verloren, Ersatz zum halben Preis"])
+			if camp.team.is_module(id) and not (safe and id in ship.parts_aboard()):
+				result_lines.append([Parts.part(id)["name"], "verloren, Ersatz zum halben Preis" if id != "l0" else "verloren, der Ersatz steht bereit"])
 				camp.lose_module(id)
 		if ship.flags.has("dock_module"):
 			result_lines.append(["Angedockt", camp.team.station.find(ship.flags["dock_module"]).get("name", "Modul")])
+		if ship.flags.has("module_down"):
+			var m: Dictionary = camp.team.base.find(ship.flags["module_down"])
+			result_lines.append([m.get("name", "Modul"), "kommt mit dem Rover" if m.get("state", "") == "unterwegs" else ("Punktlandung" if m.get("fine", false) else "steht auf dem Mond")])
+		if not ship.cargo.is_empty():
+			var goods := Campaign.Base.list_text(ship.cargo)
+			if ship.outcome == "recovered":
+				camp.bring_home(player, ship.drop_cargo())
+				result_lines.append(["Waren vom Mond", goods])
+			elif ship.outcome == "moon":
+				camp.return_goods(player, ship.drop_cargo())
+			else:
+				result_lines.append(["Waren verloren", goods])
 		result_lines.append_array(camp.team.crew.after_flight(pilot, ship.outcome == "crash", ship.max_g, camp.week))
 		_add_finds()
 		# Das Konto gehört beiden und bewegt sich auch durch den anderen, deshalb zählen die Zeilen dieses Fluges.
@@ -233,6 +251,10 @@ func crash_cause() -> Array:
 	var v := int(ship.impact_speed)
 	if ship.docking != null:
 		return ["Station gerammt", "mit %.1f m/s, abprallen geht bis %d m/s" % [ship.impact_speed, int(Ship.Docking.CRASH)], " an der Station"]
+	if ship.flags.has("hit_base"):
+		return ["Auf die Basis gestürzt", "der Landeplatz liegt rechts daneben", " auf eurer Mondbasis"]
+	if ship.flags.has("wall"):
+		return ["Gegen den Fels geflogen", "mit %d m/s, abprallen geht bis 4 m/s" % v, " im Schacht"]
 	if ship.burned:
 		return ["Verglüht", "bei %d m/s in %s Höhe" % [v, dist(ship.altitude())], " bei %d m/s" % v]
 	var limit: float = ship.bottom()["leg_limit"] if ship.bottom()["legs"] else 6.0
