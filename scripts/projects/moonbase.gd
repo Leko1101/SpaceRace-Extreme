@@ -11,7 +11,7 @@ const Goods = preload("res://scripts/goods.gd")
 const Production = preload("res://scripts/production/index.gd")
 const Moon = preload("res://scripts/production/moon.gd")
 
-const PLAYABLE := false             # eingeschaltet wird sie mit Issue 31, Tests setzen Parts.moon
+const PLAYABLE := true
 const LOUD := ["dock", "raffinerie", "werk", "atelier"]
 const MOON := 25000.0               # Radius des Mondes, wie in ship.gd
 const PAD := 66.0                   # so weit rechts vom Kern liegt der Landeplatz, in Metern

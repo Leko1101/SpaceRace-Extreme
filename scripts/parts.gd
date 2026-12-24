@@ -123,8 +123,7 @@ const ZONES := [
 ]
 
 
-## Schalter für die Mondbasis. Solange er aus ist, spielt sich alles wie Etappe 3: Es fehlen noch die Bildschirme dazu.
-## Die Bots schalten ihn für ihre Prüfungen selbst ein.
+## Schalter für die Mondbasis, an seit PLAYABLE in projects/moonbase.gd. Aus gelten die Regeln der Station allein, das brauchen nur noch Tests.
 static var moon: bool:
 	get:
 		return playable.get("moonbase", false)

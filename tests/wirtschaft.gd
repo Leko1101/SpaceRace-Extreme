@@ -97,7 +97,6 @@ func play(skill: String, sd: int, verbose: bool) -> Dictionary:
 	return out
 
 func _initialize() -> void:
-	Parts.moon = true
 	var only := OS.get_cmdline_user_args()
 	for skill in (Array(only) if only.size() > 0 else SKILL.keys()):
 		print("== ", skill); play(skill, 3, true)

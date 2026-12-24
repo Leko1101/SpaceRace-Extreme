@@ -54,3 +54,31 @@ func t_altestaende() -> void:
 		if e.plan["stage"] != "planung": e.decide()
 		next(e); check(e.week == c.week + 1, "Regeln %d: Die nächste Woche beginnt nicht" % rules)
 	verdict("ALTESTAENDE")
+
+## Eine Runde aus der Zeit vor der Mondbasis geht weiter: Nichts geht verloren, und der Mond ist dran, sobald an der Station nichts mehr läuft.
+func t_einschalten() -> void:
+	for was in ["läuft", "frage", "tafel", "zweites", "erreicht", "ende"]:
+		Parts.moon = false; var c := Campaign.new(21); c.decide()
+		for id in ["s_space", "s_orbit"]: c.find(id)["done"] = 1
+		c.team.money = 777; c.team.goods["bauteile"] = 2; next(c); c.decide("industrie"); var st := c.team.station
+		for l in [["dock", 4, 2], ["raffinerie", 5, 2], ["tank", 2, 2], ["solar", 3, 1], ["solar", 3, 3]]: c.add_module(0, l[0], Vector2i(l[1], l[2]))
+		for uid in ["m1", "m2", "m3"]: st.find(uid)["state"] = "gebaut"
+		if was == "erreicht": for uid in ["m4", "m5"]: st.find(uid)["state"] = "gebaut"      # Ziele waren früher höher, deshalb läuft das Projekt noch
+		if was in ["frage", "tafel", "zweites", "ende"]: st.finished = [["industrie", 2]]; st.project = {}
+		if was == "ende": c.week = Campaign.WEEKS
+		if was != "läuft" and was != "erreicht": c._next_stage()
+		if was == "frage": check(c.plan["stage"] == "projekt", "Alter Stand fragt %s" % c.plan); c.vote(0, "menschen")
+		if was == "zweites": c.decide("menschen")
+		if was == "tafel": c.plan["stage"] = "planung"
+		var old: Dictionary = JSON.parse_string(JSON.stringify(c.to_dict())); Parts.moon = true; var e := Campaign.new(1); e.from_dict(old); var t := e.team
+		check(t.money == c.team.money and t.goods["bauteile"] == 2 and JSON.stringify(t.station.to_dict()) == JSON.stringify(st.to_dict()) and t.base.site == "" and e.week == c.week, "%s: Beim Laden geht etwas verloren" % was)
+		check((e.plan["stage"] == "basis") == (was in ["frage", "ende"]), "%s: Gleich nach dem Laden fragt die Besprechung %s" % [was, e.plan["stage"]])
+		check(not e.asking() or not e.choices().is_empty(), "%s: Die Besprechung hängt" % was)
+		if was == "ende": e.decide(); next(e); check(e.over, "Letzte Woche endet nicht"); continue
+		if was != "frage": next(e); check((e.plan["stage"] == "basis") == (was in ["tafel", "erreicht"]), "%s: Am Montag danach %s" % [was, e.plan["stage"]])
+		if was == "erreicht": check(t.station.finished.size() == 1, "Das erreichte Projekt schließt nicht ab")
+		if was in ["läuft", "zweites"]: check(t.base.site == "" and not t.station.project.is_empty(), "%s: Das laufende Projekt bricht ab" % was)
+		var guard := 0
+		while not e.over and guard < 20: e.decide(); next(e); guard += 1
+		check(e.over, "%s: Die Runde kommt nicht ans Ende" % was)
+	verdict("EINSCHALTEN")
