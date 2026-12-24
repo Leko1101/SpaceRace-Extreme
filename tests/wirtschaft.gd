@@ -9,8 +9,8 @@ const Advisor = preload("res://scripts/advisor.gd")
 ## Zum Abstimmen: Aufruf mit -- 0.8 rechnet mit 80 % Lohn für Meilensteine
 var FACTOR := float(OS.get_cmdline_user_args()[0]) if OS.get_cmdline_user_args().size() > 0 else 1.0
 const ORDER := ["rampe", "schirm", "tank_m", "sponsoren", "trenner", "merkur", "crew", "rampe", "satellit", "sonde", "wespe", "tank_l", "computer", "fracht", "duesen", "kapsel_l", "greifarm", "hitzeschild", "seitentank", "effizienz", "leichtbau", "crew", "sponsoren", "effizienz", "beine", "luna"]
-## Erfolgschance je Schwierigkeit: [Hüpfer, Orbit, Station, Mond, Landung]
-const SKILL := {"perfekt": [0.97, 0.95, 0.9, 0.9, 0.9], "mensch": [0.8, 0.55, 0.35, 0.35, 0.3]}
+## Erfolgschance je Schwierigkeit: [Hüpfer, Orbit, Station, Mond, Landung]. "partie" ist an der Partie vom 24.12.2026 geschätzt.
+const SKILL := {"perfekt": [0.97, 0.95, 0.9, 0.9, 0.9], "mensch": [0.8, 0.55, 0.35, 0.35, 0.3], "partie": [0.85, 0.75, 0.65, 0.7, 0.75]}
 
 func need(c: Dictionary) -> Array: return Advisor.need(c)
 func best_dv(p, extra: String) -> float: return Advisor.best_dv(p, extra)
@@ -97,7 +97,7 @@ func play(skill: String, sd: int, verbose: bool) -> Array:
 	return [c.week, c.progs[0].flights, c.progs[1].flights, c.winner, lead3, gap]
 
 func _initialize() -> void:
-	for skill in ["perfekt", "mensch"]:
+	for skill in SKILL:
 		print("== ", skill); play(skill, 3, true)
 		var weeks: Array = []; var flights: Array = []
 		var turned := 0; var gaps := 0.0

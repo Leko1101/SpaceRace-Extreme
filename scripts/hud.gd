@@ -117,7 +117,7 @@ func _draw_strip(ship: Ship) -> void:
 	ci.draw_rect(Rect2(0, STRIP, width, 2), view.color)
 	W.player_sign(ci, Vector2(20, 16), 8.0, view.player)
 	W.text(ci, Vector2(36, 22), "Spieler %d" % (view.player + 1), Style.MEDIUM, view.color)
-	W.text(ci, Vector2(12, 45), "Simulator" if view.simulation else Campaign.date_text(view.mission.clock(ship)), Style.SMALL)
+	W.text(ci, Vector2(12, 45), ("Duellflug" if view.duel_flight else "Simulator") if view.simulation else Campaign.date_text(view.mission.clock(ship)), Style.SMALL)
 	W.text(ci, Vector2(12, 67), "%d Stufe%s" % [ship.segs.size(), "" if ship.segs.size() == 1 else "n"], Style.SMALL, Style.DIM)
 	var x0 := 136.0
 	var col := (width - x0 - 12.0) / 3.0

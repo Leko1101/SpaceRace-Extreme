@@ -19,6 +19,8 @@ const FIRST_BONUS := 0.5            # Zuschlag für den Ersten bei einem Meilens
 const PICKS := 2                    # so viele Wochenaufträge wählt jeder reihum
 const PRICE_MAX := 130              # Ausschreibung: Preis in Prozent der Auftragssumme
 const PRICE_MIN := 50
+const DUEL_TRIES := 3               # so viele Duellflüge hat jeder je Woche nach seinem letzten Kalendertag
+const MOON_STEP_DAYS := 1.0         # schneller schafft niemand einen Flug zum Mond (sparsam sind es 1,5 Tage)
 const DAYS: Array[String] = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 const DAY_NAMES: Array[String] = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
@@ -56,20 +58,22 @@ const STORY := [
 	{"id": "s_flyby", "type": "measure", "name": "Mondvorbeiflug", "lo": 0.0, "hi": 60000.0, "body": 1, "money": 1000, "wissen": 60, "req": ["s_orbit"]},
 	{"id": "s_mret", "type": "soi", "name": "Zum Mond und zurück", "ret": true, "money": 1160, "wissen": 50, "req": ["s_flyby"]},
 	{"id": "s_msat", "type": "sat", "name": "Mondsatellit", "lo": 1000.0, "hi": 160000.0, "body": 1, "money": 1430, "wissen": 40, "req": ["s_flyby"]},
-	{"id": "moon", "type": "land", "name": "MONDLANDUNG", "money": 0, "wissen": 0, "req": []},
+	{"id": "s_probe", "type": "land", "name": "Landeprobe", "money": 1500, "wissen": 50, "req": ["s_flyby"]},
+	{"id": "moon", "type": "land", "name": "MONDLANDUNG", "money": 0, "wissen": 0, "req": ["s_probe", "s_mret"]},
 ]
 
 ## Schwere Aufträge bringen zusätzlich ein Spezialteil: Auftrag -> [Seltenheit, mögliche Teile]
+## Landebeine und Luna fehlen vor der Rückkehr vom Mond, sonst ersparen sie die teuerste Forschung.
 const STORY_ITEMS := {
 	"s_zero": [1, ["tank_m", "messgeraet", "booster"]],
 	"s_oret": [1, ["merkur", "tank_m", "schirm"]],
 	"s_wreck": [2, ["merkur", "tank_l", "satellit"]],
 	"s_sat2": [2, ["satellit", "tank_m", "merkur"]],
-	"s_rescue": [2, ["merkur", "beine", "schirm"]],
-	"s_salvage": [2, ["titan", "luna", "tank_xl"]],
-	"s_flyby": [2, ["luna", "tank_l", "beine"]],
+	"s_rescue": [2, ["merkur", "hitzeschild", "schirm"]],
+	"s_salvage": [2, ["titan", "seitentank", "tank_xl"]],
+	"s_flyby": [2, ["seitentank", "tank_l", "hitzeschild"]],
 	"s_mret": [3, ["luna", "tank_m", "beine"]],
-	"s_msat": [3, ["luna", "titan", "tank_l"]],
+	"s_msat": [3, ["seitentank", "titan", "tank_l"]],
 }
 
 var progs: Array[Progress] = [Progress.new(), Progress.new()]
@@ -84,6 +88,7 @@ var events := {}                    # Tag seit Spielbeginn -> Ereignis
 var offers: Array = []              # Angebote dieser Woche
 var duel := {}                      # Duell dieser Woche
 var bets: Array = [{}, {}]          # je Spieler {"id", "stake"}: Wette auf den nächsten Flug
+var tries: Array[int] = [DUEL_TRIES, DUEL_TRIES]   # Duellflüge, die diese Woche noch gehen
 var spied: Array = [{}, {}]         # je Spieler gesehene Gebote: Angebot -> Betrag
 var lost_uniques: Array = []        # verlorene Einzelstücke kommen wieder auf den Markt
 var winner := -1
@@ -363,6 +368,7 @@ func _plan_week() -> void:
 			day = first_day + rng.randi_range(1, 6)
 		events[day] = kind
 	extra_used = [0, 0] as Array[int]
+	tries = [DUEL_TRIES, DUEL_TRIES] as Array[int]
 	contracts = contracts.filter(func(c: Dictionary) -> bool: return c["expires"] == 0)
 	# In der ersten Woche gibt es genau so viele Aufträge, wie reihum gewählt werden.
 	var plan := ["easy", "easy", "easy", "easy"]
@@ -530,6 +536,15 @@ func enter_duel(player: int, ship: RefCounted) -> float:
 	return score
 
 
+## Liegt im Duell zurück und hat noch Duellflüge: darf vor dem Wochenende noch antworten.
+func chasing(player: int) -> bool:
+	var own: float = duel["scores"][player]
+	var other: float = duel["scores"][1 - player]
+	if tries[player] <= 0 or other < 0.0:
+		return false
+	return own < 0.0 or (other > own if DUELS[duel["kind"]]["more"] else other < own)
+
+
 func _resolve_duel() -> Dictionary:
 	var a: float = duel["scores"][0]
 	var b: float = duel["scores"][1]
@@ -624,10 +639,16 @@ func open_contracts(player: int) -> Array:
 ## Ob dieser Spieler den Auftrag jetzt erfüllen kann.
 func is_open(c: Dictionary, player: int) -> bool:
 	if c["id"] == "moon":
-		return not c["locked"] and c["owner"] != player
+		return not c["locked"] and c["owner"] != player and moon_steps(player).is_empty()
 	if c["expires"] > 0:
 		return c["holder"] == player and c["done"][player] == 0
 	return c["done"][player] == 0 and c["req"].all(func(r: String) -> bool: return find(r)["done"][player] > 0)
+
+
+## Was diesem Spieler vor der Mondlandung noch fehlt, als Namen der Meilensteine.
+func moon_steps(player: int) -> Array:
+	var steps: Array = find("moon")["req"]
+	return contracts.filter(func(c: Dictionary) -> bool: return c["id"] in steps and c["done"][player] == 0).map(func(c: Dictionary) -> String: return c["name"])
 
 
 ## Meilensteine bringen mehr, solange der Rivale sie nicht in einer früheren Woche geschafft hat.
@@ -658,7 +679,7 @@ static func describe(c: Dictionary) -> String:
 		"rescue": s = "Mit Großer Kapsel den Gestrandeten in 90 km Höhe abholen (unter 2 km und 15 m/s)"
 		"salvage": s = "Mit Greifarm Bergungsgut vom Wrack holen (120 km, unter 2 km und 15 m/s). Eine Sonde reicht"
 		"soi": s = "Den Mond erreichen (für die Rückkehr brauchst du einen Hitzeschild)"
-		"land": s = "Als Erster mit einer Kapsel sicher auf dem Mond landen: gewinnt das Spiel. Bei zwei Landungen in einer Woche zählt der frühere Kalendertag"
+		"land": s = "Heil auf dem Mond aufsetzen, eine Sonde reicht. Die Generalprobe: Vorher zählt keine Landung für den Sieg" if c["id"] != "moon" else "Als Erster mit einer Kapsel sicher auf dem Mond landen: gewinnt das Spiel. Bei zwei Landungen in einer Woche zählt der frühere Kalendertag"
 	if c.get("ret", false):
 		s += ", dann sicher auf der Erde landen"
 	return s
@@ -720,9 +741,18 @@ func _land(c: Dictionary, player: int, time: float) -> Array:
 	return [0, 0, ""]
 
 
+## Früher kann dieser Spieler unmöglich auf dem Mond landen. Damit endet das Rennen, sobald es entschieden ist.
+func earliest_landing(player: int) -> float:
+	var flights := moon_steps(player).size()
+	# Wer gerade fliegt, ist mit diesem Flug vielleicht schon am Ziel. Sonst fehlt noch die Landung selbst.
+	if absf(clocks[player] - roundf(clocks[player])) < 0.0001:
+		flights += 1
+	return clocks[player] + flights * MOON_STEP_DAYS
+
+
 func settle() -> void:
 	var c := find("moon")
-	if c["owner"] >= 0 and not c["locked"] and clocks[1 - c["owner"]] >= c["time"]:
+	if c["owner"] >= 0 and not c["locked"] and earliest_landing(1 - c["owner"]) >= c["time"]:
 		c["locked"] = true
 		winner = c["owner"]
 
@@ -896,7 +926,7 @@ func buy(player: int, r: Dictionary) -> bool:
 
 func to_dict() -> Dictionary:
 	return {"week": week, "clocks": clocks, "contracts": contracts, "events": events, "offers": offers, "duel": duel, "bets": bets, "spied": spied, "lost": lost_uniques, "seed": seed_value,
-		"rules": 2, "today": today, "extra": extra_used, "draft": draft, "lazy": lazy,
+		"rules": 3, "tries": tries, "today": today, "extra": extra_used, "draft": draft, "lazy": lazy,
 		"players": [progs[0].to_dict(), progs[1].to_dict()]}
 
 
@@ -935,7 +965,10 @@ func from_dict(d: Dictionary) -> void:
 	if int(d.get("rules", 1)) < 2:
 		_upgrade()
 		return
+	if int(d["rules"]) < 3:
+		_add_program()
 	for i in 2:
+		tries[i] = int(d.get("tries", [DUEL_TRIES, DUEL_TRIES])[i])
 		today[i] = int(d["today"][i])
 		extra_used[i] = int(d["extra"][i])
 	lazy = d["lazy"]
@@ -950,7 +983,7 @@ func _upgrade() -> void:
 	var old := contracts
 	contracts = []
 	for c in old:
-		if c["expires"] > 0:
+		if c["expires"] > 0 or c["id"] == "s_probe":
 			continue
 		var n := _open(c)
 		for q in STORY:
@@ -959,6 +992,7 @@ func _upgrade() -> void:
 		if c["locked"] and c["owner"] >= 0:
 			n["done"][int(c["owner"])] = maxi(1, week - 1)
 		contracts.append(n)
+	_add_program()
 	bets = [{}, {}]
 	var first := (week - 1) * 7
 	for i in 7:
@@ -969,3 +1003,19 @@ func _upgrade() -> void:
 	for i in 2:
 		_go_to(i, float(first))
 	news.clear()
+
+
+## Spielstände vor dem Mondprogramm: Landeprobe und Rückkehr werden Pflicht. Wer schon gelandet ist, behält das.
+## Offene Meilensteine, deren Spezialteil es dort nicht mehr gibt, bekommen ein neues.
+func _add_program() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value, "mondprogramm"])
+	for c in contracts:
+		if c.has("item") and STORY_ITEMS.has(c["id"]) and c["done"] == [0, 0] and not c["item"]["base"] in STORY_ITEMS[c["id"]][1]:
+			_add_item(c, STORY_ITEMS[c["id"]], rng)
+	var moon := find("moon")
+	for s in STORY:
+		if s["id"] == "s_probe" and find("s_probe").is_empty():
+			contracts.insert(contracts.find(moon), _open(s))
+		elif s["id"] == "moon" and moon["owner"] < 0:
+			moon["req"] = s["req"].duplicate()

@@ -30,7 +30,7 @@ static func need(c: Dictionary) -> Array:
 		"spot": return [maxf(380.0, 300.0 + absf(c["pos"]) * 0.05), 1, 0.05, "schirm"]
 		"tour": return [alt_dv(c["alt"]), 0, 0.06, "schirm"]
 		"soi": return [2250.0, 3, 3.4, "hitzeschild"]
-	return [2500.0, 4, 1.8, "beine"]
+	return [2500.0, 4, 1.8, "beine" if c["id"] == "moon" else ""]
 
 
 ## Δv für einen Flug auf diese Höhe. Bis 4 km an echten Startflügen gemessen.
@@ -41,11 +41,11 @@ static func alt_dv(h: float) -> float:
 
 
 static func best_dv(p: RefCounted, extra: String) -> float:
-	if extra != "" and not p.has_part(extra):
+	if extra != "" and not p.owns(extra):
 		return 0.0
 	var best := 0.0
 	for d in DESIGNS:
-		if not d.all(func(id: String) -> bool: return p.has_part(id)):
+		if not d.all(func(id: String) -> bool: return p.owns(id)):
 			continue
 		var stats := Parts.stage_stats(["kapsel", "messgeraet"] + ([extra] if extra != "" else []) + d, p.levels)
 		if stats[0]["mass"] > p.pad_limit() or stats[0]["twr"] < 1.15:
@@ -61,7 +61,7 @@ static func best_dv(p: RefCounted, extra: String) -> float:
 static func missing(p: RefCounted, c: Dictionary) -> String:
 	var n := need(c)
 	# Der Fallschirm ist nach dem ersten Flug bezahlt und zählt deshalb nicht als Hürde.
-	var extra: String = n[3] if n[3] != "schirm" or p.has_part("schirm") else ""
-	if extra != "" and not p.has_part(extra):
+	var extra: String = n[3] if n[3] != "schirm" or p.owns("schirm") else ""
+	if extra != "" and not p.owns(extra):
 		return "%s fehlt" % Parts.PARTS[extra]["name"]
 	return "" if best_dv(p, extra) >= n[0] else "Rakete zu schwach"

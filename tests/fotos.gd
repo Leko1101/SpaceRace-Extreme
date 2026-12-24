@@ -403,6 +403,7 @@ func hoehepunkte() -> void:
 	await fresh(9); camp = main.camp
 	for i in 2: rich(camp.progs[i]); camp.progs[i].flights = [31, 28][i]; camp.progs[i].best_alt = [1.2e6, 381000.0][i]; camp.progs[i].earned = [14250, 11830][i]; camp.progs[i].sats = 3 - i; camp.progs[i].supplies = 2 * i
 	for id in ["s_weather", "s_back", "s_space", "s_orbit", "s_sat"]: camp.find(id)["done"] = [2, 3 if id != "s_sat" else 0]
+	for id in ["s_probe", "s_mret"]: camp.find(id)["done"] = [2, 0]
 	main.play_time = 8040.0; camp.clocks[1] = 63.0
 	main.camp.progs[0].stack = LANDER.duplicate(); main.views[0].launch(); await wait(0.1)
 	var l = main.views[0].ship; put(l, 1, 0.0, 25030.0, 0.0, -8.0)

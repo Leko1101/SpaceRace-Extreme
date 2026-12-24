@@ -68,6 +68,16 @@ func run() -> void:
 	var only: PackedStringArray = OS.get_cmdline_user_args()
 	if only.has("texte"):
 		await setup(2); texts(); await names(); await setup(2); await secret(); print("%d Fehler" % errors); quit(1 if errors > 0 else 0); return
+	# Teile für mehrere Fenster nebeneinander: klicks0 bis klicks2, wege, wild (und texte)
+	if only.size() > 0:
+		if only[0].begins_with("klicks"):
+			for px in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
+				root.size = px; await frame(6)
+				for tab in 5: await clicks(int(only[0].right(1)), tab, px)
+		elif only[0] == "wege":
+			for kind in 3: await ways(kind)
+		else: await monkeys()
+		print("%s: %d Prüfungen, %d Fehler" % [only[0], checks, errors]); quit(1 if errors > 0 else 0); return
 	for px in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		root.size = px; await frame(6)
 		for kind in 3:
@@ -294,9 +304,9 @@ func names() -> void:
 	for i in 2: camp.progs[i].levels["sponsoren"] = 3; camp.progs[i].pins = (weekly + story).map(func(c): return c["id"])
 	var least := 100
 	var seen := {}
-	for start in range(0, maxi(weekly.size(), 18), 4):
-		# zwei gewählte und zwei ersteigerte Wochenaufträge, zwölf offene Meilensteine sind das Meiste, was im Spiel vorkommt
-		for part in [story.slice(0, 12), story.slice(6, 18), story.slice(start, start + 3)]:
+	for start in range(0, maxi(weekly.size(), 19), 4):
+		# zwei gewählte und zwei ersteigerte Wochenaufträge, dreizehn offene Meilensteine sind das Meiste, was im Spiel vorkommt
+		for part in [story.slice(0, 13), story.slice(6, 19), story.slice(start, start + 3)]:
 			var some: Array = weekly.slice(start, start + 4)
 			camp.contracts = some + part + moon
 			for p in 2:
@@ -318,7 +328,7 @@ func names() -> void:
 					ok(got[1] <= got[2], "%s stößt an die Zeichen dahinter: %s" % [c["name"], got])
 					ok(got[0] == 100 or W.text_width(c["name"], 14) > got[2], "%s ist ohne Not schmaler: %s" % [c["name"], got])
 					ok(h.hits.any(func(b): return b[0] == got[3]), "%s hat keine Klickfläche" % c["name"])
-					if start < 8 and part.size() == 12: gaps(h, c["name"], got[3])
+					if start < 8 and part.size() == 13: gaps(h, c["name"], got[3])
 	ok(seen.size() == weekly.size() + story.size() + 1, "Nicht jeder Name geprüft: %d" % seen.size())
 	print("Auftragsnamen geprüft, schmalster %d %%, %d Fehler" % [least, errors])
 

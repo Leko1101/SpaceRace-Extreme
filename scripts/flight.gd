@@ -229,10 +229,10 @@ func _fly(delta: float) -> void:
 ## Bodenziele aus Aufträgen und Duell: [Position, Farbe]
 func spot_targets() -> Array:
 	var out: Array = []
-	if view.simulation:
+	if view.simulation and not view.duel_flight:
 		return out
 	for c in view.camp.open_contracts(view.player):
-		if c["type"] == "spot":
+		if c["type"] == "spot" and not view.simulation:
 			out.append([c["pos"], GOLD])
 	if view.camp.duel["kind"] == "spot":
 		out.append([view.camp.duel["pos"], Style.DUEL])

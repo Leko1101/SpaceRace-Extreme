@@ -113,13 +113,16 @@ func _common(delta: float) -> void:
 			day_hold = -1.0
 			Telemetry.note("day_tap", p, {})
 			_say("%s halten, um einen Tag zu warten" % view.labels()["day"], "hinweis")
-	if view.held("abort") and not camp.is_waiting(p):
+	if view.held("abort") and (not camp.is_waiting(p) or view.closing > 0.0):
 		week_hold += delta
 		if week_hold > 1.2:
 			week_hold = 0.0
 			Telemetry.note("skip_week", p, {"day": camp.clocks[p]})
+			if camp.is_waiting(p):
+				camp.tries[p] = 0           # verzichtet auf die Antwort im Duell
+				return
 			camp.skip_week(p)
-			_say("Woche beendet. Du kannst bis Montag im Simulator üben.", "haken")
+			_say("Woche beendet. Bis Montag hast du %d Duellflüge, die nichts kosten." % camp.tries[p], "haken")
 			view.saved_state.emit()
 	else:
 		week_hold = 0.0
@@ -484,6 +487,8 @@ func _draw_calendar(camp: Campaign) -> void:
 	var line := "Jeder Start kostet einen Tag. Noch %d Start%s diese Woche." % [camp.starts_left(p), "" if camp.starts_left(p) == 1 else "s"]
 	if over:
 		line = "Deine Woche ist vorbei. Montag geht es weiter, sobald Spieler %d fertig ist." % (2 - p)
+		if view.closing > 0.0:
+			line = "Im Duell hinten! Noch %d s für einen Duellflug. %s halten: verzichten" % [ceili(view.closing), view.labels()["abort"]]
 	elif camp.starts_today(p) > 1:
 		line = "Heute 2 Starts möglich (Bodencrew). Noch %d Start%s diese Woche." % [camp.starts_left(p), "" if camp.starts_left(p) == 1 else "s"]
 	elif camp.starts_left(p) == 1:
@@ -536,7 +541,8 @@ func _hint(camp: Campaign) -> String:
 		0:
 			var out: Array = []
 			if camp.is_waiting(view.player):
-				out.append("Deine Woche ist vorbei. Üben ist kostenlos, bis dein Rivale fertig ist.")
+				var n: int = camp.tries[view.player]
+				out.append("Duell: %s. Noch %d Duellfl%s ohne Kosten." % [Campaign.duel_text(camp.duel), n, "ug" if n == 1 else "üge"] if n > 0 else "Deine Woche ist vorbei. Üben ist kostenlos, bis dein Rivale fertig ist.")
 			if prog.levels.get("montag", 0) > 0 and prog.stack.any(func(id: String) -> bool: return Parts.part(id).has("monday")):
 				out.append("Heute ist Montag: dein Montagsmodell hat weniger Schub.")
 			if out.is_empty() and not on_launch:
@@ -730,7 +736,7 @@ func _draw_launch(r: Rect2, prog: Progress) -> void:
 		var h := 20.0 * mini(2, Widgets.para_lines(problem, r.size.x - 48.0))
 		Widgets.para(self, r.position + Vector2(38, (r.size.y - h) * 0.5), r.size.x - 48.0, problem, TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2)
 	else:
-		var word := "SIMULATOR" if waiting else "STARTEN"
+		var word := ("DUELLFLUG" if view.camp.tries[view.player] > 0 else "SIMULATOR") if waiting else "STARTEN"
 		var label: String = l["ok"] if on_launch else l["start"]
 		var w := Widgets.text_width(word, Style.LARGE)
 		var kw := Widgets.key_width(label) + 10.0 if label != "" else 0.0
@@ -966,7 +972,8 @@ func _contract_state(c: Dictionary) -> Array:
 		return ["wette", "Wette %d €" % int(camp.bets[p]["stake"]), GOLD]
 	if c["id"] == "moon":
 		if c["owner"] < 0:
-			return ["", "Wettrennen", DIM]
+			var open := camp.moon_steps(p).size()
+			return ["", "Wettrennen", DIM] if open == 0 else ["schloss", "Etappen %d/%d" % [c["req"].size() - open, c["req"].size()], DIM]
 		return ["haken", "vorläufig deiner", GOOD] if c["owner"] == p else ["warnung", "schlag %s!" % Campaign.date_text(c["time"]), BAD]
 	if c["expires"] > 0:
 		return ["", "deiner bis Sonntag", DIM]
@@ -1104,7 +1111,8 @@ func _draw_details(box: Rect2, c: Dictionary) -> void:
 		y += Widgets.para(self, Vector2(x, y), width, trait_text(item, width, 2, "Belohnung: %s (%s): " % [item["name"], Market.TIERS[tier]]), Market.TIER_COLORS[tier], HORIZONTAL_ALIGNMENT_LEFT, 2)
 	var rule := "Für beide offen. Vor dem Rivalen oder in derselben Woche: +50 % Geld" + (" und das Teil." if c.has("item") else ".")
 	if c["id"] == "moon":
-		rule = "Das Rennen um den Sieg: hier zählt, wer zuerst landet."
+		var open := camp.moon_steps(p)
+		rule = "Das Rennen um den Sieg: hier zählt, wer zuerst landet." if open.is_empty() else "Vorher nötig: %s." % " und ".join(open)
 	elif c["expires"] > 0:
 		rule = "Nur für dich." + (" Dein Preis: %d %%." % c["price"] if c["price"] != 100 else "") + " Bleibt er liegen, wählst du nächste Woche als Zweiter."
 	y += Widgets.para(self, Vector2(x, y), width, rule, DIM, HORIZONTAL_ALIGNMENT_LEFT, 1)
