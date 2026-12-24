@@ -110,6 +110,11 @@ func draw_target(_target: String, _pos: Vector2, _k: float) -> bool:
 	return false
 
 
+## Wie ein Flug ausgeht, den jemand hier von Hand beendet, "" wenn er abgebrochen ist. Wer sicher steht, verliert nichts.
+func leave(_ship: Ship) -> String:
+	return ""
+
+
 # --- Anzeige -----------------------------------------------------------------
 
 ## Name der Flugphase für die Tastenhilfe, "" wenn hier nichts Besonderes ist.

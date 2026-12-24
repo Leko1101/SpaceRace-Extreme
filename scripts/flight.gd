@@ -181,6 +181,9 @@ func _fly(delta: float) -> void:
 	abort_hold = abort_hold + delta if view.held("abort") else 0.0
 	if abort_hold > 1.0:
 		ship.outcome = "abort"
+		for sc in scenes:
+			if sc.leave(ship) != "":
+				ship.outcome = sc.leave(ship)
 		view.finish_flight()
 		return
 
