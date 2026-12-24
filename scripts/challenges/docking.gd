@@ -34,6 +34,7 @@ func arrive(s, id: String) -> bool:
 			return true
 	if _has_freight(s):
 		s.flags["dock_station"] = true
+		s.flags["dock_netz"] = true        # in der Fracht steckt auch das Fangnetz, ein Modul bringt keins mit
 		s.remove_payload("fracht")
 		s.events.append("dock_station")
 	if _can_refuel(s):

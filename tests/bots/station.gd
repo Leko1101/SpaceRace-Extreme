@@ -93,7 +93,7 @@ func t_projekt() -> void:
 	c.add_module(0, "tank", Vector2i(5, 2)); c.build_module(0, "m3"); c.lose_module("m3"); check(st.find("m3")["state"] == "plan" and st.price("m3") == 150, "Verlorenes Modul falsch")
 	# Frachtlinie bringt je Woche eins, solange Geld da ist
 	c.set_lines(0, 1); var money: int = c.team.money; var r := c.next_week(); check(st.find("m3")["state"] == "gebaut" and r["lines"].any(func(l): return l[1] == -400), "Frachtlinie: %s" % [r["lines"]])
-	check(c.team.money == money + r["total"] and r["lines"].any(func(l): return l[0].begins_with("Ines") and l[1] < 0), "Wochensumme falsch"); c.agree(0); c.agree(1)
+	check(c.team.money == money + r["total"] and r["lines"].any(func(l): return l[0].begins_with("Ines") and l[1] < 0), "Wochensumme falsch"); c.decide(); check(st.dilemma_state == "weg", "Zur Hälfte kommt kein Satellit"); c.agree(0); c.agree(1)
 	for l in [["werk", 5, 1], ["raffinerie", 3, 1], ["dock", 3, 3]]: check(c.add_module(1, l[0], Vector2i(l[1], l[2])) == "", "Setzen: %s" % [l])
 	for uid in ["m4", "m5", "m6"]: st.find(uid)["state"] = "gebaut"
 	check(not st.complete(), "Ohne Strom fertig"); c.add_module(1, "solar", Vector2i(2, 3)); money = c.team.money; c.dock_module(1, "m7")

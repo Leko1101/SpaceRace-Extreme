@@ -31,8 +31,22 @@ const PROJECTS := {
 }
 
 
+## Zur Hälfte treibt ein alter Satellit heran: ausweichen oder einfangen. Beides hat seinen Preis.
+const SATELLITE := {
+	"weg": {"title": "Station ausweichen lassen", "desc": "Ein kurzer Schubs, und der Satellit fliegt vorbei.", "gain": "Alle Module sind sicher, und ihr braucht dafür keinen Start", "cost": "Der Schubs bringt die Station ins Drehen. Bis zwei neue Module dran sind, ist das Andocken schwerer."},
+	"fangen": {"title": "Satelliten einfangen", "desc": "Bringt noch diese Woche eine Fracht mit einem Fangnetz zur Station.", "gain": "300 €, 20 Wissen und ein episches Spezialteil", "cost": "Das kostet einen Flug. Kommt bis Sonntag kein Netz an, reißt der Satellit ein Modul ab."},
+}
+const HALF := 3                     # so viele Module nach dem Kern gilt das erste Projekt als halb fertig
+const CALM_AFTER := 2               # so viele neue Module beruhigen die Station nach dem Ausweichen
+const SHOVE := 0.8                  # so viel schneller dreht sie sich bis dahin, in Grad je Sekunde
+
+var calm_at := 0                    # ab so vielen fertigen Modulen ist die Station nach dem Ausweichen wieder ruhig
+
+
 func _init() -> void:
 	setup("station", "Station", "m", TYPES, ORDER, LOUD, PROJECTS)
+	dilemma = SATELLITE
+	dilemma_news = "Ein alter Satellit treibt auf eure Station zu. Am Montag entscheidet ihr, was ihr tut."
 	modules = [{"uid": "kern", "type": "kern", "x": CORE.x, "y": CORE.y, "name": "Kern", "color": 0, "state": "gebaut", "by": -1, "side": -1, "again": false}]
 
 
@@ -42,3 +56,64 @@ func question(c) -> Dictionary:
 	if out.is_empty() and c.idle() and c.find("s_orbit").get("done", 0) > 0:
 		return {"stage": "projekt", "options": KINDS, "rank": AGAIN}
 	return out
+
+
+# --- Der alte Satellit --------------------------------------------------------------------
+
+func half() -> bool:
+	return built().size() > HALF
+
+
+func solve(c, choice: String) -> void:
+	if choice == "weg":
+		var lie := angle_at(c.time)
+		calm_at = built().size() + CALM_AFTER
+		hold_turn(lie, c.time)
+		return
+	c.add_extra({"id": "fangnetz", "type": "dock", "target": "netz", "need": [1980.0, 2, 0.4, "fracht"], "name": "Fangnetz zur Station", "money": 300, "wissen": 20,
+		"text": "Bringt Fracht zur Raumstation (60 km), unter 2 km Abstand und 15 m/s. Darin steckt das Fangnetz für den Satelliten. Nur diese Woche"}, [2, ["tank_m", "merkur", "tank_l"]])
+
+
+## Nach dem Ausweichen dreht sich die Station schneller, in die Richtung, in die sie ohnehin will.
+func balance(list: Array, out: Dictionary) -> void:
+	super.balance(list, out)
+	if built().size() < calm_at:
+		out["spin"] += SHOVE * (-1.0 if out["spin"] < 0.0 else 1.0)
+		if out["notes"].has("kern"):
+			out["notes"]["kern"].append("Dreht sich noch vom Ausweichen: Neue Module beruhigen sie")
+
+
+func week(c, staff: Dictionary, lines_out: Array, made: Array) -> int:
+	var out := super.week(c, staff, lines_out, made)
+	var net: Dictionary = c.find("fangnetz")
+	if not net.is_empty() and net["done"] == 0 and net["expires"] == c.week:
+		_hit(c, made)
+	return out
+
+
+## Ohne Netz trifft der Satellit das jüngste Modul, an dem nichts anderes hängt. Es muss neu gebaut werden, zum halben Preis.
+func _hit(c, made: Array) -> void:
+	var fixed := built()
+	var loose: Array = fixed.filter(func(m: Dictionary) -> bool: return not is_core(m["uid"]) and connected(fixed.filter(func(o: Dictionary) -> bool: return o != m)))
+	if loose.is_empty():
+		return
+	var m: Dictionary = loose[-1]
+	var lie := angle_at(c.time)
+	m["state"] = "plan"
+	m["again"] = true
+	hold_turn(lie, c.time)
+	for id in c.team.crew.jobs:
+		if c.team.crew.jobs[id] == m["uid"]:
+			c.team.crew.jobs[id] = ""
+	lines_fit()
+	made.append(["Der Satellit hat ein Modul abgerissen", m["name"]])
+	c.news.append([-1, "Der Satellit hat ein Modul abgerissen: %s. Ein neues kostet die Hälfte." % m["name"]])
+
+
+func to_dict() -> Dictionary:
+	return super.to_dict().merged({"calm_at": calm_at})
+
+
+func from_dict(d: Dictionary) -> void:
+	calm_at = int(d.get("calm_at", 0))
+	super.from_dict(d)
