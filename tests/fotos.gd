@@ -654,3 +654,29 @@ func feinschliff() -> void:
 	await tap("p0_ok"); await wait(0.1); await shot("t8_labor_abgelehnt")
 	C.pad = 0; C.setup(); for v in main.views: v.hangar.set_tab(0); v.hangar.on_launch = false; v.hangar.in_palette = true; v.messages.list.clear()
 	await wait(0.2); await shot("t9_controller")
+	C.pad = -1; C.setup(); await fresh(3)
+	for i in 2: main.camp.progs[i].money = 900; main.views[i].hangar.set_tab(2)
+	main.camp.offers[0]["bids"] = [880, 0]; await tap("p0_right"); await wait(0.2); await shot("t10_wette_gebot")
+	# Volle Woche: drei Auktionen mit Geboten von beiden, alle Einnahmezeilen
+	await fresh(6)
+	for i in 2:
+		rich(main.camp.progs[i])
+		for k in 3: main.camp.progs[i].add_sat(0, 26000.0 + 500.0 * k)
+		main.camp.progs[i].supplies = 4
+	main.camp.progs[0].earned = 9000
+	main.camp.offers[0]["bids"] = [650, 900]; main.camp.offers[1]["bids"] = [1200, 1200]; main.camp.offers[2]["bids"] = [2100, 1500]
+	main.camp.skip_week(0); main.camp.skip_week(1); await wait(0.6)
+	await shot("t11_bericht_voll_anfang")
+	while not main.report_view.done(): await process_frame
+	await wait(0.4); await shot("t11_bericht_voll")
+	await fresh(3); main.camp.offers = []; main.camp.skip_week(0); main.camp.skip_week(1); await wait(0.6)
+	while not main.report_view.done(): await process_frame
+	await wait(0.4); await shot("t12_bericht_ohne_auktion")
+	# Das vollste Brett: zwei gewählte und zwei ersteigerte Wochenaufträge, zwölf Meilensteine
+	await fresh(6)
+	for i in 2: rich(main.camp.progs[i]); main.camp.progs[i].money = 12450; main.camp.progs[i].levels["sponsoren"] = 3
+	var free: Array = main.camp.contracts.filter(func(c): return c["expires"] > 0)
+	for k in free.size(): free[k]["holder"] = int(k > 3)
+	for id in ["s_space", "s_orbit", "s_station", "s_wreck", "s_sat", "s_flyby"]: main.camp.find(id)["done"] = [2, 3]
+	for v in main.views: v.hangar.set_tab(2)
+	await wait(0.2); await shot("t13_brett_vier")

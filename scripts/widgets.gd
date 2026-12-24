@@ -22,18 +22,35 @@ static func fit(s: String, px: int, width: float) -> String:
 	return s.rstrip(" ,") + "…"
 
 
-## Text, der ganz in die Breite muss: Reicht der Platz nicht, werden die Buchstaben schmaler. Gibt an, wie schmal, 1 = normal.
-static func slim(ci: CanvasItem, pos: Vector2, s: String, px: int, col: Color, width: float) -> float:
-	var part := minf(1.0, width / maxf(text_width(s, px), 1.0))
-	if part >= 1.0:
+static var _slim_fonts := {}         # schmale Schriften nach Breite in Prozent, einmal angelegt
+
+
+## Dieselbe Schrift, nur schmaler. Die Buchstaben werden gleich schmal gezeichnet, nicht nachträglich gestaucht, so bleiben sie scharf.
+static func slim_font(percent: int) -> Font:
+	if percent >= 100:
+		return ThemeDB.fallback_font
+	if not _slim_fonts.has(percent):
+		var f := FontVariation.new()
+		f.base_font = ThemeDB.fallback_font
+		f.variation_transform = Transform2D(Vector2(percent / 100.0, 0), Vector2(0, 1), Vector2.ZERO)
+		_slim_fonts[percent] = f
+	return _slim_fonts[percent]
+
+
+## Text, der ganz in die Breite muss: Reicht der Platz nicht, werden die Buchstaben schmaler, höchstens bis SLIMMEST.
+## Gibt [Prozent, gezeichnete Breite] zurück. Ist sie größer als width, hat der Platz nicht gereicht.
+static func slim(ci: CanvasItem, pos: Vector2, s: String, px: int, col: Color, width: float) -> Array:
+	var w := text_width(s, px)
+	if w <= width:
 		text(ci, pos, s, px, col)
-		return 1.0
-	# nicht beliebig schmal, das könnte niemand mehr lesen
-	var used := maxf(part, SLIMMEST)
-	ci.draw_set_transform(pos, 0.0, Vector2(used, 1.0))
-	ci.draw_string(ThemeDB.fallback_font, Vector2.ZERO, fit(s, px, width / used), HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
-	ci.draw_set_transform(Vector2.ZERO)
-	return part
+		return [100, w]
+	var percent := clampi(int(width / w * 100.0), SLIMMEST, 99)
+	# Die Schrift macht nur die Buchstaben schmal, nicht ihre Abstände. Deshalb hier Buchstabe für Buchstabe.
+	var font := slim_font(percent)
+	for i in s.length():
+		var before := ThemeDB.fallback_font.get_string_size(s.left(i), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		ci.draw_string(font, pos + Vector2(before * percent / 100.0, 0), s[i], HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
+	return [percent, w * percent / 100.0]
 
 
 ## Knopf mit mittigem Text. Trägt seine Klickfläche selbst in hits ein, damit beides immer zusammenpasst.
@@ -158,7 +175,7 @@ static func keys(ci: CanvasItem, pos: Vector2, entries: Array, layout: Array, al
 
 # --- Karten und Fließtext im Hangar --------------------------------------------------------
 
-const SLIMMEST := 0.8               # schmaler wird Text in slim() nicht
+const SLIMMEST := 78                # schmaler wird Text in slim() nicht, in Prozent
 const LINE := 18.0                  # Zeilenabstand für umbrochenen Text in SMALL
 
 

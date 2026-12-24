@@ -21,6 +21,7 @@ const GOOD := Style.GOOD
 const BAD := Style.BAD
 const GOLD := Style.GOLD
 const TOP := 144.0                  # hier beginnt der Inhalt des Reiters
+const NAME_GAP := 6.0                # Abstand vom Auftragsnamen zu den Zeichen dahinter
 const M := 12.0                     # Rand links und rechts
 const HELP := 60.0                  # Höhe der Tastenhilfe unten
 const STRIP := 50.0                 # Streifen darüber für Meldung, Haltebalken oder Hinweis, er verdeckt nie Inhalte
@@ -305,7 +306,13 @@ func bet(id: String, dir: int) -> void:
 	if view.camp.change_bet(view.player, id, dir):
 		view.sound("click")
 	elif dir > 0:
-		_say("Mehr geht nicht: halbe Auftragssumme oder dein freies Geld", "warnung")
+		# Beide sehen den Bildschirm: kein Wort vom freien Geld, das verriete ein Gebot. Dieselbe Meldung wie im Labor
+		var bet_now: Dictionary = view.camp.bets[view.player]
+		var full: bool = bet_now.get("id", "") == id and int(bet_now["stake"]) >= Campaign.bet_cap(view.camp.find(id))
+		if full or Campaign.bet_cap(view.camp.find(id)) == 0:
+			_say("Mehr geht nicht: höchstens die halbe Auftragssumme", "warnung")
+		else:
+			_say("Nicht genug Geld", "kreuz")
 
 
 func toggle_pin(id: String) -> void:
@@ -968,7 +975,7 @@ func _contract_state(c: Dictionary) -> Array:
 	return ["", "Meilenstein", DIM]
 
 
-var names := {}                     # zuletzt gezeichnete Auftragsnamen und wie schmal sie sein mussten, für den Test
+var names := {}                     # für den Test: zuletzt gezeichneter Auftragsname -> [Prozent, Breite, Platz bis zum ersten Zeichen, Fläche]
 
 
 func _draw_contract(r: Rect2, c: Dictionary, i: int) -> void:
@@ -985,9 +992,9 @@ func _draw_contract(r: Rect2, c: Dictionary, i: int) -> void:
 		bet(c["id"], 1)])
 	var two := r.size.y >= 40.0
 	var y := r.position.y + (18.0 if two else r.size.y * 0.5 + 5.0)
-	Symbols.draw(self, c["type"], Vector2(r.position.x + (15.0 if two else 12.0), r.get_center().y), 10.0 if two else 8.0, GOLD if moon else TEXT)
+	Symbols.draw(self, c["type"], Vector2(r.position.x + (15.0 if two else 11.0), r.get_center().y), 10.0 if two else minf(8.0, r.size.y * 0.5), GOLD if moon else TEXT)
 	var state := _contract_state(c)
-	var x := r.position.x + (30.0 if two else 23.0)
+	var x := r.position.x + (30.0 if two else 25.0)
 	var right := r.end.x - (8.0 if two else 5.0)
 	if moon:
 		Widgets.text(self, Vector2(r.position.x, y), "Sieg", Style.SMALL, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8.0)
@@ -1006,8 +1013,9 @@ func _draw_contract(r: Rect2, c: Dictionary, i: int) -> void:
 	for s in signs:
 		right -= 13.0
 		_draw_sign(Vector2(right + 5.0, y - 5.0), s[0], s[1])
-	# Der Name steht immer ganz da, notfalls etwas schmaler
-	names[c["name"]] = Widgets.slim(self, Vector2(x, y), c["name"], Style.SMALL, GOLD if moon else TEXT, right - x - 3.0)
+	# Der Name steht immer ganz da, nur die längsten werden etwas schmaler
+	var free := right - x - NAME_GAP
+	names[c["name"]] = Widgets.slim(self, Vector2(x, y), c["name"], Style.SMALL, GOLD if moon else TEXT, free) + [free, r]
 	if two:
 		var below := r.position.y + r.size.y - 7.0
 		if state[0] != "":
@@ -1042,7 +1050,8 @@ func _draw_board(camp: Campaign) -> void:
 	var rows := ceili(stones / 2.0)
 	var details := 150.0
 	var beside := stones % 2 == 1        # neben der letzten Zeile ist noch Platz für die Mondlandung
-	var pitch := clampf((_bottom() - details - 6.0 - top - 44.0) / (weekly_rows + rows + int(not beside)), 19.0, 46.0)
+	var pitch := clampf((_bottom() - details - 6.0 - top - 44.0) / (weekly_rows + rows + int(not beside)), 17.0, 46.0)
+	var high := pitch - (3.0 if pitch >= 19.0 else 2.0)        # bei vier Wochenaufträgen und zwölf Meilensteinen wird es eng
 
 	# Eigene Wochenaufträge links, die des Rivalen rechts
 	Widgets.text(self, Vector2(M + 2, top + 15), "Deine Woche", Style.SMALL, DIM)
@@ -1062,18 +1071,18 @@ func _draw_board(camp: Campaign) -> void:
 		if rival[k]["done"][1 - p] > 0:
 			Widgets.value(self, r.end.x - 8.0 - Widgets.value_width("erfüllt"), r.get_center().y + 5.0, "haken", "erfüllt", Style.SMALL, DIM, GOOD)
 	for i in own:
-		_draw_contract(Rect2(M, y + i * pitch, width, pitch - 3.0), list[i], i)
+		_draw_contract(Rect2(M, y + i * pitch, width, high), list[i], i)
 	y += weekly_rows * pitch
 
 	# Meilensteine spaltenweise, damit hoch und runter der Reihe nach läuft
 	Widgets.text(self, Vector2(M + 2, y + 16), "Meilensteine, für beide offen", Style.SMALL, DIM)
 	y += 22.0
 	for k in stones:
-		_draw_contract(Rect2(M + (width + 8.0) * (k / rows), y + (k % rows) * pitch, width, pitch - 3.0), list[own + k], own + k)
+		_draw_contract(Rect2(M + (width + 8.0) * (k / rows), y + (k % rows) * pitch, width, high), list[own + k], own + k)
 	if not list.is_empty():
-		var moon := Rect2(M, y + rows * pitch, size.x - 2.0 * M, pitch - 3.0)
+		var moon := Rect2(M, y + rows * pitch, size.x - 2.0 * M, high)
 		if beside:
-			moon = Rect2(M + width + 8.0, y + (rows - 1) * pitch, width, pitch - 3.0)
+			moon = Rect2(M + width + 8.0, y + (rows - 1) * pitch, width, high)
 		_draw_contract(moon, list[-1], list.size() - 1)
 		_draw_details(Rect2(M, _bottom() - details, size.x - 2.0 * M, details), list[board_cursor])
 

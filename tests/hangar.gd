@@ -195,6 +195,7 @@ func secret() -> void:
 		ok(a.get_data() == b.get_data(), "Reiter %d verrät ein Gebot" % t)
 	main.camp.offers[0]["bids"] = [0, 0]
 	await secret_lab()
+	await secret_bets()
 	for v in main.views: v.hangar.set_tab(3); v.messages.list.clear()
 	await tap("p0_right"); await tap("p0_left"); await tap("p0_left"); ok(main.views[0].messages.list.is_empty(), "Bieten erzeugt eine Meldung")
 
@@ -226,6 +227,50 @@ func secret_lab() -> void:
 		h.buy(range(Parts.RESEARCH.size()).filter(func(i): var c: Array = camp.price(p, Parts.RESEARCH[i]); return not c.is_empty() and c[0] <= 5000 and c[1] <= 60)[0])
 		ok(camp.progs[p].money < money, "Ohne Gebot klappt der Kauf nicht")
 
+## Zwischen dem Bild links und dem Namen bleiben mindestens 5 Bildpunkte leer, gemessen am fertigen Bild.
+func gaps(h, title: String, r: Rect2) -> void:
+	var img := root.get_texture().get_image()
+	var at: Vector2 = h.get_global_transform_with_canvas() * r.position
+	var last := -1
+	var best := 0
+	var line := int(r.size.y)
+	for x in range(3, 40):
+		var ink := false
+		for y in range(3, line - 3):
+			ink = ink or img.get_pixel(int(at.x) + x, int(at.y) + y).get_luminance() > 0.45
+		if ink:
+			if last >= 0 and x > 14: best = maxi(best, x - last - 1)
+			last = x
+	ok(best >= 5, "%s klebt am Bild: %d Bildpunkte" % [title, best])
+
+## Wetten: mit und ohne Gebot dasselbe Bild für jeden Auftrag, mit und ohne Einsatz. Mehr als das freie Geld geht trotzdem nicht.
+func secret_bets() -> void:
+	var camp = main.camp
+	for p in 2:
+		var h = main.views[p].hangar
+		for v in main.views: v.hangar.set_tab(2); v.messages.list.clear()
+		camp.progs[p].money = 5000
+		var list: Array = h.board().map(func(c): return c["id"])
+		for stake in [0, 50]:
+			for i in list.size():
+				var cap: int = Campaign.bet_cap(camp.find(list[i]))
+				h.board_cursor = i; camp.bets[p] = {"id": list[i], "stake": stake} if stake > 0 and cap > 0 else {}
+				var seen: Array = []
+				for bid in [0, 4950 - stake]:
+					camp.offers[0]["bids"] = [0, 0]; camp.offers[0]["bids"][p] = bid; await drawn(); seen.append(root.get_texture().get_image().get_data())
+				ok(seen[0] == seen[1], "Wette verrät ein Gebot: Spieler %d %s Einsatz %d" % [p + 1, list[i], stake])
+				# freies Geld 20: Einsatz wird abgelehnt, nichts ändert sich
+				camp.offers[0]["bids"][p] = 4980 - stake; main.views[p].messages.list.clear()
+				var before := var_to_str([camp.progs[p].money, camp.bets, camp.offers[0]["bids"]])
+				await tap("p%d_right" % p)
+				ok(var_to_str([camp.progs[p].money, camp.bets, camp.offers[0]["bids"]]) == before, "Wette über das freie Geld hinaus")
+				var want := "Mehr geht nicht: höchstens die halbe Auftragssumme" if cap <= stake else "Nicht genug Geld"
+				ok(main.views[p].messages.list.map(func(m): return m["text"]) == [want], "Wette abgelehnt mit %s statt %s" % [main.views[p].messages.list, want])
+				main.views[p].messages.list.clear()
+		camp.bets[p] = {}; camp.offers[0]["bids"] = [0, 0]
+		h.board_cursor = 0; await tap("p%d_right" % p); ok(camp.bets[p].get("stake", 0) == 50, "Wetten geht nicht mehr")
+		camp.bets[p] = {}; main.views[p].messages.list.clear()
+
 ## Jeder Auftragsname, den es gibt, steht ganz auf dem Brett, auch mit Nadel, Wette, Spezialteil und dem höchsten Lohn.
 func names() -> void:
 	await setup(2)
@@ -247,26 +292,35 @@ func names() -> void:
 	for i in weekly.size(): weekly[i]["id"] = "n%d" % i; weekly[i]["expires"] = camp.week
 	camp.events[int(camp.clocks[0])] = "messe"; camp.events[int(camp.clocks[1])] = "messe"
 	for i in 2: camp.progs[i].levels["sponsoren"] = 3; camp.progs[i].pins = (weekly + story).map(func(c): return c["id"])
-	var least := 1.0
+	var least := 100
 	var seen := {}
 	for start in range(0, maxi(weekly.size(), 18), 4):
-		for full in [true, false]:
+		# zwei gewählte und zwei ersteigerte Wochenaufträge, zwölf offene Meilensteine sind das Meiste, was im Spiel vorkommt
+		for part in [story.slice(0, 12), story.slice(6, 18), story.slice(start, start + 3)]:
 			var some: Array = weekly.slice(start, start + 4)
-			camp.contracts = some + (story if full else story.slice(start, start + 4)) + moon
+			camp.contracts = some + part + moon
 			for p in 2:
 				for c in some: c["holder"] = p
 				var h = main.views[p].hangar
 				h.names = {}; h.set_tab(2)
 				for v in main.views: v.queue_redraw(); v.hangar.queue_redraw()
 				await drawn()
+				var rows: Array = h.board().filter(func(c): return h.names.has(c["name"])).map(func(c): return h.names[c["name"]][3])
+				for i in rows.size():
+					ok(rows[i].end.y <= h._bottom() - 150.0, "Zeile %d liegt unter der Beschreibung" % i)
+					for k in i: ok(not rows[i].intersects(rows[k]), "Zeilen %d und %d überlappen" % [k, i])
 				for c in h.board():
 					seen[c["name"]] = true
 					ok(h.names.has(c["name"]), "%s fehlt auf dem Brett" % c["name"])
-					var part: float = h.names.get(c["name"], 0.0)
-					least = minf(least, part)
-					ok(part >= W.SLIMMEST, "%s ist abgeschnitten (%.2f)" % [c["name"], part])
+					if not h.names.has(c["name"]): continue
+					var got: Array = h.names[c["name"]]
+					least = mini(least, got[0])
+					ok(got[1] <= got[2], "%s stößt an die Zeichen dahinter: %s" % [c["name"], got])
+					ok(got[0] == 100 or W.text_width(c["name"], 14) > got[2], "%s ist ohne Not schmaler: %s" % [c["name"], got])
+					ok(h.hits.any(func(b): return b[0] == got[3]), "%s hat keine Klickfläche" % c["name"])
+					if start < 8 and part.size() == 12: gaps(h, c["name"], got[3])
 	ok(seen.size() == weekly.size() + story.size() + 1, "Nicht jeder Name geprüft: %d" % seen.size())
-	print("Auftragsnamen geprüft, schmalster %.2f, %d Fehler" % [least, errors])
+	print("Auftragsnamen geprüft, schmalster %d %%, %d Fehler" % [least, errors])
 
 ## Beide Spieler drücken gleichzeitig wild durcheinander.
 func monkeys() -> void:
