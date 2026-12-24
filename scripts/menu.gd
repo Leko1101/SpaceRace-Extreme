@@ -25,8 +25,8 @@ const CONTROLS := [
 	[["Hangar", [
 		["Auswählen", ["up", "left", "down", "right"], {"keys0": "Maus"}], ["Bestätigen, anbauen, kaufen", ["ok"], {}],
 		["Rakete starten", ["start"], {"keys0": "oder STARTEN", "pad": "Knopf STARTEN", "keys1": "oder STARTEN"}], ["Teil entfernen", ["remove"], {}],
-		["Verdoppeln, schmieden, Spion", ["dup"], {}], ["Reiter wechseln", ["tab_prev", "tab_next"], {}],
-		["Bauplan wechseln", ["slot_prev", "slot_next"], {}], ["Einen Tag warten (halten)", ["day"], {}], ["Woche beenden (halten)", ["abort"], {}]]],
+		["Verdoppeln, schmieden", ["dup"], {}], ["Reiter wechseln", ["tab_prev", "tab_next"], {}],
+		["Bauplan wechseln", ["slot_prev", "slot_next"], {}], ["Für diese Woche fertig (halten)", ["abort"], {}]]],
 	["Karte", [
 		["Karte öffnen und schließen", ["map"], {}], ["Karte verschieben", ["pan_up", "pan_left", "pan_down", "pan_right"], {"keys0": "Maus ziehen"}],
 		["Zoom rein, raus, auch im Flug", ["zoom_in", "zoom_out"], {"keys0": "Mausrad"}]]]],
@@ -74,7 +74,7 @@ func _build() -> void:
 	match page:
 		"titel":
 			if main.has_save:
-				items.append(["Weiterspielen", main.continue_game, "Woche %d" % main.camp.week])
+				items.append(["Weiterspielen", main.continue_game, "eure Bilanz" if main.camp.over else "Woche %d von %d" % [main.camp.week, main.camp.WEEKS]])
 			items.append(["Neues Spiel", _new])
 			items.append(["Spielstand laden", open.bind("laden")])
 			items.append(["Steuerung", open.bind("steuerung")])
@@ -225,7 +225,6 @@ func _text(pos: Vector2, s: String, px: int, col: Color, align := HORIZONTAL_ALI
 func _draw() -> void:
 	if page == "":
 		return
-	# Deckt ganz: Dahinter können Gebote und Preise stehen, die nur einer sehen darf.
 	draw_rect(Rect2(Vector2.ZERO, size), Style.BACK_MENU)
 	_draw_stars()
 	if page == "titel":
@@ -330,8 +329,8 @@ func _draw_loss(pos: Vector2) -> void:
 
 func _draw_title() -> void:
 	_draw_scene(Vector2(maxf(size.x - 292.0, 960.0), size.y * 0.5))
-	_text(Vector2(LEFT, 96), "BAU UND START", 64, TEXT)
-	_text(Vector2(LEFT, 138), "Aufträge, Schwarzmarkt und ein Ziel: als Erster auf dem Mond landen", 20, DIM)
+	_text(Vector2(LEFT, 96), "SPACERACE KOOP", 64, TEXT)
+	_text(Vector2(LEFT, 138), "Ein Team, ein Konto, zwölf Wochen: Wie weit kommt ihr zusammen?", 20, DIM)
 	var pad := "kein Controller gefunden, Ersatztasten rechts auf der Tastatur"
 	if Controls.has_pad():
 		pad = "Controller" + (" (%s)" % Controls.pad_name() if Controls.pad_name() != "" else "")
@@ -342,7 +341,7 @@ func _draw_title() -> void:
 	_text(Vector2(LEFT, size.y - 22.0), "Playtest-Daten werden nur auf diesem Rechner gespeichert", Style.SMALL, Style.FOOTNOTE)
 
 
-## Zwei Raketen auf dem Weg zum Mond. Mal liegt die eine vorn, mal die andere, langsam und ohne Zufall.
+## Zwei Raketen auf dem Weg zum Mond. Sie wechseln sich vorn ab, langsam und ohne Zufall.
 func _draw_scene(c: Vector2) -> void:
 	var shown := smoothstep(0.0, 0.8, seen)
 	if shown > 0.0:

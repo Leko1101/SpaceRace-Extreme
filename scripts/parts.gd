@@ -29,11 +29,11 @@ const PARTS := {
 }
 
 const INFO := {
-	"kapsel": "Mit Besatzung: nötig für Rückkehraufträge, Touristen und den Sieg.",
+	"kapsel": "Mit Besatzung: nötig für Rückkehraufträge, Touristen und die Mondlandung.",
 	"kapsel_l": "Zwei freie Plätze: nötig für Rettungen, Touristen zahlen 50 % mehr.",
 	"hitzeschild": "Lässt nur 30 % der Hitze durch. Nötig für die Rückkehr vom Mond, gut bei schweren Rückflügen.",
 	"greifarm": "Holt Bergungsgut vom Wrack (120 km). Heil zur Erde bringen, gern auch mit einer Sonde.",
-	"sonde": "Leicht, aber unbemannt: keine Rückkehraufträge, keine Touristen, kein Sieg.",
+	"sonde": "Leicht, aber unbemannt: keine Rückkehraufträge, keine Touristen, keine große Mondlandung.",
 	"tank_xl": "Riesentank, am besten mit Titan.",
 	"seitentank": "Wird zuerst geleert und fällt dann ab. Etwas mehr Luftwiderstand.",
 	"wespe": "Winzig und sparsam: ideal, um Satelliten zu platzieren.",
@@ -51,7 +51,7 @@ const INFO := {
 	"schirm": "Bremst dich in der Erdatmosphäre. Öffnet unter 250 m/s.",
 	"messgeraet": "Misst unterwegs automatisch: bringt Wissen und erfüllt Messaufträge.",
 	"satellit": "Im stabilen Orbit aussetzen: bringt jede Woche Geld. Drei auf ähnlicher Höhe bilden ein Netz.",
-	"fracht": "Zur Raumstation bringen (unter 2 km und 15 m/s). Jede Lieferung baut deine Station aus.",
+	"fracht": "Zur Raumstation bringen (unter 2 km und 15 m/s). Jede Lieferung baut eure Station aus.",
 }
 
 const PALETTE := [
@@ -70,7 +70,6 @@ const RESEARCH := [
 	{"id": "schirm", "name": "Fallschirm", "part": true, "costs": [[80, 0]], "desc": "Für Rückkehraufträge: sanft zurück zur Erde."},
 	{"id": "rampe", "name": "Startrampe", "costs": [[150, 0], [2000, 25], [8000, 70]], "desc": "Erlaubt schwerere Raketen: 5 t, 12 t, 30 t."},
 	{"id": "tank_m", "name": "Tank M", "part": true, "costs": [[200, 0]], "desc": "1,5 t Treibstoff."},
-	{"id": "crew", "name": "Bodencrew", "costs": [[250, 0], [700, 10], [1800, 20]], "desc": "2, 4 oder 7 Zusatzstarts je Woche: ein zweiter Start am selben Tag."},
 	{"id": "schub", "name": "Schub", "costs": [[150, 0], [270, 4], [490, 8], [880, 12], [1600, 16]], "desc": "+8 % Schub je Stufe."},
 	{"id": "leichtbau", "name": "Leichtbau", "costs": [[150, 0], [270, 4], [490, 8], [880, 12], [1600, 16]], "desc": "-8 % Leergewicht der Tanks je Stufe."},
 	{"id": "effizienz", "name": "Effizienz", "costs": [[200, 0], [360, 5], [650, 10], [1200, 15], [2100, 20]], "desc": "+5 % Ausströmgeschwindigkeit je Stufe (mehr Δv)."},
@@ -95,7 +94,7 @@ const RESEARCH := [
 	{"id": "titan", "name": "Triebwerk Titan", "part": true, "costs": [[8500, 80]], "desc": "350 kN für richtig große Raketen."},
 ]
 
-## Persönliche Meilensteine: bekommt jeder Spieler, unabhängig vom Rivalen.
+## Erste Male: bekommt das Team einmal, egal wer fliegt.
 const MILESTONES := [
 	{"id": "h1", "name": "1 km Höhe", "alt": 1000.0, "money": 60},
 	{"id": "h5", "name": "5 km Höhe", "alt": 5000.0, "money": 100},
@@ -107,7 +106,7 @@ const MILESTONES := [
 	{"id": "morbit", "name": "Mondorbit", "money": 700},
 ]
 
-## Persönliche Entdeckungen mit dem Messgerät: einmal Wissen je Zone.
+## Entdeckungen mit dem Messgerät: einmal Wissen je Zone.
 const ZONES := [
 	{"id": "z_low", "name": "Untere Atmosphäre", "body": 0, "lo": 1000.0, "hi": 8000.0, "wissen": 5},
 	{"id": "z_high", "name": "Obere Atmosphäre", "body": 0, "lo": 10000.0, "hi": 20000.0, "wissen": 10},
@@ -117,7 +116,7 @@ const ZONES := [
 ]
 
 
-## Ausbau der eigenen Station: jede gelieferte Fracht schaltet das nächste Modul frei.
+## Ausbau der Station: jede gelieferte Fracht schaltet das nächste Modul frei.
 const MODULES := [
 	{"name": "Labor", "desc": "+10 Wissen je Woche"},
 	{"name": "Tankdepot", "desc": "beim Andocken wird die laufende Stufe vollgetankt"},
@@ -127,7 +126,7 @@ const MODULES := [
 const DEPOT_LEVEL := 2
 
 
-static var special := {}            # Spezialteile vom Schwarzmarkt: uid -> Teiledaten
+static var special := {}            # Spezialteile: uid -> Teiledaten
 
 
 static func part(id: String) -> Dictionary:

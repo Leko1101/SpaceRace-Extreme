@@ -24,21 +24,29 @@ func fresh(week := 1, dealt := true) -> void:
 	main.camp = Campaign.new(5)
 	var camp = main.camp
 	if week > 1:
-		camp.week = week; camp.clocks = [(week - 1) * 7.0, (week - 1) * 7.0] as Array[float]; camp._plan_week()
+		camp.week = week; camp.time = (week - 1) * 7.0 * Campaign.DAY; camp._plan_week()
 	for v in main.views:
 		v.camp = camp; v.reset(); v.flight.zoom = 1.0
 	if dealt:
-		while camp.picker() >= 0:
-			camp.pick(camp.picker(), camp.weekly(-1)[0]["id"])
-		camp.draft["stage"] = "fertig"
+		agreed(camp)
 	main._close_menu()
 	main._start()
 	await wait(0.3)
+
+## Nimmt die ersten vier Aufträge an, beide sind einverstanden.
+func agreed(camp) -> void:
+	for c in camp.weekly().slice(0, 4): camp.toggle(0, c["id"])
+	for p in 2: camp.agree(p)
+
+## Beide melden sich für diese Woche fertig.
+func week_over() -> void:
+	for p in 2: main.camp.set_ready(p, true)
 
 func ships() -> Array: return [main.views[0].ship, main.views[1].ship]
 
 ## Beide starten mit diesen Raketen, die Triebwerke brennen noch nicht.
 func launch(a: Array, b: Array, computer := 3) -> Array:
+	main.camp.used = [0, 0] as Array[int]        # hier geht es um Bilder, nicht um die drei Starts
 	for i in 2:
 		rich(main.camp.progs[i])
 		main.camp.progs[i].levels["computer"] = computer
@@ -65,16 +73,15 @@ func bildschirme() -> void:
 	main.views[0].hangar.set_tab(2); main.views[1].hangar.set_tab(3); await wait(0.1); await shot("b2_auftraege_markt")
 	main.views[0].hangar.set_tab(4); main.views[1].hangar.set_tab(0); await wait(0.1); await shot("b3_schmiede_werkstatt")
 	await tap("p0_menu"); await wait(0.2); await shot("b4_pause"); await tap("p0_menu"); await wait(0.2)
-	# Sturm: der eigene Tag ist gesperrt
 	main.camp.events[0] = "sturm"; main.camp.events[1] = "messe"
-	main.views[0].hangar.set_tab(0); await tap("p0_start"); await wait(0.1); await shot("b5_sturm"); main.camp.events.erase(0)
-	main.camp.skip_week(0); main.views[0].launch(); await wait(0.1); await tap("p0_ok"); await wait(1.5); await shot("c8_simulator")
-	await hold("p0_abort", 1.2); main.camp.skip_week(1); await wait(2.5); await shot("b6_wochenbericht")
+	main.views[0].hangar.set_tab(0); await wait(0.1); await shot("b5_sturm"); main.camp.events.erase(0)
+	main.camp.set_ready(0, true); main.views[0].launch(); await wait(0.1); await tap("p0_ok"); await wait(1.5); await shot("c8_simulator")
+	await hold("p0_abort", 1.2); await wait(0.1); await tap("p0_ok"); main.camp.set_ready(1, true); await wait(1.0); await shot("b6_wochenbericht")
 	await fresh()
 	var s = await launch(["kapsel", "tank_s", "funke"], TWO_STAGES)
 	put(s[0], 0, 0.0, 100001.0, 0.0, -40.0); put(s[1], 0, 0.0, 100001.0, 0.0, -2.0); s[1].max_alt = 23000.0
 	await wait(3.0); await shot("b7_abrechnung")
-	main.camp.winner = 1; await wait(3.0); await shot("b8_sieg")
+	main.camp.week = 12; week_over(); await wait(0.1); await tap("p0_ok"); await tap("p1_ok"); await wait(1.0); await shot("b8_letzter_bericht"); await tap("p0_ok"); await wait(2.0); await shot("b9_bilanz")
 
 ## Alle Reiter in frühen, mittleren und späten Kampagnen, samt Randfällen. Je Bild zwei Zustände.
 func hangar() -> void:
@@ -93,7 +100,7 @@ func hangar() -> void:
 	# Mittlere Kampagne
 	await fresh(3); camp = main.camp
 	for i in 2: camp.progs[i].money = 900; camp.progs[i].wissen = 18; camp.progs[i].flights = 9; camp.progs[i].best_alt = 23000.0
-	camp.progs[0].levels = {"rampe": 1, "tank_m": 1, "schirm": 1, "trenner": 1, "schub": 2, "crew": 1}; camp.progs[1].levels = {"rampe": 1, "tank_m": 1, "effizienz": 1, "merkur": 1, "schub": 3}
+	camp.progs[0].levels = {"rampe": 1, "tank_m": 1, "schirm": 1, "trenner": 1, "schub": 2}; camp.progs[1].levels = {"rampe": 1, "tank_m": 1, "effizienz": 1, "merkur": 1, "schub": 3}
 	stacks(["kapsel", "schirm", "messgeraet", "tank_m", "funke", "trenner", "tank_m", "funke", "funke"], ["kapsel", "tank_m", "merkur"])
 	h[0].on_launch = false; h[0].in_palette = false; h[0].slot = 5; h[0].grabbed = true; h[1].set_tab(1); h[1].lab_cursor = 10; await wait(0.1); await shot("k07_mitte_werkstatt_labor")
 	h[0].set_tab(2); h[1].set_tab(3); await wait(0.1); await shot("k08_mitte_auftraege_markt")
@@ -102,27 +109,26 @@ func hangar() -> void:
 	for i in 2:
 		rich(camp.progs[i]); camp.progs[i].money = 12450; camp.progs[i].flights = 38; camp.progs[i].best_alt = 381000.0; camp.progs[i].supplies = 1
 	for r in load("res://scripts/parts.gd").RESEARCH: camp.progs[1].levels[r["id"]] = r["costs"].size()
-	for id in ["s_weather", "s_space", "s_orbit", "s_station", "s_wreck", "s_sat", "s_flyby"]: camp.find(id)["done"] = [2, 3]
+	for id in ["s_weather", "s_space", "s_orbit", "s_station", "s_wreck", "s_sat", "s_flyby"]: camp.find(id)["done"] = 2
 	for key in M.UNIQUES: camp._give_item(0, M.make_unique(key))
-	camp.duel["scores"] = [3761.0, 812.0]; camp.clocks[0] += 3.0; camp.clocks[1] += 1.0
+	camp.used = [2, 1] as Array[int]
 	stacks(["q_phoenix", "schirm", "hitzeschild", "q_goldfinger", "q_auge", "q_schwamm", "q_komet", "trenner", "tank_l", "q_riese"], ["kapsel_l", "schirm", "beine", "satellit", "tank_xl", "luna", "trenner", "tank_xl", "tank_xl", "titan", "trenner", "tank_xl", "titan", "titan", "booster", "seitentank"])
 	h[0].on_launch = false; h[0].row = 4; h[0].col = 2; await wait(0.1); await shot("k09_spaet_spezialteile_groesste")
 	h[0].set_tab(1); h[0].lab_cursor = 10; h[1].set_tab(1); await wait(0.1); await shot("k10_spaet_labor_alles_erforscht")
-	camp.progs[0].pins = ["s_net"]; camp.change_bet(0, "s_rescue", 1); camp.change_bet(0, "s_rescue", 1)
+	camp.progs[0].pins = ["s_net"]; pass
 	h[0].set_tab(2); h[1].set_tab(2)
 	for i in 2: h[i].board_cursor = maxi(0, h[i].board().find(camp.find(["s_rescue", "moon"][i])))
-	await wait(0.1); await shot("k11_spaet_auftraege_wette_mond")
+	await wait(0.1); await shot("k11_spaet_auftraege_mond")
 	camp.offers = M.offers_for(6, 4, "phoenix"); h[0].set_tab(3); h[1].set_tab(3)
-	await tap("p1_down"); await tap("p1_right"); camp.spied[1] = {"1": 0}; Input.action_press("p1_ok"); await wait(0.1); await shot("k12_spaet_markt_gebot"); Input.action_release("p1_ok")
+	await tap("p1_down"); await tap("p1_ok"); await wait(0.1); await shot("k12_spaet_markt_gekauft")
 	var rng := RandomNumberGenerator.new(); rng.seed = 8
 	for k in 9: camp._give_item(1, M.make_item("u%d" % k, ["merkur", "tank_m", "booster", "tank_l", "schirm", "beine", "satellit", "titan", "seitentank"][k], [1, 1, 1, 2, 1, 2, 3, 3, 2][k], rng))
 	h[0].set_tab(4); h[1].set_tab(4); h[1].picks = ["u0", "u1", "u2"]; h[1].forge_cursor = 7; await wait(0.1); await shot("k13_schmiede_voll")
 	# Meldungen, Haltebalken, Sturm, Woche vorbei
 	h[0].set_tab(1); h[1].set_tab(0); camp.progs[0].money = 0; await tap("p0_ok"); await tap("p0_ok")
-	main.views[1].toast("Spieler 1 hat den Meilenstein Einmal rum und zurück. Diese Woche gibt es für dich noch den vollen Bonus!"); await wait(0.1); await shot("k14_meldungen")
-	await wait(6.5); camp.events[int(camp.clocks[0])] = "sturm"; h[0].set_tab(0); stacks(["kapsel", "tank_m", "merkur"], ["kapsel", "tank_m", "merkur"])
-	await tap("p0_start"); await process_frame; Input.action_press("p1_day"); await wait(0.45); await shot("k15_sturm_tag_warten"); Input.action_release("p1_day")
-	await wait(6.0); camp.skip_week(0); Input.action_press("p1_abort"); await wait(0.8); await shot("k16_simulator_woche_beenden"); Input.action_release("p1_abort")
+	main.views[1].toast("Spieler 1 schafft Einmal rum und zurück: +500 €"); await wait(0.1); await shot("k14_meldungen")
+	await wait(6.5); h[0].set_tab(0); stacks(["kapsel", "tank_m", "merkur"], ["kapsel", "tank_m", "merkur"])
+	Input.action_press("p1_abort"); await wait(0.8); await shot("k15_woche_beenden"); await wait(0.8); Input.action_release("p1_abort"); await wait(0.2); await shot("k16_fertig")
 
 func stacks(a: Array, b: Array) -> void:
 	for i in 2: main.camp.progs[i].stack = [a, b][i].duplicate(); main.views[i].hangar.slot = 1
@@ -130,11 +136,10 @@ func stacks(a: Array, b: Array) -> void:
 func start() -> void:
 	await fresh()
 	var M = load("res://scripts/market.gd")
-	main.camp.duel = {"kind": "spot", "limit": 2.0, "money": 340, "wissen": 8, "scores": [-1.0, 812.0], "pos": 4000.0}
 	main.camp._give_item(1, M.make_unique("komet"))
 	var hot := {"uid": "x1", "base": "merkur", "tier": 2, "name": "Triebwerk Merkur „Inferno“", "traits": [{"id": "after", "value": 1.0}]}
 	M.register(hot); main.camp.progs[1].items["x1"] = hot
-	main.camp.progs[0].pins = [main.camp.weekly(0)[1]["id"]]
+	main.camp.progs[0].pins = [main.camp.taken()[1]["id"]]
 	var s = await launch(TWO_STAGES, ["kapsel_l", "schirm", "satellit", "tank_l", "tank_l", "x1", "booster"])
 	await wait(0.3); await shot("c1_rampe_angeheftet")
 	await tap("p0_ok"); await tap("p1_ok"); await wait(2.0); await shot("c2_start")
@@ -149,7 +154,6 @@ func start() -> void:
 
 func all() -> void:
 	await fresh(4)
-	main.camp.duel = {"kind": "light", "limit": 5.0, "money": 340, "wissen": 8, "scores": [3761.0, -1.0], "pos": 0.0}
 	main.camp.progs[1].supplies = 3
 	var s = await launch(["kapsel", "messgeraet", "beine", "tank_m", "luna"], ["sonde", "greifarm", "satellit", "duesen", "tank_m", "wespe"])
 	put(s[0], 0, 0.0, 127000.0, 878.9, 0.0, 0.0); put(s[1], 0, 0.0, 127000.0, 878.9, 0.0, 0.0)
@@ -173,7 +177,6 @@ func all() -> void:
 
 func heim() -> void:
 	await fresh(3)
-	main.camp.duel = {"kind": "spot", "limit": 2.0, "money": 340, "wissen": 8, "scores": [-1.0, 812.0], "pos": -4000.0}
 	var s = await launch(["kapsel", "schirm", "hitzeschild", "tank_m", "luna"], ["kapsel_l", "schirm", "messgeraet", "tank_m", "luna"])
 	for i in 2: put(s[i], 0, 0.0, 109000.0, 1150.0, -150.0, PI - 0.1); s[i].heat = [0.45, 0.8][i]
 	await wait(0.4); await shot("e1_wiedereintritt")
@@ -196,7 +199,7 @@ func brake(s) -> void:
 	s.throttle = 1.0 if s.speed() ** 2 / (2.0 * amax * 0.7) + 8.0 > s.altitude() and s.speed() > 3.0 and s.vertical_speed() < 0.0 else 0.0
 
 func mond() -> void:
-	await fresh(3); main.camp.find("moon")["locked"] = true   # sonst endet das Spiel mit der ersten Landung
+	await fresh(3)
 	var s = await launch(LANDER, ["kapsel_l", "beine", "messgeraet", "tank_l", "luna"])
 	put(s[0], 1, 0.0, 25450.0, 0.0, -30.0); put(s[1], 1, 300.0, 25450.0, 0.0, -30.0)
 	var marks := {"g1_mond_400m": 400.0, "g2_mond_200m": 200.0, "g3_mond_80m": 80.0, "g4_mond_20m": 20.0}
@@ -210,7 +213,7 @@ func mond() -> void:
 
 ## Zwei echte Flüge ohne gesetzte Zustände: Spieler 1 fliegt hoch und kommt am Schirm zurück, Spieler 2 landet auf dem Mond.
 func fluege() -> void:
-	await fresh(3); main.camp.find("moon")["locked"] = true
+	await fresh(3)
 	Engine.time_scale = 4.0
 	var s = await launch(["kapsel", "schirm", "messgeraet", "tank_s", "funke", "trenner", "tank_m", "merkur"], ["kapsel", "messgeraet", "beine", "tank_m", "luna", "trenner", "tank_l", "merkur"])
 	var open := [true, true]
@@ -234,7 +237,7 @@ func home_flight(s, open: Array) -> void:
 
 ## Zwei komplette Flüge für die Landschaft: Spieler 1 in den Orbit und zurück, Spieler 2 zum Mond. Bilder an festen Höhen.
 func welt() -> void:
-	await fresh(3); main.camp.find("moon")["locked"] = true
+	await fresh(3)
 	Engine.time_scale = 4.0
 	var s = await launch(["kapsel", "schirm", "hitzeschild", "tank_m", "luna", "trenner", "tank_l", "merkur"], ["kapsel", "messgeraet", "beine", "tank_m", "luna", "trenner", "tank_l", "merkur"])
 	var open := [true, true]
@@ -318,10 +321,8 @@ func bahnen() -> void:
 		for i in 2: put(s[i], 1, 0.0, 33000.0, 120.0, -15.0); main.views[i].flight.map_zoom = z
 		await wait(1.0); await shot("y2_mond_%d" % int(z))
 	for i in 2: main.views[i].flight.show_map = false; main.views[i].flight.zoom = 1.0
-	main.camp.duel = {"kind": "spot", "limit": 2.0, "money": 340, "wissen": 8, "scores": [-1.0, 812.0], "pos": 0.0}
 	for a in [0.0, 0.7, 1.2, 1.65, 2.35, 3.05]:
-		main.camp.duel["pos"] = a * 100000.0 + 8.0
-		for c in main.camp.contracts: if c["type"] == "spot": c["pos"] = a * 100000.0 - 9.0; c["holder"] = 0
+		for c in main.camp.contracts: if c["type"] == "spot": c["pos"] = a * 100000.0 - 9.0; c["taken"] = true
 		for i in 2: s[i].outcome = ""; put(s[i], 0, 100000.0 * sin(a), 100000.0 * cos(a), 0.0, 0.0, PI / 2 - a); s[i].grounded = true
 		await wait(1.0); await shot("y3_ziel_%d" % int(a * 100.0))
 	for heat in [0.3, 0.47, 0.65, 0.88, 1.16]:
@@ -353,7 +354,7 @@ func both_end(s) -> void:
 ## Explosionen, Zweites Leben, Rauch, Mondstaub und Landung, Abrechnungen, Aufdecken und Sieg.
 func hoehepunkte() -> void:
 	var M = load("res://scripts/market.gd")
-	await fresh(3); main.camp.find("moon")["locked"] = true
+	await fresh(3)
 	var s = await launch(TWO_STAGES, ["kapsel_l", "schirm", "satellit", "tank_l", "tank_l", "merkur", "booster"])
 	await tap("p0_ok"); await tap("p1_ok"); await burst("p0_rampe", [0.3, 1.0, 2.5])
 	for i in 2: put(s[i], 0, 0.0, 100000.0 + [5000.0, 9000.0][i], [150.0, 420.0][i], [250.0, 200.0][i], [1.05, 0.45][i]); s[i].throttle = 1.0
@@ -382,7 +383,7 @@ func hoehepunkte() -> void:
 		if low and s[0].altitude() < 9.0: low = false; await shot("p5_mondstaub")
 	await burst("p6_gelandet", [0.1, 0.4, 0.9, 1.3]); await wait(1.2); await shot("p7_mond")
 	# Abrechnungen: Erfolg, Abbruch, sehr viele Zeilen
-	await fresh(3); main.camp.find("moon")["locked"] = true
+	await fresh(3)
 	s = await launch(["kapsel", "schirm", "messgeraet", "tank_m", "funke"], TWO_STAGES)
 	put(s[0], 0, 0.0, 121000.0, 0.0, 10.0); await wait(0.3); put(s[0], 0, 0.0, 100001.0, 0.0, -3.0); await hold("p1_abort", 1.2); await wait(1.6); await shot("p7_erfolg_abbruch")
 	var many: Array = []
@@ -391,24 +392,27 @@ func hoehepunkte() -> void:
 	for i in 2: main.views[i].result_lines = many if i == 0 else many + many.slice(0, 10)
 	for i in 2: if "earned" in main.views[i]: main.views[i].earned = many_sum(main.views[i].result_lines)
 	await wait(0.1); await shot("p7_viele_zeilen")
-	# Aufdecken: Zuschlag, Gleichstand, niemand
-	await fresh(5); var camp = main.camp
-	for i in 2: rich(camp.progs[i])
-	camp.offers[0]["bids"] = [450, 620]; camp.offers[1]["bids"] = [900, 900]
-	camp.duel["scores"] = [3761.0, 812.0]; camp.progs[0].sats = 2; camp.progs[0].sat_orbits = [[0, 30000.0, 1.0], [0, 60000.0, 1.0]]
-	camp.skip_week(0); camp.skip_week(1)
+	# Wochenbericht und Bilanz
+	await late(); week_over()
 	while main.state != "bericht": await process_frame
-	await burst("p8_aufdecken", [0.6, 1.4, 1.7, 2.6, 5.0, 9.0])
-	# Sieg aus einer echten Landung
-	await fresh(9); camp = main.camp
-	for i in 2: rich(camp.progs[i]); camp.progs[i].flights = [31, 28][i]; camp.progs[i].best_alt = [1.2e6, 381000.0][i]; camp.progs[i].earned = [14250, 11830][i]; camp.progs[i].sats = 3 - i; camp.progs[i].supplies = 2 * i
-	for id in ["s_weather", "s_back", "s_space", "s_orbit", "s_sat"]: camp.find(id)["done"] = [2, 3 if id != "s_sat" else 0]
-	for id in ["s_probe", "s_mret"]: camp.find(id)["done"] = [2, 0]
-	main.play_time = 8040.0; camp.clocks[1] = 63.0
-	main.camp.progs[0].stack = LANDER.duplicate(); main.views[0].launch(); await wait(0.1)
-	var l = main.views[0].ship; put(l, 1, 0.0, 25030.0, 0.0, -8.0)
-	while l.outcome == "": brake(l); await process_frame
-	await burst("p9_sieg", [1.0, 4.5, 6.5, 9.0]); print("Zustand ", main.state, " Sieger ", camp.winner)
+	await wait(0.5); await shot("p8_bericht")
+	await late(); main.camp.week = 12; week_over()
+	while main.state != "bericht": await process_frame
+	await wait(1.0); await shot("p8_letzter_bericht"); await tap("p1_ok"); await wait(2.0); await shot("p9_bilanz"); print("Zustand ", main.state)
+
+## Eine Runde in Woche 9 mit vielen Erfolgen.
+func late() -> void:
+	await fresh(9); var camp = main.camp
+	rich(camp.team); camp.team.earned = 26080; camp.team.best_alt = 1.2e6; camp.team.supplies = 2
+	for i in 2:
+		var p = camp.progs[i]; p.best_alt = [1.2e6, 381000.0][i]
+		p.stats = {"flights": [24, 23][i], "landed": [19, 14][i], "crashed": [4, 8][i], "contracts": [17, 13][i], "money": [14250, 11830][i], "docks": i * 2, "sats": 0}
+		for k in 3 - i: p.add_sat(0, 30000.0 + 1000.0 * k)
+	for k in ["s_weather", "s_back", "s_high", "s_space", "s_orbit", "s_oret", "s_sat", "s_station", "s_flyby", "s_probe", "moon"].size():
+		var c: Dictionary = camp.find(["s_weather", "s_back", "s_high", "s_space", "s_orbit", "s_oret", "s_sat", "s_station", "s_flyby", "s_probe", "moon"][k])
+		c["done"] = 1 + k * 8 / 10; c["by"] = k % 2; camp.chronicle.append([c["done"], k % 2, c["name"]])
+	camp.complete(0, camp.taken()[0]["id"], 56.0); camp.complete(1, camp.taken()[1]["id"], 56.0)
+	main.play_time = 8040.0
 
 ## Vier direkt aufeinanderfolgende Bilder je Zustand, um Flackern und Springen zu finden.
 func folge() -> void:
@@ -503,7 +507,7 @@ func bildzeit_hoehepunkte() -> void:
 	for case in ["beide explodieren", "beide verglühen", "beide landen mit Staub"]:
 		var all: Array = []
 		for k in 5:
-			await fresh(3); main.camp.find("moon")["locked"] = true
+			await fresh(3)
 			var s = await launch(["kapsel_l", "schirm", "satellit", "tank_l", "tank_l", "merkur", "trenner", "tank_xl", "titan", "booster", "booster"], ["kapsel_l", "schirm", "satellit", "tank_l", "tank_l", "merkur", "trenner", "tank_xl", "titan", "booster", "booster"]) if "explo" in case or "glüh" in case else await launch(LANDER, LANDER)
 			for i in 2:
 				if "glüh" in case: put(s[i], 0, 0.0, 109000.0, 1150.0, -150.0, PI); s[i].heat = 0.99
@@ -519,10 +523,10 @@ func bildzeit_hoehepunkte() -> void:
 				var now := Time.get_ticks_usec(); all.append((now - last) / 1000.0); spent += now - last; last = now
 			while main.views[0].mode == "flug" or main.views[1].mode == "flug": await process_frame
 		report_times(case, all)
-	main.camp.winner = 0; await wait(4.0)
+	await late(); main.camp.over = true; main._start(); await wait(2.0)
 	var all: Array = []; var last := Time.get_ticks_usec()
 	while all.size() < 3000: await process_frame; var now := Time.get_ticks_usec(); all.append((now - last) / 1000.0); last = now
-	report_times("Siegbild mit Feuerwerk", all)
+	report_times("Bilanz", all)
 
 func report_times(n: String, all: Array) -> void:
 	all.sort()
@@ -557,20 +561,10 @@ func menues() -> void:
 	main.resume(); await wait(0.2)
 	for w in [1, 4, 9]:
 		await fresh(w, false); var camp = main.camp
-		for i in 2: rich(camp.progs[i])
-		camp.progs[1].levels = {"rampe": 1, "tank_m": 1}; main.draft.open()
-		var first: int = camp.picker(); await wait(0.6); await shot("r%d_wahl_a" % w)
-		await tap("p%d_ok" % first); await wait(0.6); await shot("r%d_wahl_b" % w)
-		await tap("p%d_down" % (1 - first)); await tap("p%d_ok" % (1 - first)); await wait(0.6); await shot("r%d_wahl_c" % w)
-		if w == 9:
-			for k in 2: camp.pick(camp.picker(), "")
-			main.draft._next()
-		while camp.picker() >= 0: camp.pick(camp.picker(), camp.weekly(-1)[0]["id"])
-		if camp.draft["stage"] != "gebote": continue
-		main.draft._next(); await wait(0.4); await tap("p0_right"); await tap("p1_right"); await tap("p1_left"); await tap("p1_left"); await wait(0.1); await shot("r%d_gebote" % w)
-		Input.action_press("p1_ok"); await wait(0.1); await shot("r%d_gebote_zeigen" % w); Input.action_release("p1_ok"); await process_frame
-		main.draft.finish_bids(0); await wait(0.1); await shot("r%d_warten" % w)
-		main.draft.finish_bids(1); await wait(1.3); await shot("r%d_ergebnis" % w)
+		if w > 1: rich(camp.team)
+		main.draft.open(); await wait(0.5); await shot("r%d_besprechung_a" % w)
+		await tap("p0_ok"); await tap("p1_down"); await tap("p1_down"); await tap("p1_ok"); await tap("p0_down"); await wait(0.1); await shot("r%d_besprechung_b" % w)
+		await tap("p1_down"); await tap("p1_ok"); await tap("p1_down"); await tap("p1_ok"); await tap("p0_up"); await tap("p0_up"); await tap("p0_ok"); await wait(0.1); await shot("r%d_besprechung_einer_fertig" % w)
 
 ## Bildzeit auf Titelbild, Pause, Steuerung und Vergabe. Dazu aufeinanderfolgende Titelbilder: Nichts darf springen.
 func bildzeit_menues() -> void:
@@ -585,14 +579,9 @@ func bildzeit_menues() -> void:
 			most = maxf(most, m["mean"]); jump = maxi(jump, int(m["max"]))
 		last = img
 	print("Titelbild, 30 Bilder nacheinander: mittlerer Unterschied höchstens %.4f von 255, größter Sprung eines Punktes %d" % [most, jump])
-	for page in ["titel", "pause", "neu", "steuerung", "Wahl", "Gebote", "Ergebnis"]:
+	for page in ["titel", "pause", "neu", "steuerung", "Besprechung"]:
 		if page == "pause": await fresh(9); main.pause_game()
-		elif page == "Wahl": await fresh(9, false)
-		elif page == "Gebote":
-			while main.camp.picker() >= 0: main.camp.pick(main.camp.picker(), main.camp.weekly(-1)[0]["id"])
-			main.draft._next()
-		elif page == "Ergebnis":
-			for p in 2: main.draft.finish_bids(p)
+		elif page == "Besprechung": await fresh(9, false)
 		if page in ["neu", "steuerung"]: main.menu.open(page)
 		await wait(0.5)
 		var all: Array = []; var t := Time.get_ticks_usec(); var spent := 0
@@ -612,23 +601,19 @@ func seltenes() -> void:
 	await tap("p0_ok"); await tap("p1_ok"); await wait(0.1); await shot("s04_zu_wenig_geld")
 	for v in main.views: v.hangar.set_tab(0); v.prog.stack = ["kapsel", "tank_m"]; v.reset()
 	await wait(0.1); await tap("p0_start"); await tap("p1_start"); await wait(0.1); await shot("s05_kein_triebwerk")
-	await fresh(1); main.camp.skip_week(0); await wait(0.3); await shot("s06_woche_vorbei")
+	await fresh(1); main.camp.set_ready(0, true); await wait(0.3); await shot("s06_woche_vorbei")
 	await tap("p0_start"); await tap("p0_start"); await wait(0.4); await shot("s07_simulator")
 	await tap("p0_ok"); await wait(2.0); await shot("s08_simulator_flug")
-	await fresh(1); main.camp.skip_week(0); main.camp.skip_week(1); await wait(0.6)
-	while not main.report_view.done(): await process_frame
-	await wait(0.4); await shot("s09_bericht_ohne_gebote")
-	for p in 2:
-		await fresh(6); main.camp.winner = p; await wait(3.0); await shot("s1%d_sieg" % p)
+	await fresh(1); week_over(); await wait(0.6); await shot("s09_bericht_ohne_erfolg")
+	await fresh(1); main.camp.over = true; main._start(); await wait(2.0); await shot("s10_bilanz_ohne_erfolg")
 
-## Die fünf kleinen Stellen: Kartenhilfe, Taste X, lange Auftragsnamen, Meldungen neben dem Ergebnis, Bericht ohne Gebote.
+## Kleine Stellen: Kartenhilfe, Taste X, volles Brett, Meldungen neben dem Ergebnis.
 func feinschliff() -> void:
 	await fresh(6); var camp = main.camp
 	for i in 2: rich(camp.progs[i]); camp.progs[i].money = 12450; camp.progs[i].levels["sponsoren"] = 3
 	for c in camp.contracts:
 		if c["expires"] == 0 and c["id"] != "moon": camp.progs[0].pins.append(c["id"])
-	for id in ["s_space", "s_orbit", "s_station", "s_wreck", "s_sat", "s_flyby"]: camp.find(id)["done"] = [2, 3]
-	camp.change_bet(0, "s_rescue", 1)
+	for id in ["s_space", "s_orbit", "s_station", "s_wreck", "s_sat", "s_flyby"]: camp.find(id)["done"] = 2
 	for v in main.views: v.hangar.set_tab(2)
 	await wait(0.2); await shot("t3_brett_viele")
 	for v in main.views: v.hangar.set_tab(0); v.hangar.on_launch = false; v.hangar.in_palette = true
@@ -639,45 +624,5 @@ func feinschliff() -> void:
 	await fresh(); s = await launch(["kapsel", "tank_s", "funke"], TWO_STAGES)
 	put(s[0], 0, 0.0, 100001.0, 0.0, -40.0); put(s[1], 0, 0.0, 100001.0, 0.0, -2.0); s[1].max_alt = 23000.0
 	await wait(3.0); await shot("t4_ergebnis_meldungen")
-	await fresh(1); main.camp.skip_week(0); main.camp.skip_week(1); await wait(0.6)
-	while not main.report_view.done(): await process_frame
-	await wait(0.4); await shot("t5_bericht_ohne_gebote")
-	for n in [2, 3]:
-		await fresh([3, 6][n - 2])
-		for i in 2: rich(main.camp.progs[i]); main.camp.progs[i].add_sat(0, 26000.0); main.camp.progs[i].supplies = 4
-		if n == 3: main.camp.progs[0].earned = 9000; main.camp.offers[0]["bids"] = [0, 900]
-		main.camp.skip_week(0); main.camp.skip_week(1); await wait(0.6); await shot("t6_bericht_%d_anfang" % n)
-		while not main.report_view.done(): await process_frame
-		await wait(0.4); await shot("t6_bericht_%d" % n)
-	await fresh(3)
-	for i in 2: main.camp.progs[i].money = 900; main.camp.progs[i].wissen = 18; main.camp.progs[i].levels = {"rampe": 1, "tank_m": 1}; main.views[i].hangar.set_tab(1); main.views[i].hangar.lab_cursor = 3
-	main.camp.offers[0]["bids"] = [800, 0]; await wait(0.2); await shot("t7_labor_gebot")
-	await tap("p0_ok"); await wait(0.1); await shot("t8_labor_abgelehnt")
 	C.pad = 0; C.setup(); for v in main.views: v.hangar.set_tab(0); v.hangar.on_launch = false; v.hangar.in_palette = true; v.messages.list.clear()
 	await wait(0.2); await shot("t9_controller")
-	C.pad = -1; C.setup(); await fresh(3)
-	for i in 2: main.camp.progs[i].money = 900; main.views[i].hangar.set_tab(2)
-	main.camp.offers[0]["bids"] = [880, 0]; await tap("p0_right"); await wait(0.2); await shot("t10_wette_gebot")
-	# Volle Woche: drei Auktionen mit Geboten von beiden, alle Einnahmezeilen
-	await fresh(6)
-	for i in 2:
-		rich(main.camp.progs[i])
-		for k in 3: main.camp.progs[i].add_sat(0, 26000.0 + 500.0 * k)
-		main.camp.progs[i].supplies = 4
-	main.camp.progs[0].earned = 9000
-	main.camp.offers[0]["bids"] = [650, 900]; main.camp.offers[1]["bids"] = [1200, 1200]; main.camp.offers[2]["bids"] = [2100, 1500]
-	main.camp.skip_week(0); main.camp.skip_week(1); await wait(0.6)
-	await shot("t11_bericht_voll_anfang")
-	while not main.report_view.done(): await process_frame
-	await wait(0.4); await shot("t11_bericht_voll")
-	await fresh(3); main.camp.offers = []; main.camp.skip_week(0); main.camp.skip_week(1); await wait(0.6)
-	while not main.report_view.done(): await process_frame
-	await wait(0.4); await shot("t12_bericht_ohne_auktion")
-	# Das vollste Brett: zwei gewählte und zwei ersteigerte Wochenaufträge, zwölf Meilensteine
-	await fresh(6)
-	for i in 2: rich(main.camp.progs[i]); main.camp.progs[i].money = 12450; main.camp.progs[i].levels["sponsoren"] = 3
-	var free: Array = main.camp.contracts.filter(func(c): return c["expires"] > 0)
-	for k in free.size(): free[k]["holder"] = int(k > 3)
-	for id in ["s_space", "s_orbit", "s_station", "s_wreck", "s_sat", "s_flyby"]: main.camp.find(id)["done"] = [2, 3]
-	for v in main.views: v.hangar.set_tab(2)
-	await wait(0.2); await shot("t13_brett_vier")

@@ -1,5 +1,5 @@
 extends Node
-## Split Screen, Wochenwechsel, Speichern, Pause und Siegerbildschirm.
+## Geteilter Bildschirm, Wochenwechsel, Speichern, Pause und Bilanz.
 
 const PlayerView = preload("res://scripts/player_view.gd")
 const Campaign = preload("res://scripts/campaign.gd")
@@ -10,14 +10,13 @@ const Menu = preload("res://scripts/menu.gd")
 const Draft = preload("res://scripts/draft.gd")
 const Style = preload("res://scripts/style.gd")
 const Report = preload("res://scripts/report.gd")
-const Victory = preload("res://scripts/victory.gd")
+const Summary = preload("res://scripts/summary.gd")
 
 const SAVE_PATH := "user://kampagne.json"
 const BACKUP_PATH := "user://kampagne_davor.json"   # letzter Stand vor "Neues Spiel" oder "Laden"
 const SETTINGS_PATH := "user://einstellungen.cfg"
 const SLOTS := 3
-const ANSWER := 45.0                # so lange bleibt die Woche offen, wenn jemand im Duell noch antworten kann
-const DUEL_LIMIT := 180.0           # länger hält ein Duellflug das Wochenende nicht auf
+const READING := 30.0               # so lange wartet das Wochenende höchstens, bis alle Abrechnungen gelesen sind
 const COLORS := PlayerView.COLORS
 
 var camp: Campaign
@@ -27,16 +26,15 @@ var sfx: Node
 var menu: Menu
 var draft: Draft
 var volume := 100
-var state := "titel"                # titel, spiel, bericht, auswahl, sieg, pause
+var state := "titel"                # titel, spiel, bericht, auswahl, bilanz, pause
 var paused_state := "spiel"         # wohin es nach der Pause zurückgeht
 var wait := 0.0
 var has_save := false
 var play_time := 0.0
 var snapshot := 0.0
-var closing := ANSWER
 var report := {}
 var report_view := Report.new()
-var victory := Victory.new()
+var summary := Summary.new()
 
 
 func _ready() -> void:
@@ -61,7 +59,7 @@ func _ready() -> void:
 	overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	overlay.draw.connect(_draw_overlay)
 	report_view.main = self
-	victory.main = self
+	summary.main = self
 	add_child(overlay)
 	draft = Draft.new()
 	draft.main = self
@@ -78,7 +76,7 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and state != "titel" and state != "sieg":
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and state != "titel":
 		save_game()
 
 
@@ -115,31 +113,24 @@ func _process(delta: float) -> void:
 				pause_game()
 		"bericht":
 			report_view.step(delta)
-			if wait > 1.0 and _any("ok"):
-				# der erste Druck deckt nur auf, damit niemand ein Ergebnis verpasst
-				if not report_view.done():
-					report_view.skip()
-				elif report_view.finished > 0.3:
-					_start()
+			if wait > 0.8 and _any("ok"):
+				_start()
 			elif _any("menu"):
 				pause_game()
 		"auswahl":
 			draft.step(delta)
 			if state == "auswahl" and _any("menu"):
 				pause_game()
-		"sieg":
-			victory.step(delta)
-			if _any("ok") and victory.press():
-				new_game()
-				_start()
+		"bilanz":
+			summary.step(delta)
+			if _any("ok") and summary.press():
+				state = "titel"
+				has_save = true
+				menu.open("titel")
 	overlay.queue_redraw()
 
 
 func _run_campaign(delta: float) -> void:
-	for v in views:
-		if v.in_real_flight() and v.ship:
-			camp.clocks[v.player] = v.mission.clock(v.ship)
-	camp.settle()
 	for n in camp.news:
 		for v in views:
 			if n[0] < 0 or n[0] == v.player:
@@ -151,10 +142,8 @@ func _run_campaign(delta: float) -> void:
 		snapshot = 20.0
 		for i in 2:
 			var p := camp.progs[i]
-			Telemetry.note("state", i, {"money": p.money, "wissen": p.wissen, "earned": p.earned, "sats": p.sats, "week": camp.week, "day": snappedf(camp.clocks[i], 0.01), "mode": views[i].mode, "play_time": int(play_time)})
-	if camp.winner >= 0:
-		_win()
-	elif camp.week_finished() and not views[0].in_real_flight() and not views[1].in_real_flight() and _duel_over(delta):
+			Telemetry.note("state", i, {"money": p.money, "wissen": p.wissen, "earned": p.earned, "sats": p.sats, "week": camp.week, "day": camp.day(), "mode": views[i].mode, "play_time": int(play_time)})
+	if camp.week_finished() and not views.any(_busy):
 		report = camp.next_week()
 		_flush_log()
 		Telemetry.note("week", -1, {"week": camp.week, "play_time": int(play_time)})
@@ -164,35 +153,15 @@ func _run_campaign(delta: float) -> void:
 		save_game()
 
 
-## Wer im Duell hinten liegt, darf vor dem Wochenbericht noch antworten. Ohne offenes Duell geht es sofort weiter.
-func _duel_over(delta: float) -> bool:
-	var flying := views.any(func(v: PlayerView) -> bool: return v.mode == "flug" and v.duel_flight and v.flight_real_time < DUEL_LIMIT)
-	var open := range(2).filter(func(i: int) -> bool: return camp.chasing(i))
-	closing = ANSWER if flying else closing - delta
-	for i in 2:
-		views[i].closing = closing if i in open and not flying else 0.0
-	if flying or (closing > 0.0 and not open.is_empty()):
-		return false
-	closing = ANSWER
-	for v in views:
-		v.closing = 0.0
-	return true
+## Fliegt noch oder liest gerade die Abrechnung.
+func _busy(v: PlayerView) -> bool:
+	return v.in_real_flight() or v.mode == "ergebnis" and not v.simulation and v.mode_time < READING
 
 
 func _flush_log() -> void:
 	for e in camp.log_events:
 		Telemetry.note(e[0], e[1], e[2])
 	camp.log_events.clear()
-
-
-func _win() -> void:
-	Telemetry.note("win", camp.winner, {"week": camp.week, "play_time": int(play_time), "flights": [camp.progs[0].flights, camp.progs[1].flights]})
-	_pause("sieg")
-	victory.open()
-	sfx.play("win")
-	has_save = false
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 
 
 func _pause(new_state: String) -> void:
@@ -224,8 +193,6 @@ func resume() -> void:
 	if paused_state in ["bericht", "auswahl"]:
 		state = paused_state
 		wait = 10.0
-		if state == "bericht":
-			report_view.skip()
 	else:
 		_start()
 
@@ -276,7 +243,14 @@ func _any(action: String) -> bool:
 
 
 func _start() -> void:
-	if camp.draft["stage"] != "fertig":
+	if camp.over:
+		if state != "bilanz":
+			Telemetry.note("end", -1, {"play_time": int(play_time), "flights": [camp.progs[0].flights, camp.progs[1].flights], "earned": camp.team.earned})
+		_pause("bilanz")
+		summary.open()
+		sfx.play("win")
+		return
+	if camp.plan["stage"] != "fertig":
 		_pause("auswahl")
 		draft.open()
 		return
@@ -324,8 +298,6 @@ func slot_path(i: int) -> String:
 
 
 func write_save(path: String) -> bool:
-	if camp.winner >= 0:
-		return false
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return false
@@ -364,4 +336,4 @@ func _draw_overlay() -> void:
 	overlay.draw_rect(Rect2(s.x * 0.5 - 2, 0, 4, s.y), Style.DIVIDER)
 	match state:
 		"bericht": report_view.draw()
-		"sieg": victory.draw()
+		"bilanz": summary.draw()

@@ -1,6 +1,7 @@
 extends SceneTree
 ## Bots fliegen jede Missionsart mit dem echten Spielcode.
-## Aufruf: godot --headless --path . -s tests/bots.gd -- <orbit|station|wrack|mond|rueck|start|regeln>
+## Aufruf: godot --headless --path . -s tests/bots.gd -- <Name einer t_-Funktion ohne t_>
+## regeln, programm, gleichzeitig, speichern und startrakete prüfen selbst und enden mit 1 bei Fehlern, die anderen drucken Werte.
 const Ship = preload("res://scripts/ship.gd")
 const Parts = preload("res://scripts/parts.gd")
 const Campaign = preload("res://scripts/campaign.gd")
@@ -51,12 +52,17 @@ func skip(s, want := "") -> String:
 func _initialize() -> void:
 	camp = Campaign.new(5)
 	for c in camp.contracts:
-		if c["id"] in ["s_space", "s_orbit", "s_sat", "s_flyby", "s_station"]: c["done"] = [1, 1]
-	for id in ["s_station", "s_flyby", "s_sat"]: camp.find(id)["done"] = [0, 0]
+		if c["id"] in ["s_space", "s_orbit", "s_sat", "s_flyby", "s_station"]: c["done"] = 1
+	for id in ["s_station", "s_flyby", "s_sat"]: camp.find(id)["done"] = 0
 	var args := OS.get_cmdline_user_args()
 	var what: String = args[0] if args.size() > 0 else "start"
 	call("t_" + what)
 	quit(failed)
+
+var bad: Array = []
+func check(cond: bool, what: String) -> void: if not cond: bad.append(what)
+func verdict(name: String) -> void:
+	print(name, " ", "in Ordnung" if bad.is_empty() else "FEHLER: %s" % [bad]); failed = int(not bad.is_empty())
 
 const COMP := {"computer": 1}
 
@@ -152,28 +158,19 @@ func t_risiko() -> void:
 	for i in 600: s._step(1.0)
 	print("SCHWAMM nach 10 min ", s.bottom()["fuel"], " von ", s.bottom()["fuel_max"])
 
-func t_wetten() -> void:
-	var c = Campaign.new(5); var p = c.progs[0]; p.money = 300
-	print("WETTE auf mond ", c.change_bet(0, "moon", 1), " wetter ", c.change_bet(0, "s_weather", 1), " mehr ", c.change_bet(0, "s_weather", 1), " frei ", c.available(0))
-	print("  gewonnen ", c.settle_bet(0, ["s_weather"]), " geld ", p.money, " leer ", c.settle_bet(0, []))
-	c.change_bet(0, "s_high", 1); c.change_bet(0, "s_high", 1); c.change_bet(0, "s_back", 1); print("  umgesetzt ", c.bets[0], " verloren ", c.settle_bet(0, []), " geld ", p.money)
-	# Der Rivale kann einen Meilenstein nicht mehr wegnehmen: die Wette bleibt
-	c.change_bet(0, "s_high", 1); c.complete(1, "s_high", 0.1); print("  bleibt ", c.bets[0], " geld ", p.money, " frei ", c.available(0))
-	# Spion
-	c.progs[1].money = 5000; c.change_bid(1, 0, 1)
-	print("SPION ohne: ", c.spy(0, 0)); c._give_item(0, {"uid": "sp", "base": "messgeraet", "tier": 1, "name": "sp", "traits": [{"id": "spy", "value": 1.0}]})
-	print("  mit '", c.spy(0, 0), "' gesehen ", c.spied[0], " nochmal: ", c.spy(0, 0)); c._give_item(0, Market.make_unique("auge")); print("  auge '", c.spy(0, 0), "'")
-	# Einzelstücke: Plan, Verlust, Rückkehr
+## Einzelstücke: Plan, Verlust, Rückkehr auf den Markt
+func t_einzel() -> void:
+	var c = Campaign.new(5); var p = c.team
 	var plan: Array = []
-	for w in range(4, 17): plan.append(c.upcoming(w)[-1]["item"].get("unique", "-"))
+	for w in range(4, 13): plan.append(c.upcoming(w)[-1]["item"].get("unique", "-"))
 	print("EINZEL ", plan); seed(1); var tries := 0
 	c._give_item(0, Market.make_unique("riese"))
 	while p.items.has("q_riese") and tries < 200: c.settle_items(0, ["q_riese"], [], false); tries += 1
-	print("  verloren nach ", tries, " Verlusten, wartet ", c.lost_uniques, " naechste Woche ", c.upcoming(2)[-1]["item"]["name"]); c.next_week(); print("  im Angebot ", c.offers[-1]["item"]["name"], " ab ", c.offers[-1]["min"], " wartet ", c.lost_uniques)
-	var d = Campaign.new(1); c.change_bet(0, "s_back", 1); d.from_dict(JSON.parse_string(JSON.stringify(c.to_dict()))); print("  geladen ", d.bets, " ", d.progs[0].items.keys(), " auge ", Parts.part("q_auge").has("eye"))
+	print("  verloren nach ", tries, " Verlusten, wartet ", c.lost_uniques, " naechste Woche ", c.upcoming(2)[-1]["item"]["name"]); c.next_week(); print("  im Angebot ", c.offers[-1]["item"]["name"], " für ", c.offers[-1]["price"], " wartet ", c.lost_uniques)
+	check(c.offers[-1]["item"].get("unique", "") == "riese" and c.lost_uniques.is_empty(), "Verlorenes Einzelstück kommt nicht wieder")
 	for key in Market.UNIQUES: print("  ", Market.make_unique(key)["name"], " ", Market.trait_lines(Market.make_unique(key)).map(func(t): return t[0]))
+	verdict("EINZEL")
 
-## Misst die Spitzenhitze typischer Flüge. Aufruf: hitze <Nummer>
 func t_hitze() -> void:
 	var what := int(OS.get_cmdline_user_args()[1]) if OS.get_cmdline_user_args().size() > 1 else 0
 	for shield in [false, true]:
@@ -202,25 +199,25 @@ func t_aufstieg() -> void:
 			print("AUFSTIEG ", st, " neigung ", lean, " spitze %.2f tempo %d hoehe %d" % [s.max_heat, s.speed(), s.altitude()])
 
 func t_rettung() -> void:
-	camp.find("s_station")["done"] = [1, 1]
+	camp.find("s_station")["done"] = 1
 	var pick := OS.get_cmdline_user_args()
 	var all := [["kapsel_l", "schirm", "tank_m", "luna", "trenner", "tank_l", "merkur", "booster"], ["kapsel_l", "schirm", "tank_m", "luna", "trenner", "tank_m", "tank_m", "tank_s", "merkur", "booster"],
 		["kapsel_l", "schirm", "tank_m", "tank_s", "luna", "trenner", "tank_l", "merkur", "booster"]]
 	var lv := COMP.duplicate(); lv["effizienz"] = int(pick[2]) if pick.size() > 2 else 0
 	heim("notruf", all[int(pick[1]) if pick.size() > 1 else 0], lv)
-	camp.clocks[1] = 99.0; camp.settle(); print("  geld ", camp.progs[0].money, " items ", camp.progs[0].items.keys())
+	print("  geld ", camp.team.money, " items ", camp.team.items.keys())
 
 func t_ohneplatz() -> void:
-	camp.find("s_station")["done"] = [1, 1]
+	camp.find("s_station")["done"] = 1
 	heim("notruf", ["kapsel", "schirm", "tank_m", "luna", "trenner", "tank_l", "merkur"])
 
 func t_bergung() -> void:
-	camp.find("s_wreck")["done"] = [1, 1]
+	camp.find("s_wreck")["done"] = 1
 	heim("wrack", ["sonde", "schirm", "greifarm", "tank_m", "luna", "trenner", "tank_l", "merkur"])
 	print("  fund ", camp.salvage_find(0).get("name"), " zweites Mal ", camp.salvage_find(0))
 
 func t_station2() -> void:
-	print("LIEFERUNG ", range(5).map(func(i): return camp.deliver(0)), " wissen/woche ", camp.progs[0].weekly_science(), " hotel ", camp.progs[0].hotel_income())
+	print("LIEFERUNG ", range(5).map(func(i): return camp.deliver(0)), " wissen/woche ", camp.team.weekly_science(), " hotel ", camp.team.hotel_income())
 	# Tankdepot: fast leer an der Station, mit und ohne Depot
 	for depot in [false, true]:
 		var a = make(["kapsel", "duesen", "tank_m", "luna"], COMP); var s = a[0]; s.depot = depot
@@ -231,7 +228,7 @@ func t_station2() -> void:
 
 func t_netz() -> void:
 	var p = camp.progs[0]
-	camp.find("s_sat")["done"] = [1, 1]
+	camp.find("s_sat")["done"] = 1
 	for alt in [40000.0, 60000.0, 43000.0]:
 		print("NETZ ", alt, " gruppe ", p.add_sat(0, alt), " einkommen ", p.weekly_sat_income())
 	var a = make(["kapsel", "satellit", "tank_m", "funke"], {}); var s = a[0]; s.next_stage(); s.throttle = 0.0; s.grounded = false
@@ -247,7 +244,7 @@ func t_schmiede() -> void:
 	for i in 4:
 		camp._give_item(0, Market.make_item("t%d" % i, ["merkur", "tank_m", "booster", "tank_m"][i], 2 if i == 3 else 1, rng))
 	p.levels = {"merkur": 1}; p.stack = ["kapsel", "t1", "t0"]
-	print("SCHMIEDE ", camp.forge_problem(0, ["t0", "t1"]), " | ", camp.forge_problem(0, ["t0", "t1", "t3"]), " | ", camp.forge_problem(0, ["t0", "t0", "t1"]), " | ", camp.forge(0, ["t0", "t3", "t1"]))
+	print("SCHMIEDE ", camp.forge_problem(["t0", "t1"]), " | ", camp.forge_problem(["t0", "t1", "t3"]), " | ", camp.forge_problem(["t0", "t0", "t1"]), " | ", camp.forge(0, ["t0", "t3", "t1"]))
 	var item = camp.forge(0, ["t0", "t1", "t2"])
 	print("  neu ", item["name"], " stufe ", item["tier"], " ", Market.trait_lines(item).map(func(t): return t[0]), " bestand ", p.items.keys(), " bauplan ", p.stack)
 	# alle neuen Aufträge haben Beschreibung und Platz auf dem Brett
@@ -262,7 +259,7 @@ func pred(s) -> float:
 	s.predict(); return s.closest_dist
 
 func t_mond() -> void:
-	for id in ["s_probe", "s_mret"]: camp.find(id)["done"] = [1, 1]
+	for id in ["s_probe", "s_mret"]: camp.find(id)["done"] = 1
 	var a = make(["kapsel", "messgeraet", "beine", "tank_m", "luna", "trenner", "tank_l", "merkur"], COMP); var s = a[0]
 	print("MOND dv %d orbit %s skip %s" % [s.delta_v(), orbit(s), skip(s, "Startfenster")])
 	while s.orbit()[0] < Ship.MOON_DIST - 120000.0 and s.delta_v() > 0.0:
@@ -276,8 +273,7 @@ func t_mond() -> void:
 		var amax: float = 30.0 / Parts.total_mass(s.segs) - 1.62
 		s.throttle = 1.0 if s.speed() ** 2 / (2 * amax * 0.7) + 15 > s.altitude() and s.speed() > 3.0 and s.vertical_speed() < 0 else 0.0
 		s._step(D)
-	print("  %s v=%.1f dv=%d t=%d Tage=%.2f gemeldet %s sieger %d" % [s.outcome, s.impact_speed, s.delta_v(), s.t, s.t / Campaign.DAY, a[1].done, camp.winner])
-	camp.clocks[1] = 99.0; camp.settle(); print("  nach Uhr des Rivalen: sieger ", camp.winner)
+	print("  %s v=%.1f dv=%d t=%d Tage=%.2f gemeldet %s geld %d" % [s.outcome, s.impact_speed, s.delta_v(), s.t, s.t / Campaign.DAY, a[1].done, camp.team.money])
 
 ## Kompletter Flug: am Mond vorbei und zurück zur Erde. Aufruf: mondheim <0 ohne Schild, 1 mit Schild>
 func t_mondheim() -> void:
@@ -304,44 +300,27 @@ func t_mondheim() -> void:
 	while s.outcome == "" and g < 200000: s.update(D); g += 1
 	print("  ende %s verglueht %s spitze %.2f v=%.1f Tage %.2f gemeldet %s" % [s.outcome, s.burned, s.max_heat, s.impact_speed, s.t / Campaign.DAY, a[1].done])
 
-## Mondprogramm: Etappen, frühes Ende eines entschiedenen Rennens, alte Spielstände. Bricht bei Fehlern mit 1 ab.
+## Mondprogramm: erst die Landeprobe, dann in einem eigenen Flug die Besatzung. Danach geht das Spiel weiter.
 func t_programm() -> void:
-	var bad: Array = []
-	var check := func(cond: bool, what: String) -> void: if not cond: bad.append(what)
 	var c = Campaign.new(5)
-	for id in ["s_space", "s_orbit", "s_flyby"]: c.find(id)["done"] = [1, 1]
-	c.clocks = [2.5, 0.0] as Array[float]
-	check.call(c.complete(0, "moon", 2.0, 0.0, 2.5) == [] and c.winner < 0, "Landung zählt ohne Etappen")
-	# eine Landung mit Kapsel ist erst die Probe, nie Probe und Sieg zugleich
-	c.find("s_mret")["done"] = [1, 0]
+	for id in ["s_space", "s_orbit", "s_flyby"]: c.find(id)["done"] = 1
+	check(c.complete(0, "moon", 2.0) == [], "Landung zählt ohne Landeprobe")
 	var before := camp; camp = c
-	var a = make(["kapsel", "beine", "tank_m", "luna"], {}); var s = a[0]
+	for want in ["s_probe", "moon"]:
+		var a = make(["kapsel", "beine", "tank_m", "luna"], {}); var s = a[0]
+		s.next_stage(); s.throttle = 0.0; s.grounded = false; s.body = 1; s.x = 0.0; s.y = 25001.0; s.vx = 0.0; s.vy = -2.0
+		while s.outcome == "": s._step(D)
+		check(a[1].done == [want], "Landung meldet %s statt %s" % [a[1].done, want])
+	# eine Sonde schafft nur die Probe
+	c = Campaign.new(5); camp = c
+	for id in ["s_space", "s_orbit", "s_flyby", "s_probe"]: c.find(id)["done"] = 1
+	var a = make(["sonde", "beine", "tank_m", "luna"], {}); var s = a[0]
 	s.next_stage(); s.throttle = 0.0; s.grounded = false; s.body = 1; s.x = 0.0; s.y = 25001.0; s.vx = 0.0; s.vy = -2.0
 	while s.outcome == "": s._step(D)
-	check.call(a[1].done == ["s_probe"] and c.find("moon")["owner"] < 0, "Probe zählt gleich als Sieg: %s" % [a[1].done])
+	check(s.outcome == "moon" and c.find("moon")["done"] == 0, "Sonde gewinnt die bemannte Landung")
+	c.complete(0, "moon", 2.0); check(not c.over and c.week == 1, "Die Mondlandung beendet das Spiel")
 	camp = before
-	# Spieler 2 fehlen beide Etappen: drei Flüge, frühestens Tag 3
-	check.call(c.moon_steps(0).is_empty() and c.moon_steps(1).size() == 2 and c.earliest_landing(1) == 3.0, "Früheste Landung falsch: %s" % c.earliest_landing(1))
-	c.complete(0, "moon", 2.0, 0.0, 3.5); check.call(c.winner < 0, "Rennen endet zu früh")
-	c.clocks[1] = 0.4; c.settle(); check.call(c.winner < 0, "Laufender Flug wird abgeschnitten")
-	c.clocks[1] = 1.0; c.settle(); check.call(c.winner == 0, "Entschiedenes Rennen läuft weiter")
-	# mit allen Etappen und unterwegs zählt nur die echte Uhr
-	c = Campaign.new(5)
-	for id in ["s_probe", "s_mret"]: c.find(id)["done"] = [1, 1]
-	c.clocks = [3.5, 2.6] as Array[float]; c.complete(0, "moon", 2.0, 0.0, 3.5); check.call(c.winner < 0, "Rivale im Anflug verliert zu früh")
-	c.complete(1, "moon", 2.0, 0.0, 3.2); check.call(c.find("moon")["owner"] == 1 and c.winner == 1, "Frühere Landung gewinnt nicht")
-	# Stand mit Regeln 2: Etappen kommen dazu, Vergebenes bleibt
-	c = Campaign.new(7); c.tries = [1, 2] as Array[int]
-	var d = JSON.parse_string(JSON.stringify(c.to_dict())); var e = Campaign.new(1); e.from_dict(d); check.call(e.tries == [1, 2], "Duellflüge nicht gespeichert")
-	d = JSON.parse_string(JSON.stringify(c.to_dict())); d["rules"] = 2; d.erase("tries")
-	d["contracts"] = d["contracts"].filter(func(k): return k["id"] != "s_probe")
-	for k in d["contracts"]:
-		if k["id"] == "moon": k["req"] = []
-		if k["id"] == "s_flyby": k["item"]["base"] = "luna"
-	e = Campaign.new(1); e.from_dict(d)
-	check.call(e.moon_steps(0).size() == 2 and e.contracts.size() == c.contracts.size() and e.find("s_flyby")["item"]["base"] != "luna" and e.tries == [3, 3], "Alter Stand falsch übernommen")
-	print("PROGRAMM ", "in Ordnung" if bad.is_empty() else "FEHLER: %s" % [bad])
-	failed = int(not bad.is_empty())
+	verdict("PROGRAMM")
 
 func item(uid: String, base: String, traits: Array) -> void:
 	Market.register({"uid": uid, "base": base, "tier": 1, "traits": traits, "name": uid})
@@ -361,7 +340,7 @@ func t_teile() -> void:
 	print("ZICKIG streikt ", s.stalled, " schub ", s.thrust_now); s.next_stage(); s._step(D); print("  danach ", s.stalled, " schub ", s.thrust_now)
 	print("  nachbrenner ", s.fire_afterburner(), " "); s._step(D); print("  schub ", s.thrust_now, " nochmal ", s.fire_afterburner(), " glueck ", s.luck())
 	# Sonde
-	camp.complete(0, "s_weather", 0.1, 0.5); camp.clocks[1] = 1.0; camp.settle(); print("GLUECK s_weather 80 * 1.5 = ", camp.progs[0].money)
+	var had: int = camp.team.money; camp.complete(0, "s_weather", 0.0, 0.5); print("GLUECK s_weather %d * 1.5 = %d" % [camp.find("s_weather")["money"], camp.team.money - had])
 
 func t_tour() -> void:
 	for stack in [["kapsel", "schirm", "tank_m", "funke"], ["kapsel", "schirm", "tank_m", "tank_s", "merkur"], ["sonde", "schirm", "tank_m", "funke"]]:
@@ -395,15 +374,13 @@ func t_punkt() -> void:
 		off(s); var guess: float = s.landing_forecast(); s.finish()
 		while s.outcome == "": s.update(D)
 		print("PUNKT neigung %.2f vorhersage %d wirklich %d %s" % [lean, guess, s.ground_pos(), s.outcome])
-	camp.duel = {"kind": "soft", "limit": 2.0, "money": 100, "wissen": 5, "scores": [-1.0, -1.0], "pos": 5000.0}
 	var s = Ship.new(["kapsel", "tank_s", "funke"], {}); s.next_stage()
 	while s.vertical_speed() < 118.0: s.throttle = 1.0; s._step(D)
 	while s.outcome == "":
 		var amax: float = 40.0 * 0.9 / Parts.total_mass(s.segs) - 9.81
 		s.throttle = 1.0 if s.vertical_speed() < -2.0 and s.speed() ** 2 / (2 * amax * 0.8) + 3 > s.altitude() else 0.0
 		s._step(D)
-	print("SAMTPFOTE max %d %s v=%.1f wertung %.1f rest-dv %d" % [s.max_alt, s.outcome, s.impact_speed, camp.enter_duel(0, s), s.delta_v()])
-	print("  ergebnis ", camp._resolve_duel()["winner"], " geld ", camp.progs[0].money)
+	print("SAMTPFOTE max %d %s v=%.1f rest-dv %d" % [s.max_alt, s.outcome, s.impact_speed, s.delta_v()])
 
 func t_duesen() -> void:
 	anflug(3500.0, 2500.0, 15.0, -10.0)
@@ -412,7 +389,7 @@ func t_duesen() -> void:
 	anflug(-4000.0, 2500.0, 8.0, 10.0)
 
 func anflug(ox: float, oy: float, ovx: float, ovy: float) -> void:
-	camp.find("s_station")["done"] = [0, 0]
+	camp.find("s_station")["done"] = 0
 	var a = make(["kapsel", "duesen", "fracht", "tank_m", "wespe", "trenner", "tank_l", "merkur"], COMP); var s = a[0]
 	s.next_stage(); s.grounded = false; s.target = "station"; s.t = 100.0; s.next_stage(); s.throttle = 0.0
 	var st = Ship.target_state("station", s.t); s.x = st[0] + ox; s.y = st[1] + oy; s.vx = st[2] + ovx; s.vy = st[3] + ovy; s.sas = 5
@@ -422,47 +399,106 @@ func anflug(ox: float, oy: float, ovx: float, ovy: float) -> void:
 	for q in s.segs: gas += q["gas"]
 	print("DUESEN angedockt ", s.flags.has("dock_station"), " nach ", g / 60, " s, gas uebrig %.3f von 0.12, gemeldet %s" % [gas, a[1].done])
 
+## Kalender, Besprechung, Wochenende, Markt und Labor nach den Regeln für ein Team.
 func t_regeln() -> void:
 	var c = Campaign.new(11)
-	print("REGELN erster ", c.complete(0, "s_back", 0.0), " nochmal ", c.complete(0, "s_back", 0.0), " zweiter gleiche Woche ", c.complete(1, "s_back", 1.0), " gesperrt ", c.complete(1, "s_crew", 1.0))
-	c.complete(0, "s_space", 0.0); c.complete(0, "s_zero", 0.0); print("  mit teil ", c.progs[0].items.keys())
-	# Kalender: ein Start, ein Tag. Sturm fällt aus, lange Flüge enden am Sonntag, Zusatzstarts zählen.
-	c.events = {2: "sturm"}; c.clocks = [0.0, 0.0] as Array[float]
-	c.after_flight(0, 0.0, 300.0); print("  Tag nach 1. Flug ", c.clocks[0], " starts ", c.starts_left(0)); c.after_flight(0, 1.0, 300.0); print("  nach Sturm ", c.clocks[0], " starts ", c.starts_left(0))
-	c.after_flight(0, 3.0, 3700.0); print("  62 Minuten ", c.clocks[0]); c.after_flight(0, 5.0, 60000.0); print("  Mondflug ", c.clocks[0], " wartet ", c.is_waiting(0), " starts ", c.starts_left(0))
-	c.progs[1].levels["crew"] = 1; var seen: Array = [c.starts_left(1)]
-	for i in 4: c.after_flight(1, c.clocks[1], 200.0); seen.append([c.clocks[1], c.starts_today(1), c.starts_left(1)])
-	print("  Bodencrew 1: ", seen)
-	# Vergabe in Woche 1 ohne, danach mit Ausschreibung
-	var who: Array = []
-	while c.picker() >= 0: who.append(c.picker()); c.pick(c.picker(), c.weekly(-1)[0]["id"])
-	print("  wahl ", who, " danach ", c.draft["stage"], " je ", c.weekly(0).size(), "/", c.weekly(1).size())
-	var w0: String = c.weekly(0)[0]["id"]; print("  fremder Auftrag ", c.complete(1, w0, 1.0), " eigener ", c.complete(0, w0, 1.0))
-	c.progs[0].money = 5000; c.progs[1].money = 5000
-	c.change_bid(0, 0, 1); c.change_bid(1, 0, 1); c.change_bid(1, 0, 1)
-	print("  gebote ", c.offers[0]["bids"], " frei ", c.available(1))
-	c.clocks = [7.0, 7.2] as Array[float]
-	print("  bericht ", c.next_week(), " woche ", c.week, " uhr ", c.clocks, " liegen gelassen ", c.lazy)
-	print("  spaeter Meilenstein: erster ", c.reward(c.find("s_high"), 0, 7.0), " nach Rivale ", [c.complete(1, "s_high", 7.0), c.reward(c.find("s_high"), 0, 7.0)])
-	who = []
-	while c.picker() >= 0: who.append(c.picker()); c.pick(c.picker(), c.weekly(-1)[0]["id"])
-	var rest: Array = c.weekly(-1).map(func(k): return k["id"])
-	c.change_price(0, rest[0], 1); c.change_price(1, rest[0], 1); c.change_price(1, rest[0], -1); c.change_price(0, rest[1], 1)
-	c.resolve_tender(); print("  wahl ", who, " ausschreibung ", c.draft["results"].map(func(r): return [r["prices"], r["winner"]]), " lohn ", c.reward(c.find(rest[0]), 1, 7.0), " von ", c.find(rest[0])["money"])
-	print("  items ", c.progs[1].items)
-	var uid: String = c.progs[1].items.keys()[0]
-	c.progs[1].stack = ["kapsel", uid, "tank_s", "funke"]
-	var text := JSON.stringify(c.to_dict()); var d = JSON.parse_string(text)
-	Parts.special.clear()
-	var e = Campaign.new(1); e.from_dict(d)
-	var again = JSON.parse_string(JSON.stringify(e.to_dict()))
-	print("  gleich geladen ", JSON.stringify(again) == JSON.stringify(JSON.parse_string(text)))
-	print("  geladen: ", e.progs[1].stack, " teil ", Parts.part(uid), " auftraege ", e.contracts.size(), " ereignisse ", e.events)
-	print("  bergung ", e.settle_items(1, [uid], [], false), " danach ", e.progs[1].stack)
-	for w in [1, 2, 3, 4, 5, 8]:
-		for o in Market.offers_for(w, 3): print("  W%d %s %s min %d %s" % [w, Market.TIERS[o["item"]["tier"]], o["item"]["name"], o["min"], Market.trait_lines(o["item"]).map(func(l): return l[0])])
-	for i in 6: e.next_week()
-	for k in e.contracts: if k["expires"] > 0: print("  W%d %s: %s | %d EUR %d W" % [e.week, k["name"], Campaign.describe(k), k["money"], k["wissen"]])
+	# Besprechung: höchstens vier, jede Änderung hebt die Zustimmung auf
+	var ids: Array = c.weekly().map(func(k): return k["id"])
+	check(ids.size() == 5 and c.plan["stage"] == "planung", "Woche 1 hat keine fünf Vorschläge")
+	check(c.complete(0, ids[0], 0.0) == [], "Nicht angenommener Auftrag zählt")
+	check(not c.agree(0), "Einer allein entscheidet"); c.toggle(1, ids[0]); check(c.plan["ready"] == [false, false], "Änderung hebt die Zustimmung nicht auf")
+	for id in ids.slice(1): c.toggle(0, id)
+	check(c.taken().size() == 4 and not c.find(ids[4])["taken"], "Mehr als vier Aufträge angenommen")
+	c.agree(0); check(c.agree(1) and c.plan["stage"] == "fertig" and not c.toggle(0, ids[0]), "Besprechung endet nicht")
+	# Jeder kann jeden annehmen und erfüllen, aber nur einmal
+	var had: int = c.team.money; var pay: Array = c.complete(1, ids[0], 0.0)
+	check(pay[0] > 0 and c.team.money == had + pay[0] and c.find(ids[0])["by"] == 1, "Fremd angenommener Auftrag zahlt nicht")
+	check(c.complete(0, ids[0], 0.0) == [], "Auftrag zahlt doppelt")
+	c.complete(0, "s_space", 0.0); c.complete(0, "s_zero", 0.0); print("REGELN mit teil ", c.team.items.keys()); check(c.team.items.size() == 1, "Spezialteil fehlt")
+	# Kalender: jeder Start, egal von wem, ein Tag. Sturm fällt aus.
+	c.events = {2: "sturm", 4: "messe"}; var days: Array = [c.day()]
+	for who in [0, 1, 1, 0]: c.launch(who, []); c.land(who, 300.0); days.append(c.day())
+	check(days == [0, 1, 3, 4, 5], "Kalender läuft falsch: %s" % [days])
+	check(c.starts_left(0) == 1 and c.starts_left(1) == 1 and not c.week_finished(), "Starts falsch gezählt")
+	check(c.reward(c.find("s_high"), 4)[0] == int(c.find("s_high")["money"] * 1.5), "Messe zahlt nicht mehr")
+	# Weltzeit: beginnt am Tag des Starts und läuft nie zurück
+	check(c.time >= 4 * Campaign.DAY and c.time < 5 * Campaign.DAY, "Weltzeit %s" % c.time)
+	# Fertig melden, zurücknehmen, gemeinsam enden. Ein laufender Flug hält die Woche auf.
+	c.set_ready(0, true); check(c.is_waiting(0) and not c.week_finished(), "Einer beendet die Woche allein"); c.set_ready(0, false); check(c.starts_left(0) == 1, "Fertig lässt sich nicht zurücknehmen")
+	c.set_ready(0, true); c.launch(1, []); check(not c.week_finished(), "Woche endet im Flug"); c.land(1, 90000.0); check(c.week_finished(), "Woche endet nicht")
+	# Wochenende
+	c.team.add_sat(0, 40000.0); had = c.team.money; var r: Dictionary = c.next_week(); print("  bericht ", r)
+	check(c.team.money == had + r["total"] and r["lines"].size() == 2 and r["missed"].size() == 3 and r["done"].size() == 3 and c.week == 2 and c.used == [0, 0] and c.day() == 7, "Wochenwechsel falsch")
+	# Markt: gemeinsamer Kauf, jedes Teil einmal
+	c.team.money = 100000; had = c.team.money; check(c.buy_offer(0, 0) == "" and c.team.money == had - c.offers[0]["price"] and c.buy_offer(1, 0) != "", "Teil zweimal gekauft")
+	c.team.money = 0; check(c.buy_offer(1, 1) == "Nicht genug Geld", "Kauf ohne Geld")
+	# Labor: eine Forschung für beide, keine Minusbeträge
+	var lab: Dictionary = Parts.RESEARCH.filter(func(q): return q["id"] == "schub")[0]; var cost: Array = c.price(lab)
+	c.team.money = cost[0]; c.team.wissen = cost[1]; check(c.buy(0, lab) and not c.buy(1, lab) and c.team.money == 0 and c.progs[1].level("schub") == 1, "Labor bucht falsch")
+	# Letzte Woche
+	while c.week < Campaign.WEEKS: c.next_week()
+	check(not c.over and c.weeks_left() == 0, "Zu früh vorbei"); c.next_week(); check(c.over and c.week == Campaign.WEEKS, "Nach zwölf Wochen geht es weiter")
+	for w in [1, 4, 8, 12]:
+		for o in Market.offers_for(w, 3): print("  W%d %s %s %d € %s" % [w, Market.TIERS[o["item"]["tier"]], o["item"]["name"], o["price"], Market.trait_lines(o["item"]).map(func(l): return l[0])])
+	verdict("REGELN")
+
+## Beide handeln im selben Augenblick: derselbe Auftrag, dasselbe Spezialteil, Schmieden und Forschen während des Fluges.
+func t_gleichzeitig() -> void:
+	var c := camp
+	for id in ["s_back", "s_space", "s_orbit"]: c.find(id)["done"] = 0
+	c._give_item(0, {"uid": "g1", "base": "tank_s", "tier": 1, "name": "Tank G", "traits": [{"id": "fuel", "value": 1.2}]})
+	for k in 2: c._give_item(0, {"uid": "g%d" % (k + 2), "base": "tank_m", "tier": 1, "name": "g", "traits": [], "x": 0})
+	for p in 2: c.progs[p].stack = ["kapsel", "schirm", "tank_m", "g1", "merkur"]
+	check(c.launch_problem(0) == "" and c.launch_problem(1) == "", "Beide dürfen das Teil einplanen: %s" % c.launch_problem(0))
+	c.launch(0, ["g1"]); check("fliegt gerade mit Spieler 1" in c.launch_problem(1), "Dasselbe Teil fliegt zweimal: " + c.launch_problem(1))
+	check(c.forge_problem(["g1", "g2", "g3"]) != "", "Fliegendes Teil lässt sich schmieden")
+	# zwei Flüge im Gleichschritt, beide erreichen dieselben Ziele im selben Schritt
+	c.launch(1, []); var money: int = c.team.money; var fly: Array = []
+	for p in 2:
+		var s = Ship.new(["kapsel", "schirm", "tank_m", "tank_s", "merkur"], c.team.levels.duplicate()); var m = Mission.new(c, p)
+		s.on_step = func(dt: float) -> void: m.step(s, dt)
+		s.next_stage(); fly.append([s, m])
+	c.team.levels["schub"] = 5; check(fly[1][0].levels.get("schub", 0) == 0, "Forschung ändert eine fliegende Rakete")
+	while fly[0][0].delta_v() > 1.0:
+		for f in fly: burn(f[0], f[0].up_angle())
+	for f in fly: off(f[0]); f[0].finish()
+	while fly[0][0].outcome == "" or fly[1][0].outcome == "":
+		for f in fly: if f[0].outcome == "": f[0].update(D)
+	var both: Array = fly[0][1].done + fly[1][1].done; var paid := 0
+	for f in fly: for id in f[1].pays: paid += f[1].pays[id][0]
+	for id in both: check(both.count(id) == 1, "%s zählt doppelt" % id)
+	check("s_back" in both and "s_space" in both, "Ziele nicht erreicht: %s %s" % [both, fly[0][0].outcome])
+	check(c.team.money - money == paid, "Konto %d, gemeldet %d" % [c.team.money - money, paid])
+	# Landung in umgekehrter Reihenfolge: Weltzeit nimmt die spätere, das Teil ist wieder frei
+	var start: float = c.time; c.land(1, 5000.0); c.land(0, 200.0); check(c.time == start + 5000.0, "Weltzeit läuft falsch weiter"); check(c.item_aloft("g1") < 0, "Teil bleibt gesperrt")
+	c.lose_item("g1"); check(c.progs[0].stack == ["kapsel", "schirm", "tank_m", "tank_s", "merkur"] and c.progs[1].stack == c.progs[0].stack, "Verlorenes Teil bleibt im Bauplan des anderen")
+	print("GLEICHZEITIG erfüllt ", fly[0][1].done, " / ", fly[1][1].done)
+	verdict("GLEICHZEITIG")
+
+## Speichern und Laden mitten in der Runde, auch mit einem laufenden Flug.
+func t_speichern() -> void:
+	var c = Campaign.new(9); c.toggle(0, c.weekly()[1]["id"]); c.agree(0); c.agree(1); c.launch(0, []); c.land(0, 4000.0); c.next_week()
+	c.team.money = 5000; c.buy_offer(1, 0); c.toggle(1, c.weekly()[2]["id"]); c.complete(1, "s_back", 7.0); c.agree(0)
+	var uid: String = c.offers[0]["item"]["uid"]; c.progs[1].stack = ["kapsel", uid, "tank_s", "funke"]; c.progs[0].pins = ["s_orbit"]
+	c.team.add_sat(0, 41000.0); c.set_ready(1, true)
+	var text := JSON.stringify(c.to_dict()); Parts.special.clear()
+	var e = Campaign.new(1); e.from_dict(JSON.parse_string(text)); var plain = JSON.parse_string(text)
+	check(JSON.stringify(JSON.parse_string(JSON.stringify(e.to_dict()))) == JSON.stringify(plain), "Nach dem Laden ist etwas anders")
+	check(e.progs[1].stack == c.progs[1].stack and Parts.part(uid).has("name") and e.time == c.time and e.day() == c.day() and e.plan == c.plan and e.find("s_back")["by"] == 1, "Geladener Stand passt nicht")
+	check(e.progs[0].team == e.progs[1].team, "Nach dem Laden gibt es zwei Konten")
+	c.set_ready(1, false); c.launch(1, [uid]); e = Campaign.new(1); e.from_dict(JSON.parse_string(JSON.stringify(c.to_dict())))
+	check(e.used == [0, 0] and e.aloft == [{}, {}] and e.starts_left(1) == 3, "Laufender Flug kostet nach dem Laden den Start: %s" % [e.used])
+	verdict("SPEICHERN")
+
+## Die Rakete, mit der jede Runde beginnt, kommt mit den Teilen vom Start in den Orbit.
+func t_startrakete() -> void:
+	camp = Campaign.new(5)
+	for te in [9000.0, 13000.0, 17000.0]:
+		var a = make(camp.progs[0].stack, camp.team.levels.duplicate()); var s = a[0]; var dv: float = s.delta_v()
+		var ok := orbit(s, 26000.0, te)
+		print("STARTRAKETE neigung %d: dv %d, orbit %s ap/pe %s rest %d, gemeldet %s, problem '%s'" % [te, dv, ok, s.orbit(), s.delta_v(), a[1].done, camp.launch_problem(0)])
+		if ok: failed += 1
+	check(failed > 0 and camp.launch_problem(0) == "", "Die Startrakete erreicht keinen Orbit"); verdict("STARTRAKETE")
 
 ## Fliegt nur nach den Ansagen des Bordcomputers. Aufruf: lotse <station|wrack|mond>
 func t_lotse() -> void:

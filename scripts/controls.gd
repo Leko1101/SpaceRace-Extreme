@@ -6,7 +6,7 @@ const KEYS := [
 	{
 		"up": [KEY_W], "down": [KEY_S], "left": [KEY_A], "right": [KEY_D], "ok": [KEY_SPACE],
 		"tab_prev": [KEY_Q], "tab_next": [KEY_E], "remove": [KEY_X], "dup": [KEY_F],
-		"menu": [KEY_ESCAPE], "start": [KEY_T], "day": [KEY_V], "slot_prev": [KEY_1], "slot_next": [KEY_2],
+		"menu": [KEY_ESCAPE], "start": [KEY_T], "slot_prev": [KEY_1], "slot_next": [KEY_2],
 		"thr_up": [KEY_W], "thr_down": [KEY_S], "sas": [KEY_Q], "skip": [KEY_E], "hold": [KEY_C],
 		"map": [KEY_F], "abort": [KEY_R], "payload": [KEY_V], "target": [KEY_TAB], "help": [KEY_H],
 		"zoom_out": [KEY_1], "zoom_in": [KEY_2],
@@ -15,7 +15,7 @@ const KEYS := [
 	{
 		"up": [KEY_UP], "down": [KEY_DOWN], "left": [KEY_LEFT], "right": [KEY_RIGHT], "ok": [KEY_ENTER, KEY_KP_ENTER],
 		"tab_prev": [KEY_I], "tab_next": [KEY_O], "remove": [KEY_L], "dup": [KEY_K],
-		"menu": [KEY_BACKSPACE], "start": [KEY_U], "day": [KEY_J], "slot_prev": [KEY_9], "slot_next": [KEY_0],
+		"menu": [KEY_BACKSPACE], "start": [KEY_U], "slot_prev": [KEY_9], "slot_next": [KEY_0],
 		"thr_up": [KEY_UP], "thr_down": [KEY_DOWN], "sas": [KEY_I], "skip": [KEY_O], "hold": [KEY_L],
 		"map": [KEY_K], "abort": [KEY_P], "payload": [KEY_J], "target": [KEY_N], "help": [KEY_M],
 		"zoom_out": [KEY_9], "zoom_in": [KEY_0],
@@ -27,7 +27,7 @@ const PAD_BUTTONS := {
 	"up": JOY_BUTTON_DPAD_UP, "down": JOY_BUTTON_DPAD_DOWN,
 	"left": JOY_BUTTON_DPAD_LEFT, "right": JOY_BUTTON_DPAD_RIGHT, "ok": JOY_BUTTON_A,
 	"tab_prev": JOY_BUTTON_LEFT_SHOULDER, "tab_next": JOY_BUTTON_RIGHT_SHOULDER,
-	"remove": JOY_BUTTON_X, "dup": JOY_BUTTON_Y, "menu": JOY_BUTTON_START, "day": JOY_BUTTON_B,
+	"remove": JOY_BUTTON_X, "dup": JOY_BUTTON_Y, "menu": JOY_BUTTON_START,
 	"sas": JOY_BUTTON_X, "skip": JOY_BUTTON_RIGHT_SHOULDER, "hold": JOY_BUTTON_LEFT_SHOULDER,
 	"map": JOY_BUTTON_Y, "abort": JOY_BUTTON_BACK, "payload": JOY_BUTTON_B, "target": JOY_BUTTON_RIGHT_STICK, "help": JOY_BUTTON_LEFT_STICK,
 	"zoom_in": JOY_BUTTON_DPAD_UP, "zoom_out": JOY_BUTTON_DPAD_DOWN,
@@ -45,7 +45,7 @@ const PAD_AXES := {
 ## Kurznamen für die Tastenhilfe im Spiel und die Aktionen dahinter. Die Tasten dazu liest labels() aus der Belegung.
 const SHORT := {
 	"move": ["up", "left", "down", "right"], "ok": ["ok"], "tabs": ["tab_prev", "tab_next"], "remove": ["remove"], "dup": ["dup"], "start": ["start"],
-	"menu": ["menu"], "day": ["day"], "slot": ["slot_prev", "slot_next"], "thr": ["thr_up", "thr_down"], "turn": ["left", "right"], "sas": ["sas"],
+	"menu": ["menu"], "slot": ["slot_prev", "slot_next"], "thr": ["thr_up", "thr_down"], "turn": ["left", "right"], "sas": ["sas"],
 	"skip": ["skip"], "hold": ["hold"], "map": ["map"], "abort": ["abort"], "payload": ["payload"], "target": ["target"], "help": ["help"],
 	"zoom": ["zoom_out", "zoom_in"], "pan": ["pan_up", "pan_left", "pan_down", "pan_right"],
 }

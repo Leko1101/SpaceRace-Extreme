@@ -11,7 +11,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-FOLDER = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "godot/app_userdata/Bau und Start/playtest"
+FOLDER = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "godot/app_userdata/SpaceRace Koop/playtest"
 
 
 def load(paths):
@@ -68,51 +68,31 @@ def main():
         print(f"Aufträge: {len(contracts)}, zusammen {sum(r['money'] for r in contracts)} € und {sum(r['wissen'] for r in contracts)} Wissen")
         print("  nach Art:", dict(Counter(r["type"] for r in contracts)))
         weekly = [r for r in contracts if str(r["id"]).startswith("w")]
-        print(f"  Wochenaufträge {len(weekly)}, Meilensteine {len(contracts) - len(weekly)}, davon als Erster {sum(bool(r.get('first')) for r in contracts)}, liegen gelassen {len(by['contract_missed'])}")
-        if by["contract_stolen"]:
-            print("  weggeschnappt (alte Regeln):", len(by["contract_stolen"]))
-        print(f"  Tage gewartet: {len(by['wait_day'])}, nur kurz getippt: {len(by['day_tap'])}, Wochen vorzeitig beendet: {len(by['skip_week'])}")
+        print(f"  Wochenaufträge {len(weekly)}, Meilensteine {len(contracts) - len(weekly)}")
+        print(f"  Fertig gemeldet: {sum(bool(r['on']) for r in by['ready'])}, Spezialteile gekauft: {len(by['market'])}")
         if by["buy"]:
             print("Käufe:", ", ".join(f"{r['id']}{r['level']} ({r['t'] / 60:.0f}')" for r in by["buy"]))
-        print("Wocheneinkommen:", [r["money"] for r in by["week_income"]])
         print("Spezialteile verloren/geborgen:", len(by["item_lost"]), "/", len(by["item_recovered"]))
-        bets = by["bet"]
-        if bets:
-            print(f"Wetten: {len(bets)}, gewonnen {sum(r['won'] for r in bets)}, Bilanz {sum(r['profit'] for r in bets):+d} €")
         fails = Counter(r["problem"] for r in by["launch_problem"])
         if fails:
             print("Start verhindert:", dict(fails))
-        print("Spion eingesetzt:", len(by["spy"]), " Geschmiedet:", len(by["forge"]))
+        print("Geschmiedet:", len(by["forge"]))
         hot = [r for r in ends if r.get("heat", 0) >= 0.5]
         print(f"Heiße Flüge (ab 50 %): {len(hot)}, verglüht {sum(bool(r.get('burned')) for r in ends)}", [f"{r['heat']:.0%}" for r in hot])
-        states = by["state"]
-        if states:
-            print("Kontostand über die Zeit (Minute: € frei / € verdient / Wissen):")
-            step = max(1, len(states) // 10)
-            print("  " + "  ".join(f"{s['t'] / 60:.0f}': {s['money']}/{s['earned']}/{s['wissen']}" for s in states[::step]))
-
     weeks = [r for r in rows if r["ev"] == "week"]
     if weeks:
         print("\nWochenwechsel bei Minute:", [round(r["play_time"] / 60) for r in weeks])
-    auctions = [r for r in rows if r["ev"] == "auction"]
-    duels = [r for r in rows if r["ev"] == "duel"]
-    if duels:
-        print("\nDuelle der Woche (Sieger, Art, Ergebnisse):")
-        for r in duels:
-            print("  ", {k: v for k, v in r.items() if k not in ("ev", "ts")})
-    tenders = [r for r in rows if r["ev"] == "tender"]
-    if tenders:
-        print("Ausschreibungen (Preise in %):")
-        for r in tenders:
-            print(f"  W{r['week']} {r['type']}: {[int(v) for v in r['prices']]} ->", f"Spieler {r['p'] + 1}" if r["p"] >= 0 else "verfällt")
-    if auctions:
-        print("Auktionen:")
-        for r in auctions:
-            who = f"Spieler {r['p'] + 1}" if r["p"] >= 0 else "niemand"
-            print(f"  W{r['week']} {r['item']} (Stufe {r['tier']}, ab {r['min']} €): Gebote {r['bids']} -> {who}")
+    team = defaultdict(list)
     for r in rows:
-        if r["ev"] == "win":
-            print(f"\nSieg: Spieler {r['p'] + 1} in Woche {r['week']} nach {r['play_time'] / 60:.0f} Minuten")
+        team[r["ev"]].append(r)
+    print("Wocheneinkommen:", [r["money"] for r in team["week_income"]], " Aufträge liegen geblieben:", len(team["contract_missed"]))
+    states = [r for r in team["state"] if r["p"] == 0]
+    if states:
+        print("Gemeinsames Konto über die Zeit (Minute: € frei / € verdient / Wissen):")
+        step = max(1, len(states) // 10)
+        print("  " + "  ".join(f"{s['t'] / 60:.0f}': {s['money']}/{s['earned']}/{s['wissen']}" for s in states[::step]))
+    for r in team["end"]:
+        print(f"\nRunde beendet nach {r['play_time'] / 60:.0f} Minuten, Flüge {r['flights']}, verdient {r['earned']} €")
 
 
 if __name__ == "__main__":

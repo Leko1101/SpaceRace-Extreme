@@ -117,7 +117,7 @@ func _draw_strip(ship: Ship) -> void:
 	ci.draw_rect(Rect2(0, STRIP, width, 2), view.color)
 	W.player_sign(ci, Vector2(20, 16), 8.0, view.player)
 	W.text(ci, Vector2(36, 22), "Spieler %d" % (view.player + 1), Style.MEDIUM, view.color)
-	W.text(ci, Vector2(12, 45), ("Duellflug" if view.duel_flight else "Simulator") if view.simulation else Campaign.date_text(view.mission.clock(ship)), Style.SMALL)
+	W.text(ci, Vector2(12, 45), "Simulator" if view.simulation else Campaign.date_text(view.mission.clock(ship)), Style.SMALL)
 	W.text(ci, Vector2(12, 67), "%d Stufe%s" % [ship.segs.size(), "" if ship.segs.size() == 1 else "n"], Style.SMALL, Style.DIM)
 	var x0 := 136.0
 	var col := (width - x0 - 12.0) / 3.0
@@ -158,10 +158,10 @@ func _draw_contracts(ship: Ship, small: bool) -> void:
 				first = i
 	var width: float = flight.size.x * 0.5 - G * 1.5
 	var r := Rect2(G, left_y, width, 28)
-	if not small:
-		r.size.y = (26.0 if list.is_empty() else (48.0 if list.size() == 1 else 68.0)) + (20.0 if not list.is_empty() else 0.0)
-	elif list.is_empty():
+	if list.is_empty():
 		return
+	if not small:
+		r.size.y = 48.0 if list.size() == 1 else 70.0
 	W.field(ci, r)
 	left_y = r.end.y + G
 	var y := r.position.y
@@ -179,10 +179,7 @@ func _draw_contracts(ship: Ship, small: bool) -> void:
 		y += 48.0
 		if list.size() > 1:
 			list.remove_at(first)
-			_draw_rest(list, Vector2(r.position.x + 14, y + 6), r.end.x - G)
-			y += 20.0
-	W.text(ci, Vector2(r.position.x + 8, y + 12 + (5 if list.is_empty() else 0)), W.fit("Duell: " + _duel_line(ship), Style.SMALL, width - 16), Style.SMALL, Style.DUEL)
-
+			_draw_rest(list, Vector2(r.position.x + 14, y + 8), r.end.x - G)
 
 ## Weitere Aufträge in einer Zeile. Was nicht hineinpasst, wird nur gezählt.
 func _draw_rest(list: Array, at: Vector2, end: float) -> void:
@@ -195,18 +192,6 @@ func _draw_rest(list: Array, at: Vector2, end: float) -> void:
 		W.mark(ci, at, list[i][2])
 		W.text(ci, at + Vector2(12, 5), list[i][0], Style.SMALL, Style.DIM)
 		at.x += w + 32.0
-
-
-func _duel_line(ship: Ship) -> String:
-	var d: Dictionary = view.camp.duel
-	var now := ""
-	match d["kind"]:
-		"light": now = "Höhe %s" % view.dist(ship.max_alt) if ship.start_mass <= d["limit"] + 0.0001 else "zu schwer (max. %.1f t)" % d["limit"]
-		"soft": now = "sanft ohne Schirm" if not ship.used_chute else "Schirm benutzt"
-		"sprint": now = "%.1f s bis 10 km" % (ship.time_10km if ship.time_10km > 0.0 else ship.t)
-		"spot": now = "Ziel " + Campaign.place(d["pos"]).trim_suffix(" der Rampe")
-	var rival: float = d["scores"][1 - view.player]
-	return now + (", Rivale %s" % Campaign.duel_score(d, rival) if rival >= 0.0 else "")
 
 
 ## In der Karte: was der Kurs am Ziel ergibt.
@@ -396,7 +381,7 @@ func _hint(ship: Ship, l: Dictionary) -> Array:
 		if not e.is_empty():
 			return [l["skip"], "vorspulen zu %s (%d:%02d)" % [e[0], int(e[1]) / 60, int(e[1]) % 60]]
 	var weather: Dictionary = view.camp.find("s_weather")
-	if not view.simulation and view.camp.is_open(weather, view.player) and ship.max_alt < 2000.0 and ship.outcome == "" and not _warned(ship):
+	if not view.simulation and view.camp.is_open(weather) and ship.max_alt < 2000.0 and ship.outcome == "" and not _warned(ship):
 		return ["", "Vollgas, nicht lenken: ab 2 km gibt es Wetterdaten"]
 	return ["", ""]
 

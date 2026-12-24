@@ -1,5 +1,5 @@
 extends RefCounted
-## Schwarzmarkt: erzeugt Spezialteile mit Seltenheit und Traits.
+## Markt: erzeugt Spezialteile mit Seltenheit und Traits.
 
 const Parts = preload("res://scripts/parts.gd")
 const Style = preload("res://scripts/style.gd")
@@ -19,7 +19,6 @@ const GOOD := {
 	"fast": {"name": "Öffnet früher", "tag": "Blitz", "range": [60.0, 250.0], "kinds": ["chute"], "unit": "m/s"},
 	"soft": {"name": "Größerer Schirm", "tag": "Wolke", "range": [0.20, 1.00], "kinds": ["chute"]},
 	"life": {"name": "Zweites Leben: übersteht einen Absturz auf der Erde", "tag": "Katze", "range": [1.0, 1.0], "kinds": ["engine", "tank", "sidetank", "legs", "chute", "shield"], "min_tier": 2, "plain": true},
-	"spy": {"name": "Spion: zeigt einmal je Woche ein Gebot des Rivalen", "tag": "Schatten", "range": [1.0, 1.0], "kinds": ["tank", "payload", "chute", "shield"], "plain": true},
 	"yield": {"name": "Ertrag", "tag": "Goldesel", "range": [0.30, 1.50], "kinds": ["payload"]},
 }
 const BAD := {
@@ -35,15 +34,14 @@ const UNIQUE_TEXT := {
 	"regen": "Füllt sich im All langsam von selbst",
 	"phoenix": "Übersteht jeden Absturz auf der Erde",
 	"golden": "Fundstücke vom Wrack sind episch",
-	"eye": "Sieht jedes Gebot des Rivalen, so oft du willst",
 }
-## Jedes gibt es nur einmal. Geht eines verloren, taucht es wieder auf dem Schwarzmarkt auf.
+## Jedes gibt es nur einmal. Geht eines verloren, taucht es wieder auf dem Markt auf.
 const UNIQUES := {
 	"schwamm": {"name": "Der Schwamm", "base": "tank_m", "min": 2400, "story": "Niemand weiß, woher der Treibstoff kommt.", "traits": [["regen", 0.05], ["fuel", 0.3], ["recover", 0.9]]},
 	"komet": {"name": "Kometenherz", "base": "luna", "min": 4000, "story": "Aus einem Meteoriten gefräst.", "traits": [["thrust", 1.0], ["ve", 0.15], ["recover", 0.9]]},
 	"phoenix": {"name": "Phönix", "base": "kapsel", "min": 2200, "story": "Wurde schon elfmal zusammengeklebt.", "traits": [["phoenix", 1.0], ["light", 0.3], ["recover", 0.9]]},
 	"goldfinger": {"name": "Goldfinger", "base": "greifarm", "min": 1800, "story": "Greift nie daneben.", "traits": [["golden", 1.0], ["light", 0.5], ["recover", 0.9]]},
-	"auge": {"name": "Das Auge", "base": "messgeraet", "min": 1500, "story": "Es blinzelt nicht.", "traits": [["eye", 1.0], ["yield", 1.0], ["recover", 0.9]]},
+	"auge": {"name": "Das Auge", "base": "messgeraet", "min": 1500, "story": "Es blinzelt nicht.", "traits": [["yield", 2.0], ["light", 0.5], ["recover", 0.9]]},
 	"riese": {"name": "Kleiner Riese", "base": "titan", "min": 4500, "story": "Passt in keine Schublade.", "traits": [["light", 0.7], ["after", 1.0], ["recover", 0.9]]},
 }
 ## Welche Nachteile sich mit einem Vorteil beißen würden.
@@ -78,9 +76,9 @@ static func offers_for(week: int, seed_value: int, unique := "") -> Array:
 		var base: String = pool[rng.randi_range(0, pool.size() - 1)]
 		used.append(base)
 		var item := make_item("x%d_%d" % [week, i], base, tiers[i], rng)
-		out.append({"item": item, "min": int(BASE_PRICE[base] * [0.0, 1.0, 2.0, 3.5][tiers[i]] / 10.0) * 10, "bids": [0, 0], "winner": -1})
+		out.append({"item": item, "price": int(BASE_PRICE[base] * [0.0, 1.0, 2.0, 3.5][tiers[i]] / 10.0) * 10, "sold": -1})
 	if unique != "":
-		out[-1] = {"item": make_unique(unique), "min": UNIQUES[unique]["min"], "bids": [0, 0], "winner": -1}
+		out[-1] = {"item": make_unique(unique), "price": UNIQUES[unique]["min"], "sold": -1}
 	return out
 
 

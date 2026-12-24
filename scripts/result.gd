@@ -50,14 +50,13 @@ func draw() -> void:
 	else:
 		toasts = _draw_toasts(room, true)
 	_draw_rocket(Rect2(room.position, Vector2(room.size.x, minf(minf(toasts - 12.0, room.end.y) - room.position.y, 320.0))))
-	if view.simulation and not view.duel_flight:
+	if view.simulation:
 		W.para(view, list.position + Vector2(0, 8), list.size.x, "Simulatorflug: zählt nicht, kostet nichts.", Style.GOLD)
 	elif view.result_lines.is_empty():
 		W.para(view, list.position + Vector2(0, 8), list.size.x, "Nichts Neues erreicht. Schau auf dem Auftragsbrett vorbei!", Style.DIM)
 	else:
 		_draw_lines(list)
-	var note: String = view.day_line if view.closing <= 0.0 else "Du liegst im Duell hinten! Noch %d s für einen Duellflug." % ceili(view.closing)
-	W.text(view, Vector2(0, size.y - 84), note, 17, Style.GOLD, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	W.text(view, Vector2(0, size.y - 84), view.day_line, 17, Style.GOLD, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_draw_buttons(size)
 
 
@@ -169,7 +168,7 @@ func _gap(r: Rect2) -> float:
 
 ## So hoch sind die Zeilen samt Summe.
 func _lines_height(r: Rect2) -> float:
-	if view.simulation and not view.duel_flight or view.result_lines.is_empty():
+	if view.simulation or view.result_lines.is_empty():
 		return 30.0
 	return view.result_lines.size() * _gap(r) + 40.0
 
@@ -191,7 +190,7 @@ func _draw_lines(r: Rect2) -> void:
 		if not sum.is_empty():
 			rows.append([sum[0], sum[1], y])
 		if sum.is_empty():
-			var col := Style.BAD if s in ["verloren", "ungültig"] or lines[i][0].begins_with("Zum ersten Orbit") or s.begins_with("Rivale") else (Style.GOLD if s.begins_with("vorl") else (Style.TEXT if s.begins_with("Zweites") else Style.GOOD))
+			var col := Style.BAD if s in ["verloren", "ungültig"] or lines[i][0].begins_with("Zum ersten Orbit") else (Style.TEXT if s.begins_with("Zweites") else Style.GOOD)
 			left -= W.text_width(s, px)
 			W.text(view, Vector2(left, y), s, px, col)
 		else:
