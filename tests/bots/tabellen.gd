@@ -1,15 +1,16 @@
 extends "res://tests/bots/helfer.gd"
-## Prüft, ob in den Tabellen nichts fehlt: Bauprojekte, Himmelskörper, Waren und Ketten. Jede Meldung sagt, welche Datei was braucht.
+## Prüft, ob in den Tabellen nichts fehlt: Bauprojekte, Himmelskörper, Waren, Ketten und Flugherausforderungen. Jede Meldung sagt, welche Datei was braucht.
 ## Wer eine neue Tabelle anlegt, ergänzt hier eine Funktion, die Fehlertexte zurückgibt, und nimmt sie in t_tabellen auf.
 const Projects = preload("res://scripts/projects/index.gd")
 const Bodies = preload("res://scripts/bodies.gd")
 const Goods = preload("res://scripts/goods.gd")
 const Production = preload("res://scripts/production/index.gd")
+const Challenges = preload("res://scripts/challenges/index.gd")
 const Turm = preload("res://tests/attrappen/leuchtturm.gd")
 const HELPERS := ["index.gd", "project.gd"]      # im Ordner scripts/projects/, aber selbst kein Projekt
 
 func t_tabellen() -> void:
-	bad = projects_problems() + bodies_problems() + goods_problems()
+	bad = projects_problems() + bodies_problems() + goods_problems() + challenge_problems()
 	# Der Test muss Lücken auch finden: Jede eingebaute Lücke nennt genau das, was fehlt
 	for k in [["TYPES", "lampe", "desc"], ["TYPES", "solar", "mass"], ["PROJECTS", "industrie", "pay"], ["PROJECTS", "menschen", "goal"], ["MOTTEN", "fangen", "cost"]]:
 		var t = Turm.new(); var table: Dictionary = {"TYPES": t.types, "PROJECTS": t.projects, "MOTTEN": t.dilemma}[k[0]].duplicate(true); table[k[1]].erase(k[2])
@@ -98,4 +99,19 @@ func goods_problems() -> Array:
 	for s in Production.stages:
 		for n in ["change", "week"]:
 			if not s.get_script_method_list().any(func(m): return m["name"] == n): out.append("production/%s: Die Funktion %s() fehlt" % [s.resource_path.get_file(), n])
+	return out
+
+## In der Liste der Funktionen stehen geerbte einmal, überschriebene zweimal.
+func challenge_problems() -> Array:
+	var out: Array = []; var files: Array = Challenges.scripts.values().map(func(s): return s.resource_path.get_file()); var known: Array = load("res://scripts/challenges/challenge.gd").get_script_method_list().map(func(m): return m["name"])
+	for f in DirAccess.get_files_at("res://scripts/challenges/"):
+		if f.ends_with(".gd") and not f in files + ["index.gd", "challenge.gd"]: out.append("challenges/%s steht nicht in scripts von challenges/index.gd" % f)
+	for k in Challenges.scripts:
+		var s: GDScript = Challenges.scripts[k]; var file := s.resource_path.get_file()
+		if file != k + ".gd": out.append("challenges/index.gd: „%s“ zeigt auf %s" % [k, file])
+		var goals: Dictionary = s.get_script_constant_map().get("GOALS", {})
+		for g in goals: out += lacks("challenges/%s: Ziel „%s“" % [file, g], goals[g], {"name": TYPE_STRING, "r": TYPE_FLOAT, "start": TYPE_FLOAT})
+		if not s.get_script_constant_map().has("READY"): out.append("challenges/%s: const READY fehlt" % file)
+		if s.get_base_script() == null: out.append("challenges/%s: erbt nicht von challenge.gd" % file)
+		elif s.get_script_constant_map().get("READY", false) and not known.any(func(n): return s.get_script_method_list().filter(func(m): return m["name"] == n).size() > 1): out.append("challenges/%s: READY steht auf true, aber keine Funktion aus challenge.gd ist gefüllt" % file)
 	return out
