@@ -1,6 +1,6 @@
 extends RefCounted
 ## Playtest-Aufzeichnung: eine JSON-Zeile je Ereignis, nur lokal gespeichert.
-## Ordner: user://playtest (Linux: ~/.local/share/godot/app_userdata/SpaceRace Koop/playtest)
+## Ordner: user://playtest (Linux: ~/.local/share/godot/app_userdata/SpaceRace Koop Werkstatt/playtest)
 ## Auswertung: python3 tools/auswertung.py
 
 static var file: FileAccess = null
