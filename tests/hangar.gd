@@ -67,7 +67,7 @@ func run() -> void:
 	await frame(5)
 	var only: PackedStringArray = OS.get_cmdline_user_args()
 	if only.has("texte"):
-		await setup(2); texts(); print("%d Fehler" % errors); quit(1 if errors > 0 else 0); return
+		await setup(2); texts(); await names(); await setup(2); await secret(); print("%d Fehler" % errors); quit(1 if errors > 0 else 0); return
 	for px in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		root.size = px; await frame(6)
 		for kind in 3:
@@ -76,6 +76,7 @@ func run() -> void:
 	print("Klicks geprüft, Fenster ", root.size, ", bisher ", checks, " Prüfungen, ", errors, " Fehler")
 	for kind in 3: await ways(kind)
 	print("Wege geprüft, ", errors, " Fehler")
+	await names()
 	texts()
 	print("Texte gemessen, ", errors, " Fehler")
 	await secret()
@@ -193,8 +194,79 @@ func secret() -> void:
 		main.camp.offers[0]["bids"] = [main.camp.offers[0]["min"], main.camp.offers[0]["min"]]; await drawn(); var b := root.get_texture().get_image()
 		ok(a.get_data() == b.get_data(), "Reiter %d verrät ein Gebot" % t)
 	main.camp.offers[0]["bids"] = [0, 0]
+	await secret_lab()
 	for v in main.views: v.hangar.set_tab(3); v.messages.list.clear()
 	await tap("p0_right"); await tap("p0_left"); await tap("p0_left"); ok(main.views[0].messages.list.is_empty(), "Bieten erzeugt eine Meldung")
+
+## Das Labor richtet sich nach dem ganzen Geld: Mit und ohne Gebot sieht jede Auswahl gleich aus. Der Kauf wird trotzdem abgelehnt.
+func secret_lab() -> void:
+	var camp = main.camp
+	for v in main.views: v.hangar.set_tab(1); v.messages.list.clear()
+	for i in 2: camp.progs[i].money = 5000; camp.progs[i].wissen = 60; camp.progs[i].levels = {"rampe": 1, "tank_m": 1}
+	for i in Parts.RESEARCH.size():
+		for v in main.views: v.hangar.lab_cursor = i
+		var seen: Array = []
+		for bid in [0, 4990]:
+			camp.offers[0]["bids"] = [bid, bid]; await drawn(); seen.append(root.get_texture().get_image().get_data())
+		ok(seen[0] == seen[1], "Labor verrät ein Gebot bei %s" % Parts.RESEARCH[i]["id"])
+	for p in 2:
+		var h = main.views[p].hangar
+		var tried := 0
+		for i in Parts.RESEARCH.size():
+			var price: Array = camp.price(p, Parts.RESEARCH[i])
+			if price.is_empty() or price[0] > 5000 or price[1] > 60: continue
+			camp.offers[0]["bids"] = [4990, 4990]; main.views[p].messages.list.clear(); h.lab_cursor = i; tried += 1
+			var before := var_to_str([camp.progs[p].money, camp.progs[p].wissen, camp.progs[p].levels, camp.offers[0]["bids"]])
+			await tap("p%d_ok" % p)
+			ok(var_to_str([camp.progs[p].money, camp.progs[p].wissen, camp.progs[p].levels, camp.offers[0]["bids"]]) == before, "Kauf trotz Gebot ändert etwas: Spieler %d %s" % [p + 1, Parts.RESEARCH[i]["id"]])
+			ok(main.views[p].messages.list.map(func(m): return m["text"]) == ["Nicht genug Geld"], "Ablehnung sagt etwas anderes: %s" % [main.views[p].messages.list])
+		ok(tried > 5, "Labor: zu wenig geprüft")
+		camp.offers[0]["bids"] = [0, 0]; h.lab_cursor = 0
+		var money: int = camp.progs[p].money
+		h.buy(range(Parts.RESEARCH.size()).filter(func(i): var c: Array = camp.price(p, Parts.RESEARCH[i]); return not c.is_empty() and c[0] <= 5000 and c[1] <= 60)[0])
+		ok(camp.progs[p].money < money, "Ohne Gebot klappt der Kauf nicht")
+
+## Jeder Auftragsname, den es gibt, steht ganz auf dem Brett, auch mit Nadel, Wette, Spezialteil und dem höchsten Lohn.
+func names() -> void:
+	await setup(2)
+	var camp = main.camp
+	var rng := RandomNumberGenerator.new(); rng.seed = 3
+	var found := {}
+	for tier in ["easy", "low", "mid", "high"]:
+		for k in 300:
+			var c: Dictionary = camp._make_weekly(rng, tier, [], k)
+			if not found.has(c["name"]) or c["money"] > found[c["name"]]["money"]: found[c["name"]] = c
+	var story: Array = camp.contracts.filter(func(c): return c["expires"] == 0)
+	var moon: Array = story.filter(func(c): return c["id"] == "moon")
+	story = story.filter(func(c): return c["id"] != "moon")
+	var weekly: Array = found.values()
+	print("Auftragsnamen: %d Meilensteine, %d Wochenaufträge" % [story.size(), weekly.size()])
+	for i in story.size(): story[i]["req"] = []; story[i]["done"] = [0, 0]
+	var item: Dictionary = M.make_item("n1", "luna", 3, rng)
+	for c in weekly + story: c["item"] = item
+	for i in weekly.size(): weekly[i]["id"] = "n%d" % i; weekly[i]["expires"] = camp.week
+	camp.events[int(camp.clocks[0])] = "messe"; camp.events[int(camp.clocks[1])] = "messe"
+	for i in 2: camp.progs[i].levels["sponsoren"] = 3; camp.progs[i].pins = (weekly + story).map(func(c): return c["id"])
+	var least := 1.0
+	var seen := {}
+	for start in range(0, maxi(weekly.size(), 18), 4):
+		for full in [true, false]:
+			var some: Array = weekly.slice(start, start + 4)
+			camp.contracts = some + (story if full else story.slice(start, start + 4)) + moon
+			for p in 2:
+				for c in some: c["holder"] = p
+				var h = main.views[p].hangar
+				h.names = {}; h.set_tab(2)
+				for v in main.views: v.queue_redraw(); v.hangar.queue_redraw()
+				await drawn()
+				for c in h.board():
+					seen[c["name"]] = true
+					ok(h.names.has(c["name"]), "%s fehlt auf dem Brett" % c["name"])
+					var part: float = h.names.get(c["name"], 0.0)
+					least = minf(least, part)
+					ok(part >= W.SLIMMEST, "%s ist abgeschnitten (%.2f)" % [c["name"], part])
+	ok(seen.size() == weekly.size() + story.size() + 1, "Nicht jeder Name geprüft: %d" % seen.size())
+	print("Auftragsnamen geprüft, schmalster %.2f, %d Fehler" % [least, errors])
 
 ## Beide Spieler drücken gleichzeitig wild durcheinander.
 func monkeys() -> void:

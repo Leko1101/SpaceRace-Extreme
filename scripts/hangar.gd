@@ -565,7 +565,7 @@ func help_entries() -> Array:
 func _draw_help() -> void:
 	draw_line(Vector2(M, size.y - HELP - 2.0), Vector2(size.x - M, size.y - HELP - 2.0), Style.DIVIDER, 1.0)
 	var entries := help_entries()
-	Widgets.keys(self, Vector2(M, size.y - HELP + 5.0), entries, Widgets.keys_layout(entries, size.x - 2.0 * M))
+	Widgets.keys(self, Vector2(M, size.y - HELP + 5.0), entries, Widgets.keys_layout(entries, size.x - 2.0 * M), 1.0, Controls.on_pad(view.player))
 
 
 static func short_name(id: String) -> String:
@@ -729,7 +729,7 @@ func _draw_launch(r: Rect2, prog: Progress) -> void:
 		var kw := Widgets.key_width(label) + 10.0 if label != "" else 0.0
 		var x := r.position.x + (r.size.x - w - kw) * 0.5
 		if label != "":
-			Widgets.key(self, Vector2(x, r.position.y + 13.0), label)
+			Widgets.key(self, Vector2(x, r.position.y + 13.0), label, 1.0, Controls.on_pad(view.player))
 		elif not on_launch:
 			# Ohne eigene Taste: ganz nach unten gehen
 			Widgets.text(self, r.position + Vector2(0, 41), "ganz nach unten", Style.SMALL, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
@@ -880,6 +880,12 @@ func _research_sign(id: String, r: Rect2, bright: bool) -> void:
 			draw_rect(r, Color(PANEL, 0.5))
 
 
+## Zeigt das Labor diesen Preis als bezahlbar? Zählt das ganze Geld, das oben steht: Beide sehen den Bildschirm,
+## das freie Geld würde ein geheimes Gebot verraten. Ob der Kauf klappt, entscheidet erst Campaign.can_buy().
+func _in_reach(price: Array) -> bool:
+	return view.prog.money >= price[0] and view.prog.wissen >= price[1]
+
+
 func _draw_lab(camp: Campaign) -> void:
 	var p: int = view.player
 	var pick := func(i: int) -> void:
@@ -902,7 +908,7 @@ func _draw_lab(camp: Campaign) -> void:
 					_research_sign(r["id"], rect.grow(-3.0), false)
 					Symbols.draw(self, "haken", rect.end - Vector2(6, 6), 4.0, GOOD)
 					continue
-				var can := camp.can_buy(p, r)
+				var can := _in_reach(price)
 				Widgets.card(self, rect, chosen, Style.SELECTED if can else PANEL, Style.DIM if can else Style.DIVIDER)
 				var y := rect.get_center().y + 5.0
 				_research_sign(r["id"], Rect2(rect.position + Vector2(4, 2), Vector2(22, rect.size.y - 4.0)), can)
@@ -937,7 +943,7 @@ func _draw_lab(camp: Campaign) -> void:
 	if price.is_empty():
 		Widgets.value(self, box.end.x - 12.0 - Widgets.value_width("erledigt"), box.position.y + 23.0, "haken", "erledigt", Style.SMALL, TEXT, GOOD)
 	else:
-		Widgets.cost(self, box.end.x - 12.0, box.position.y + 24.0, price, Style.MEDIUM, TEXT if camp.can_buy(p, r) else DIM, camp.can_buy(p, r))
+		Widgets.cost(self, box.end.x - 12.0, box.position.y + 24.0, price, Style.MEDIUM, TEXT if _in_reach(price) else DIM, _in_reach(price))
 	var h := Widgets.para(self, box.position + Vector2(86, 32), box.size.x - 98.0, r["desc"], TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2)
 	if camp.progs[1 - p].level(r["id"]) > lv and not price.is_empty():
 		Widgets.text(self, box.position + Vector2(86, 47.0 + h), "Rivale hat es: 25 % günstiger", Style.SMALL, DIM)
@@ -962,6 +968,9 @@ func _contract_state(c: Dictionary) -> Array:
 	return ["", "Meilenstein", DIM]
 
 
+var names := {}                     # zuletzt gezeichnete Auftragsnamen und wie schmal sie sein mussten, für den Test
+
+
 func _draw_contract(r: Rect2, c: Dictionary, i: int) -> void:
 	var camp: Campaign = view.camp
 	var p: int = view.player
@@ -976,10 +985,10 @@ func _draw_contract(r: Rect2, c: Dictionary, i: int) -> void:
 		bet(c["id"], 1)])
 	var two := r.size.y >= 40.0
 	var y := r.position.y + (18.0 if two else r.size.y * 0.5 + 5.0)
-	Symbols.draw(self, c["type"], Vector2(r.position.x + 15.0, r.get_center().y), 10.0 if two else 8.0, GOLD if moon else TEXT)
+	Symbols.draw(self, c["type"], Vector2(r.position.x + (15.0 if two else 12.0), r.get_center().y), 10.0 if two else 8.0, GOLD if moon else TEXT)
 	var state := _contract_state(c)
-	var x := r.position.x + 30.0
-	var right := r.end.x - 8.0
+	var x := r.position.x + (30.0 if two else 23.0)
+	var right := r.end.x - (8.0 if two else 5.0)
 	if moon:
 		Widgets.text(self, Vector2(r.position.x, y), "Sieg", Style.SMALL, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8.0)
 		right -= Widgets.text_width("Sieg", Style.SMALL)
@@ -995,9 +1004,10 @@ func _draw_contract(r: Rect2, c: Dictionary, i: int) -> void:
 	if c["id"] in view.prog.pins:
 		signs.append(["nadel", GOLD])
 	for s in signs:
-		right -= 15.0
+		right -= 13.0
 		_draw_sign(Vector2(right + 5.0, y - 5.0), s[0], s[1])
-	Widgets.text(self, Vector2(x, y), Widgets.fit(c["name"], Style.SMALL, right - x - 2.0), Style.SMALL, GOLD if moon else TEXT)
+	# Der Name steht immer ganz da, notfalls etwas schmaler
+	names[c["name"]] = Widgets.slim(self, Vector2(x, y), c["name"], Style.SMALL, GOLD if moon else TEXT, right - x - 3.0)
 	if two:
 		var below := r.position.y + r.size.y - 7.0
 		if state[0] != "":
@@ -1243,7 +1253,7 @@ func _draw_forge(camp: Campaign) -> void:
 		var label: String = view.labels()["dup"]
 		var kw := Widgets.key_width(label) + 8.0
 		var x := bx + (width - kw - Widgets.text_width("Schmieden", Style.MEDIUM)) * 0.5
-		Widgets.key(self, Vector2(x, button.position.y + 8.0), label)
+		Widgets.key(self, Vector2(x, button.position.y + 8.0), label, 1.0, Controls.on_pad(view.player))
 		Widgets.text(self, Vector2(x + kw, button.position.y + 25.0), "Schmieden", Style.MEDIUM)
 	else:
 		Widgets.text(self, Vector2(bx, box.position.y + 32), "noch %d Teile" % (3 - picks.size()) if picks.size() < 2 else "noch 1 Teil", Style.SMALL, DIM)
