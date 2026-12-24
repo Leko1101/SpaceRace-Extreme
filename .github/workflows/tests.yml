@@ -1,0 +1,48 @@
+name: Tests
+
+on:
+  pull_request:
+    branches: [koop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Ein neuer Push auf denselben Pull Request bricht den alten Lauf ab.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT: 4.7.2-stable
+  GODOT_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+
+jobs:
+  tests:
+    name: ${{ matrix.teil }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [logik, hangar, hoehepunkte, menues]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}
+      - name: Godot laden
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip"
+          echo "$GODOT_SHA512  godot.zip" | sha512sum -c
+          unzip -q godot.zip -d ~/godot
+          mv ~/godot/Godot_v* ~/godot/godot
+          rm godot.zip
+      - run: echo "$HOME/godot" >> "$GITHUB_PATH"
+      - name: Bildschirm ohne Monitor
+        if: matrix.teil != 'logik'
+        run: sudo apt-get update -q && sudo apt-get install -qy xvfb libgl1-mesa-dri libglx-mesa0 libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0
+      - run: tests/ci.sh ${{ matrix.teil }}
