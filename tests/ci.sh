@@ -1,9 +1,10 @@
 #!/bin/bash
 # Führt die automatischen Tests aus, lokal und auf GitHub. Endet mit 1 bei Fehlern.
-# Aufruf im Projektordner: tests/ci.sh logik|oberflaeche|hangar|hoehepunkte|menues|station [TEILE des Tests]
-# "oberflaeche" startet die vier letzten nebeneinander, "hangar klicks0 wege" nur diese Teile. Sie brauchen Xvfb und öffnen keine Fenster.
+# Aufruf im Projektordner: tests/ci.sh alles|logik|oberflaeche|hangar|hoehepunkte|menues|station [TEILE des Tests]
+# "alles" ist der Lauf auf GitHub. "oberflaeche" sind die vier letzten, "hangar klicks0 wege" nur diese Teile davon.
+# Es laufen nie mehr Tests nebeneinander, als es Kerne gibt. Die Oberfläche braucht Xvfb und öffnet keine Fenster.
 # Spielstände bleiben unberührt.
-teil=${1:?logik, oberflaeche, hangar, hoehepunkte, menues oder station}
+teil=${1:?alles, logik, oberflaeche, hangar, hoehepunkte, menues oder station}
 shift
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -15,6 +16,7 @@ mkdir -p "$XDG_DATA_HOME"
 lauf() {
 	name=$1; shift
 	mkdir -p "$tmp/$name"
+	von=$SECONDS
 	XDG_DATA_HOME=$tmp/$name timeout "${ZEIT:-300}" "$@" > "$tmp/$name.log" 2>&1
 	code=$?
 	if [ $code -ne 0 ] || grep -qE 'SCRIPT ERROR|Parse Error|^FEHLER' "$tmp/$name.log"; then
@@ -23,42 +25,72 @@ lauf() {
 		tail -15 "$tmp/$name.log"
 		touch "$tmp/fehler"
 	else
-		echo "ok      $name"
+		echo "ok      $name  $((SECONDS - von)) s  $(grep -oP '\d+ Prüfungen' "$tmp/$name.log" | tail -1)"
 	fi
 }
 export -f lauf
 
 # Eigener unsichtbarer Bildschirm je Test, Xvfb sucht sich eine freie Nummer.
-bild() {
-	Xvfb -displayfd 3 -screen 0 1280x720x24 3> "$tmp/$1.display" 2> /dev/null &
+# "blind" lässt nur das Ausmalen der Bildpunkte weg, das ohne Grafikkarte fast die ganze Zeit kostet. Zeichenbefehle,
+# Klickflächen, Eingaben und Prüfungen bleiben gleich. Wer Bildpunkte liest (get_image, pic), braucht "bild",
+# denn blind sehen alle Bilder gleich aus.
+schirm() {
+	art=$1 test=$2 name=$2${3:+_$3}; shift 2
+	Xvfb -displayfd 3 -screen 0 1280x720x24 3> "$tmp/$name.display" 2> /dev/null &
 	server=$!
-	for _ in $(seq 50); do [ -s "$tmp/$1.display" ] && break; sleep 0.1; done
-	DISPLAY=:$(cat "$tmp/$1.display") WAYLAND_DISPLAY='' ZEIT=900 lauf "$1${2:+_$2}" godot --display-driver x11 --audio-driver Dummy --path . -s "tests/$1.gd" ${2:+-- "$2"}
+	for _ in $(seq 50); do [ -s "$tmp/$name.display" ] && break; sleep 0.1; done
+	[ "$art" = blind ] && export GALLIUM_NOOP=1
+	export LP_NUM_THREADS=1 LIBGL_ALWAYS_SOFTWARE=1 __GLX_VENDOR_LIBRARY_NAME=mesa
+	DISPLAY=:$(cat "$tmp/$name.display") WAYLAND_DISPLAY='' ZEIT=900 lauf "$name" godot --display-driver x11 --audio-driver Dummy --path . -s "tests/$test.gd" ${1:+-- "$@"}
 	kill $server
+}
+export -f schirm
+
+# Alle Teile der Oberfläche, die langen zuerst.
+teile() {
+	cat <<-ENDE
+		schirm blind hangar klicks0
+		schirm blind hangar klicks1
+		schirm blind hangar klicks2
+		schirm bild menues rest
+		schirm bild hoehepunkte haelften
+		schirm blind menues wege
+		schirm blind menues neu
+		schirm blind menues verteilung
+		schirm blind hoehepunkte summen viele verfliegen eingaben woche zufall
+		schirm blind station
+		schirm blind hangar wege
+		schirm blind hangar wild
+		schirm bild hangar texte
+		schirm blind hangar team
+	ENDE
+}
+
+# Die Bots sind die Funktionen t_*, auch wenn sie einmal auf mehrere Dateien verteilt sind.
+logik() {
+	echo "lauf wirtschaft godot --headless --path . -s tests/wirtschaft.gd"
+	grep -rhoP '^func t_\K\w+' tests --include='*.gd' | sort -u | while read -r t; do
+		echo "lauf bot_$t godot --headless --path . -s tests/bots.gd -- $t"
+	done
+	echo "lauf meldungen godot --headless --path . -s tests/meldungen.gd"
 }
 
 godot --headless --path . --import > "$tmp/import.log" 2>&1 || { cat "$tmp/import.log"; exit 1; }
 
-case $teil in
-logik)
+if [ "$teil" = logik ] || [ "$teil" = alles ]; then
 	fehler=$(tests/check.sh)
 	[ -z "$fehler" ] || { echo "$fehler"; touch "$tmp/fehler"; }
-	{
-		echo "meldungen godot --headless --path . -s tests/meldungen.gd"
-		echo "wirtschaft godot --headless --path . -s tests/wirtschaft.gd"
-		grep -oP '^func t_\K\w+' tests/bots.gd | while read -r t; do
-			echo "bot_$t godot --headless --path . -s tests/bots.gd -- $t"
-		done
-	} | xargs -P "$(nproc)" -I{} bash -c 'lauf {}'
-	;;
-oberflaeche)
-	for t in hangar hoehepunkte menues station; do bild $t & done
-	wait
-	;;
+fi
+case $teil in
+alles) teile; logik ;;
+logik) logik ;;
+oberflaeche) teile ;;
 hangar | hoehepunkte | menues | station)
-	if [ $# -eq 0 ]; then bild "$teil"; fi
-	for t in "$@"; do bild "$teil" "$t"; done
+	if [ $# -eq 0 ]; then teile | grep " $teil\b"; fi
+	for t in "$@"; do
+		if teile | grep -q "blind $teil\b.* $t\b"; then echo "schirm blind $teil $t"; else echo "schirm bild $teil $t"; fi
+	done
 	;;
-*) echo "Unbekannt: $teil"; exit 1 ;;
-esac
+*) echo "echo Unbekannt: $teil; touch $tmp/fehler" ;;
+esac | xargs -P "$(nproc)" -d '\n' -I{} bash -c '{}'
 [ ! -e "$tmp/fehler" ]
