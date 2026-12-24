@@ -24,6 +24,7 @@ UI tests drive the real scene, so they need a display. `tests/hangar.gd` clicks 
 ```bash
 XDG_DATA_HOME=$(mktemp -d) godot --path . -s tests/hoehepunkte.gd   # sums, secret bids, separate halves, inputs, exits 1 on failure
 XDG_DATA_HOME=$(mktemp -d) godot --path . -s tests/hangar.gd
+XDG_DATA_HOME=$(mktemp -d) godot --path . -s tests/menues.gd        # menu paths, new game question, pause, draft, exits 1 on failure
 T=$(mktemp -d); XDG_DATA_HOME=$T SHOTS=$T godot --path . -s tests/ui.gd -- hangar   # or flug, menue, vergabe
 ```
 
@@ -59,7 +60,7 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 | `hud.gd` | Flight display: instruments, contracts, messages, key help per flight phase. Draws on `flight.panel`, its own layer above the world |
 | `result.gd` / `report.gd` / `victory.gd` | Settlement after a flight / weekly report with the bid reveal / victory picture. The last two draw on `main.overlay` |
 | `messages.gd` | Queue of messages in flight and hangar: own successes first, waiting ones do not expire, rival news merged. Plain logic |
-| `draft.gd` / `menu.gd` | Monday contract draft and sealed tender / title and pause menu |
+| `draft.gd` / `menu.gd` | Monday contract draft and sealed tender / title, pause menu, save slots and controls page |
 | `ship.gd` | Flight simulation: orbits, staging, heat, docking, autopilot, trajectory prediction |
 | `mission.gd` | Checks contract conditions during a flight |
 | `campaign.gd` | Campaign rules: calendar, contracts, events, duel, bets, auctions, save format |
@@ -88,6 +89,8 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 - **Settlement sum.** `view.earned` is the real difference in money and science since launch. Every credit needs a line, `tests/hoehepunkte.gd` checks that the lines add up.
 - **Effects.** They use their own random generator, stay in their half and never hold input. Shaking moves only `flight`, not `flight.panel`.
 - **World layers.** Every layer follows one perspective (`LENS / distance`) and its patterns hang on fixed cells around the body, never on the frame, a random number or the zoom. Fast layers fade out through `_calm()`. The whole rim of the earth map is land, because every landing is on land. Check changes with consecutive frames (`GRUPPEN="folge bahnen"`).
+- **Menus.** The pause page must cover everything, because bids and prices may stand behind it. "Neues Spiel" never overwrites a save without the question, and the cursor starts on "Abbrechen". `tests/menues.gd` checks both.
+- **Controls page.** `Menu.CONTROLS` lists actions, the key names come from `Controls.names()`, so they follow the real bindings. `Controls.LABELS` (short names in the game) is still written by hand, `tests/menues.gd` compares the two.
 - **Input.** Read it through `Controls` or `view.pressed()`, which ignores the key press that caused a view change. New actions need keys for both players, a pad binding and labels.
 - **Balance.** After changing costs, rewards or parts, run `wirtschaft.gd` and compare the median win week and flight count before and after. Baseline for "mensch": week 7, 60 flights.
 

@@ -2,7 +2,7 @@
 
 **Ziel:** Als Erster mit einer Kapsel sicher auf dem Mond landen. Plant 2 bis 3 Stunden ein, ihr könnt jederzeit aufhören und später weiterspielen.
 
-**Starten:** `./playtest.sh` in diesem Ordner. **Menü:** Esc oder die Menü-Taste am Controller (kleine Taste rechts vom Xbox-Logo). Dort könnt ihr pausieren, speichern, laden, die Steuerung ansehen und beenden. Das Spiel speichert auch automatisch, nur ein laufender Flug geht beim Beenden verloren.
+**Starten:** `./playtest.sh` in diesem Ordner. **Menü:** Esc oder die Menü-Taste am Controller (kleine Taste rechts vom Xbox-Logo). Dort könnt ihr pausieren, speichern, laden, die Steuerung ansehen und beenden. Das Spiel speichert auch automatisch, nur ein laufender Flug geht beim Beenden verloren. **Neues Spiel** fragt vorher nach: Euer jetziger Stand wird dann zu „Stand davor“ und lässt sich noch laden, der bisherige „Stand davor“ ist weg. Die drei Speicherplätze bleiben.
 
 ## Steuerung
 
@@ -28,7 +28,7 @@
 | Zeitraffer halten | C | LB |
 | Karte | F | Y |
 | Zoom | 1 / 2 oder Mausrad | Steuerkreuz |
-| Karte verschieben | Pfeile oder Maus | rechter Stick |
+| Karte verschieben | Maus ziehen, mit Controller für Spieler 2 auch Pfeile | rechter Stick |
 | Ziel wechseln | Tab | R3 |
 | Satellit aussetzen | V | B |
 | Tastenhilfe zeigen oder ausblenden | H | L3 (linken Stick drücken) |
