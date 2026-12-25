@@ -79,7 +79,7 @@ func lab_layout() -> Array:
 		var lines: Array = []
 		for g in LAB_GROUPS[side]:
 			var done: Array = g[1].map(_research_index).filter(func(i: int) -> bool: return not i in open[g[0]])
-			heads.append([g[0], Vector2(x, y), ""])
+			heads.append([g[0], Vector2(x, y - (3.0 if done.is_empty() else 0.0)), ""])
 			var chips: Array = []
 			for k in done.size():
 				chips.append([done[k], Rect2(x + width - (done.size() - k) * 24.0 + 1.0, y, 23, 22)])
@@ -197,8 +197,9 @@ func draw(_top: float, _bottom: float) -> void:
 				Widgets.cost(ci, rect.end.x - 6.0, y, price, Style.SMALL, TEXT if can else DIM, can)
 	_draw_band(blocks[2], pick)
 
-	if Parts.RESEARCH.all(func(e: Dictionary) -> bool: return camp.price(e).is_empty() or view.prog.research_problem(e) != ""):
-		Widgets.text(ci, Vector2(0, TOP + 190), "Alles erforscht", Style.LARGE, TEXT, HORIZONTAL_ALIGNMENT_CENTER, ci.size.x)
+	var left := Parts.RESEARCH.filter(func(e: Dictionary) -> bool: return not camp.price(e).is_empty())
+	if left.all(func(e: Dictionary) -> bool: return view.prog.research_problem(e) != ""):
+		Widgets.text(ci, Vector2(0, TOP + 190), "Alles erforscht" if left.is_empty() else "Alles Offene ist erforscht", Style.LARGE, TEXT, HORIZONTAL_ALIGNMENT_CENTER, ci.size.x)
 
 	# Beschreibung direkt unter der Auswahl
 	var r := entry(cursor)
