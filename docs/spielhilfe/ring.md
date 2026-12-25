@@ -32,8 +32,8 @@ Es hält, wenn alles zusammen stimmt:
 | Schieflage | 10° |
 
 - **Sanft** ist bis 0,5 m/s. Alles darüber merken die Gäste, auch ein Stoß an die Wand: Das Hotel hat bis Sonntag einen halben Stern weniger.
-- Ab 4 m/s zerschellt die Rakete.
-- Treibt ihr zu weit ab, beginnt der Anflug neu. Das kostet nichts.
+- Über 4 m/s zerschellt die Rakete.
+- Treibt ihr zu weit ab, beginnt der Anflug neu, mit dem Schubgas, das noch da ist.
 - Ist das Schubgas leer, drücken die Düsen nur noch schwach.
 - Taumelt der Ring, schwenkt der Platz ein wenig hin und her. Verteilt die Module gleichmäßig, dann läuft er ruhig.
 
