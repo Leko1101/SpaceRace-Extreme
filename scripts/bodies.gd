@@ -1,6 +1,6 @@
 extends RefCounted
 ## Alle Himmelskörper in einer Tabelle. Ein neuer ist ein weiterer Eintrag, die Reihenfolge bleibt wegen der Spielstände.
-## Werte von Erde und Mond stehen bis zum Umbau der Flugphysik auch in ship.gd.
+## Flugphysik, Vorhersage und Aufträge lesen alles von hier. Wohin Schiffe schon fliegen können, steht in ship.gd unter REACHABLE.
 ##
 ## Der Maßstab ist fürs Spiel gemacht: Die Erde hat 100 km Radius, der Mond ist 1200 km weg, ein Jahr dauert 84 Tage.
 ## Mars, Asteroid und Sonne fliegt noch niemand an, ihre Bahnen sind Startwerte.

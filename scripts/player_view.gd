@@ -145,14 +145,11 @@ func launch() -> void:
 	levels["sparsam"] = camp.team.crew.thrift(pilot) + (prog.fuel_bonus() if prog.moon_fuel else 0.0)
 	ship = Ship.new(prog.stack, levels)
 	ship.soft = camp.team.crew.soft(pilot)
-	ship.berth = camp.team.station.berth
-	ship.site = camp.team.base.site
-	ship.moon = camp.moon_info
 	ship.epoch = maxf(camp.time, camp.day() * Campaign.DAY) if simulation else camp.aloft[player]["start"]
 	mission = Mission.new(camp, player)
 	mission.pilot = pilot
-	var there := camp.team.station.measure(camp.team.station.built())
-	ship.depot = there["tank"] / 100.0
+	for c in ship.challenges.values():
+		c.begin(ship, self)
 	if camp.open_contracts().any(func(c: Dictionary) -> bool: return c["type"] == "rescue"):
 		ship.targets.append("notruf")
 	if not simulation:
@@ -200,20 +197,8 @@ func finish_flight() -> void:
 			if camp.team.is_module(id) and not (safe and id in ship.parts_aboard()):
 				result_lines.append([Parts.part(id)["name"], "verloren, Ersatz zum halben Preis" if id != "l0" else "verloren, der Ersatz steht bereit"])
 				camp.lose_module(id)
-		if ship.flags.has("dock_module"):
-			result_lines.append(["Angedockt", camp.team.station.find(ship.flags["dock_module"]).get("name", "Modul")])
-		if ship.flags.has("module_down"):
-			var m: Dictionary = camp.team.base.find(ship.flags["module_down"])
-			result_lines.append([m.get("name", "Modul"), "kommt mit dem Rover" if m.get("state", "") == "unterwegs" else ("Punktlandung" if m.get("fine", false) else "steht auf dem Mond")])
-		if not ship.cargo.is_empty():
-			var goods := Campaign.Base.list_text(ship.cargo)
-			if ship.outcome == "recovered":
-				camp.bring_home(player, ship.drop_cargo())
-				result_lines.append(["Waren vom Mond", goods])
-			elif ship.outcome == "moon":
-				camp.return_goods(player, ship.drop_cargo())
-			else:
-				result_lines.append(["Waren verloren", goods])
+		for c in ship.challenges.values():
+			result_lines.append_array(c.result(ship, self))
 		result_lines.append_array(camp.team.crew.after_flight(pilot, ship.outcome == "crash", ship.max_g, camp.week))
 		_add_finds()
 		# Das Konto gehört beiden und bewegt sich auch durch den anderen, deshalb zählen die Zeilen dieses Fluges.
@@ -249,12 +234,10 @@ func _add_finds() -> void:
 ## Warum die Rakete verloren ist: [groß, darunter, Zusatz für die Überschrift der Abrechnung]
 func crash_cause() -> Array:
 	var v := int(ship.impact_speed)
-	if ship.docking != null:
-		return ["Station gerammt", "mit %.1f m/s, abprallen geht bis %d m/s" % [ship.impact_speed, int(Ship.Docking.CRASH)], " an der Station"]
-	if ship.flags.has("hit_base"):
-		return ["Auf die Basis gestürzt", "der Landeplatz liegt rechts daneben", " auf eurer Mondbasis"]
-	if ship.flags.has("wall"):
-		return ["Gegen den Fels geflogen", "mit %d m/s, abprallen geht bis 4 m/s" % v, " im Schacht"]
+	for c in ship.challenges.values():
+		var why: Array = c.loss(ship)
+		if not why.is_empty():
+			return why
 	if ship.burned:
 		return ["Verglüht", "bei %d m/s in %s Höhe" % [v, dist(ship.altitude())], " bei %d m/s" % v]
 	var limit: float = ship.bottom()["leg_limit"] if ship.bottom()["legs"] else 6.0

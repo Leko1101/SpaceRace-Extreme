@@ -1,10 +1,11 @@
 #!/bin/bash
 # Führt die automatischen Tests aus, lokal und auf GitHub. Endet mit 1 bei Fehlern.
-# Aufruf im Projektordner: tests/ci.sh alles|logik|oberflaeche|hangar|hoehepunkte|menues|station [TEILE des Tests]
-# "alles" ist der Lauf auf GitHub. "oberflaeche" sind die vier letzten, "hangar klicks0 wege" nur diese Teile davon.
+# Aufruf im Projektordner: tests/ci.sh alles|logik|oberflaeche|hangar|hoehepunkte|menues|station|ui [TEILE des Tests]
+# "alles" ist der Lauf auf GitHub. "oberflaeche" sind die fünf letzten, "hangar klicks0 wege" nur diese Teile davon.
+# Neue Dateien in tests/bots/ und tests/ui/ laufen von selbst mit, siehe dort beispiel.gd.
 # Es laufen nie mehr Tests nebeneinander, als es Kerne gibt. Die Oberfläche braucht Xvfb und öffnet keine Fenster.
 # Spielstände bleiben unberührt.
-teil=${1:?alles, logik, oberflaeche, hangar, hoehepunkte, menues oder station}
+teil=${1:?alles, logik, oberflaeche, hangar, hoehepunkte, menues, station oder ui}
 shift
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -37,7 +38,7 @@ export -f lauf
 # genau 1/60 s Spielzeit, egal wie langsam der Rechner ist: für Tests, die auf Zeit fliegen oder Bilder vergleichen.
 schirm() {
 	fest=; [ "$1" = takt ] && { fest="--fixed-fps 60"; shift; }
-	art=$1 test=$2 name=$2${3:+_$3}; shift 2
+	art=$1 test=$2 name=${2//\//_}${3:+_$3}; shift 2
 	Xvfb -displayfd 3 -screen 0 1280x720x24 3> "$tmp/$name.display" 2> /dev/null &
 	server=$!
 	for _ in $(seq 50); do [ -s "$tmp/$name.display" ] && break; sleep 0.1; done
@@ -60,31 +61,44 @@ teile() {
 		schirm blind menues neu
 		schirm blind menues versionen
 		schirm blind menues verteilung
-		schirm blind hoehepunkte summen viele verfliegen eingaben woche zufall
+		schirm blind hoehepunkte summen viele verfliegen eingaben woche projekte zufall
 		schirm takt blind station
 		schirm blind hangar wege
 		schirm blind hangar wild
 		schirm bild hangar texte
 		schirm blind hangar team
+		schirm blind hangar plaetze
 	ENDE
+	# Jede Datei in tests/ui/ ist ein Test. Die Zeile "## lauf: takt bild" darin bestimmt die Art, ohne sie gilt "takt blind".
+	for f in tests/ui/*.gd; do
+		[ "$f" = tests/ui/helfer.gd ] && continue
+		art=$(grep -oP '^## lauf: \K[a-z ]+$' "$f" | head -1)
+		echo "schirm ${art:-takt blind} ui/$(basename "$f" .gd)"
+	done
 }
 
-# Die Bots sind die Funktionen t_*, auch wenn sie einmal auf mehrere Dateien verteilt sind.
+# Die Bots sind die Funktionen t_* in tests/bots/.
 logik() {
 	echo "lauf wirtschaft godot --headless --path . -s tests/wirtschaft.gd"
-	grep -rhoP '^func t_\K\w+' tests --include='*.gd' | sort -u | while read -r t; do
+	grep -hoP '^func t_\K\w+' tests/bots/*.gd | sort -u | while read -r t; do
 		echo "lauf bot_$t godot --headless --path . -s tests/bots.gd -- $t"
 	done
 	echo "lauf meldungen godot --headless --path . -s tests/meldungen.gd"
+	echo "lauf aufschlag godot --headless --path . -s tests/aufschlag.gd"
 }
 
 godot --headless --path . --import > "$tmp/import.log" 2>&1 || { cat "$tmp/import.log"; exit 1; }
 
 if [ "$teil" = logik ] || [ "$teil" = alles ]; then
 	fehler=$(tests/check.sh)
-	[ -z "$fehler" ] || { echo "$fehler"; touch "$tmp/fehler"; }
+	# Mit einem Syntaxfehler hinge jeder Bot bis zur Zeitgrenze
+	[ -z "$fehler" ] || { echo "$fehler"; exit 1; }
 fi
 case $teil in
+ui)
+	if [ $# -eq 0 ]; then teile | grep ' ui/'; fi
+	for t in "$@"; do teile | grep " ui/$t$" || echo "echo Unbekannt: ui/$t; touch $tmp/fehler"; done
+	;;
 alles) teile; logik ;;
 logik) logik ;;
 oberflaeche) teile ;;

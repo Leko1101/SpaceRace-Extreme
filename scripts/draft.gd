@@ -26,7 +26,7 @@ var cursors: Array[int] = [0, 0]
 var age := 0.0
 var missing := {}                   # Auftrag -> was dem Team dafür fehlt
 var hits: Array = []
-var kickoff := Kickoff.new()        # Leute und Projekt, kommen vor den Aufträgen
+var kickoff := Kickoff.new()        # Fragen aus choices/, kommen vor den Aufträgen
 
 
 func _ready() -> void:
@@ -50,7 +50,7 @@ func step(delta: float) -> void:
 	queue_redraw()
 	if age < 0.25:
 		return
-	if main.camp.plan["stage"] in ["leute", "projekt"]:
+	if main.camp.asking():
 		kickoff.step()
 		return
 	var n: int = main.camp.weekly().size() + 1
@@ -106,7 +106,7 @@ func _draw() -> void:
 	hits.clear()
 	var camp: Campaign = main.camp
 	draw_rect(Rect2(Vector2.ZERO, size), Style.BACK_MENU)
-	if camp.plan["stage"] in ["leute", "projekt"]:
+	if camp.asking():
 		kickoff.draw()
 		return
 	var wide := minf(1240.0, size.x - 40.0)

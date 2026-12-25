@@ -2,7 +2,8 @@ extends RefCounted
 ## Reiter „Besatzung“: wer ihr seid, wer womit beschäftigt ist und was die Einteilung bringt.
 
 const Crew = preload("res://scripts/crew.gd")
-const Station = preload("res://scripts/station.gd")
+const Project = preload("res://scripts/projects/project.gd")
+const Goods = preload("res://scripts/goods.gd")
 const Style = preload("res://scripts/style.gd")
 const W = preload("res://scripts/widgets.gd")
 const Symbols = preload("res://scripts/symbols.gd")
@@ -39,15 +40,22 @@ func who() -> String:
 	return crew().members[cursor] if not crew().members.is_empty() else ""
 
 
+## Alle Projekte, bei denen schon etwas steht. Die Station ist immer dabei.
+func places() -> Array:
+	return hangar.view.camp.team.projects.values().filter(func(p: Project) -> bool: return p.key == "station" or not p.built().is_empty())
+
+
 ## Mögliche Aufgaben: [Kennung, Text]. Alles, was gerade nicht geht, fehlt.
 func options(id: String) -> Array:
 	var out := [["", "frei"]]
 	if id != "rosa":
 		for p in 2:
 			out.append(["flug%d" % p, "fliegt mit Spieler %d" % (p + 1)])
-	for m in hangar.view.camp.team.station.built():
-		if Station.TYPES[m["type"]].has("job"):
-			out.append([m["uid"], "arbeitet: %s" % m["name"]])
+	var homes := places()
+	for st: Project in homes:
+		for m in st.built():
+			if st.types[m["type"]].has("job"):
+				out.append([m["uid"], "%s: %s" % ["arbeitet" if homes.size() == 1 else st.name, m["name"]]])
 	return out
 
 
@@ -96,7 +104,7 @@ func open(i: int) -> void:
 func assign(what: String) -> void:
 	var id := who()
 	var view = hangar.view
-	var problem := crew().assign(id, what, view.camp.team.station)
+	var problem := crew().assign(id, what, view.camp.team.home(what))
 	if problem != "":
 		hangar._say(problem, "kreuz")
 		return
@@ -135,9 +143,12 @@ func help(l: Dictionary) -> Array:
 
 
 func hint() -> String:
-	var camp = hangar.view.camp
-	var there := crew().members.filter(func(id: String) -> bool: return crew().jobs[id] != "" and not crew().jobs[id].begins_with("flug")).size()
-	return "Auf der Station arbeiten %d von höchstens %d. Wer in dieser Woche geflogen ist, zählt erst ab der nächsten im Modul." % [there, camp.team.station.measure(camp.team.station.built())["platz"]]
+	var homes := places()
+	var full := homes.map(func(p: Project) -> String:
+		var there := crew().members.filter(func(id: String) -> bool: return not p.find(crew().jobs[id]).is_empty()).size()
+		var room: int = p.measure(p.built())["platz"]
+		return "Auf der Station arbeiten %d von höchstens %d" % [there, room] if homes.size() == 1 else "%s %d von %d" % [p.name, there, room])
+	return (", ".join(full) if homes.size() == 1 else "Plätze: " + ", ".join(full)) + ". Wer in dieser Woche geflogen ist, zählt erst ab der nächsten im Modul."
 
 
 # --- Zeichnen --------------------------------------------------------------------------
@@ -208,13 +219,12 @@ func _draw_learn(r: Rect2, id: String) -> void:
 		hangar.hits.append([b, learn.bind(k)])
 
 
-## Aufgaben mit dem, was sie der Station diese Woche bringen, im Vergleich dazu, dass die Person frei hat.
+## Aufgaben mit dem, was sie dem Projekt in einer normalen Woche bringen, im Vergleich dazu, dass die Person frei hat.
 func _draw_jobs(r: Rect2, id: String) -> void:
 	var list := options(id)
 	var rows := int(r.size.y / JOB_ROW)
 	job = clampi(job, 0, list.size() - 1)
 	var first := clampi(job - rows + 2, 0, maxi(0, list.size() - rows)) if mode == "arbeit" else 0
-	var free := _income(id, "")
 	for k in mini(rows, list.size() - first):
 		var i := first + k
 		var b := Rect2(r.position.x, r.position.y + k * JOB_ROW, r.size.x, JOB_ROW - 3.0)
@@ -229,8 +239,14 @@ func _draw_jobs(r: Rect2, id: String) -> void:
 		var tone := Style.GOOD
 		var other := crew().worker(list[i][0]) if list[i][0] != "" else ""
 		if list[i][0] != "" and not list[i][0].begins_with("flug"):
-			var more := _income(id, list[i][0])
+			var st: Project = hangar.view.camp.team.home(list[i][0])
+			var more := _income(id, list[i][0], st)
+			var free := _income(id, "", st)
 			var parts: Array = []
+			for g in more.get("goods", {}):
+				var extra: float = more["goods"][g] - free["goods"][g]
+				if absf(extra) > 0.04:
+					parts.append("%+.1f %s" % [extra, Goods.LIST[g]["name"]])
 			for q in [["geld", "€"], ["wissen", "Wissen"]]:
 				if more[q[0]] != free[q[0]]:
 					parts.append("%+d %s" % [more[q[0]] - free[q[0]], q[1]])
@@ -246,15 +262,15 @@ func _draw_jobs(r: Rect2, id: String) -> void:
 		hangar.hits.append([b, assign.bind(list[i][0])])
 
 
-## Was die Station in einer normalen Woche bringt, wenn diese Person die Aufgabe hätte.
-func _income(id: String, what: String) -> Dictionary:
+## Was dieses Projekt in einer normalen Woche bringt, wenn diese Person die Aufgabe hätte.
+func _income(id: String, what: String, st: Project) -> Dictionary:
 	var there := {}
 	for o in crew().members:
 		if o != id and crew().jobs[o] != "" and crew().jobs[o] != what and not crew().jobs[o].begins_with("flug"):
 			there[crew().jobs[o]] = o
 	if what != "":
 		there[what] = id
-	return hangar.view.camp.team.station.measure(hangar.view.camp.team.station.built(), there, crew())
+	return st.measure(st.built(), st.here(there), crew())
 
 
 ## Gesicht im Helm, r ist der Radius des Helms.

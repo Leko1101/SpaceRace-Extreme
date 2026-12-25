@@ -44,7 +44,7 @@ python3 tools/auswertung.py       # report on the latest session, --alle for all
 UI tests drive the real scene, so they need a display and open windows. `tests/alle.sh` runs several side by side, each with its own data folder, and exits 1 on failure:
 
 ```bash
-tests/alle.sh ORDNER "hangar klicks0" "hangar klicks1" "hangar klicks2" "hangar wege" "hangar wild" "hangar team" "hangar texte"
+tests/alle.sh ORDNER "hangar klicks0" "hangar klicks1" "hangar klicks2" "hangar wege" "hangar wild" "hangar team" "hangar plaetze" "hangar texte"
 tests/alle.sh ORDNER "hoehepunkte summen" "hoehepunkte viele" "hoehepunkte verfliegen" "hoehepunkte haelften zufall" "hoehepunkte eingaben" "hoehepunkte woche"
 tests/alle.sh ORDNER "menues wege" "menues neu" "menues versionen" "menues rest" "menues verteilung"
 tests/alle.sh ORDNER "station besprechung" "station bauplatz" "station besatzung" "station andocken"   # people, editor, crew, both docking at once
@@ -76,11 +76,13 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 |---|---|
 | `main.gd` | Split screen, state machine (`titel, spiel, bericht, auswahl, bilanz, pause`), save and load |
 | `player_view.gd` | One screen half, switches between `hangar`, `flug` and `ergebnis`, starts and settles flights |
-| `hangar.gd` / `flight.gd` | Workshop, lab, contracts, market and forge tabs / flight view, map and camera |
-| `world.gd` / `craft.gd` | Sky, horizon, ground, moon and re-entry glow of the close view / station, wreck and rescue ship. Both draw on `flight`, before the rocket |
+| `hangar.gd` / `flight.gd` | Tab bar, calendar, messages and key help between flights / flight view, map and camera |
+| `tabs/` | One file per hangar tab with `step`, `draw`, `help` and `hint`, listed in `tabs/index.gd`. `sites.gd` holds all building sites and switches between them. `hangar.tabs["lab"]` reaches a tab |
+| `world.gd` / `craft.gd` | Sky, horizon, ground, moon and re-entry glow of the close view / pictures of station modules, wreck and rescue ship. Both draw on `flight`, before the rocket |
 | `bodies.gd` | Table of celestial bodies. The views ask it (`has_air()`, `is_home()`, `"craters"`), never for a body number. Mars, asteroid and Sun are data only so far |
 | `textures.gd` | Clouds, craters, earth and moon map, computed once in a background thread. `biome()` gives the ground colour for the map and the flight |
 | `effects.gd` | Smoke, moon dust, explosion, second life ring, flag, landing title. Reads the flight, never changes it |
+| `scenes/` | One file per place in flight (station with docking, moon base, ...): drawing, camera, instruments, keys and answers to `ship.events`. The rules are in `challenges/` |
 | `hud.gd` | Flight display: instruments, contracts, messages, key help per flight phase. Draws on `flight.panel`, its own layer above the world |
 | `result.gd` / `report.gd` / `summary.gd` | Settlement after a flight / weekly report / team summary after week 12. The last two draw on `main.overlay` |
 | `messages.gd` | Queue of messages in flight and hangar: own successes first, waiting ones do not expire, news about the partner merged. Plain logic |
@@ -93,7 +95,9 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 | `station.gd` | Module grid of the team's station: placing rules, `measure()` for power, neighbours, balance and yields, building projects, approach side of a module |
 | `crew.gd` | The eight people: strengths, quirks, jobs, absences, experience |
 | `docking.gd` | Last metres to the station by hand, own small simulation around the core. `ship.docking` holds it while it runs |
-| `yard.gd` / `roster.gd` / `kickoff.gd` | Hangar tab "Station" / hangar tab "Besatzung" / picking people and the project before the contracts, draws on `draft` |
+| `yard.gd` / `roster.gd` | Building editor for every project, `yard.site` says which one / hangar tab "Besatzung", lists the jobs of all projects |
+| `views/` | How one building site looks in the editor: background, modules, listed numbers and words. One file per project over `view.gd` |
+| `kickoff.gd` / `choices/` | Shows the open question of the Monday meeting, draws on `draft` / one file per question, `choice.gd` is the common screen, `index.gd` maps `plan["stage"]` to the file |
 | `parts.gd` | Data: parts catalogue, research costs, milestones, stage maths |
 | `market.gd` | Special parts with rarity tiers and traits |
 | `advisor.gd` | Estimates from Δv whether the team's tech can do a contract |
@@ -117,22 +121,23 @@ GRUPPEN="heim mond" tests/fotos.sh ZIELORDNER # only some groups, see tests/foto
 - **First arrival counts.** Both may fly for the same contract, `complete()` pays once. A special part exists once: both may plan it, `item_aloft()` blocks the second launch, the forge refuses it in flight.
 - **Research in flight.** A ship gets a copy of the levels at launch, so what the partner buys never changes a flying rocket.
 - **World time** (`Campaign.time`, seconds) only moves forward. A flight starts at it and pushes it on landing.
-- **The moon landing is a milestone.** It needs `s_probe` and never counts in the same flight. The run ends after week 12 (`over`), and the save then opens the summary. Early milestones must not give legs or Luna as special parts.
+- **The moon landing is a milestone.** It needs `s_probe` and never counts in the same flight. The run ends after week 12 (`over`), and the save then opens the summary. Early milestones must not give legs or Luna as special parts, the legs come with the start of the moon base.
 - **Per-step checks.** Mission checks hang on `ship.on_step`, so they also run during time skip. Do not move them to `_process`.
 - **Precision.** `ship.gd` keeps position and velocity in separate floats (64-bit) because `Vector2` is 32-bit and jitters at moon distance.
 - **Saves are JSON**, so every number loads as a float. Convert to `int` in `from_dict`, give new fields a default, and handle old saves. Rule changes that break saves go through `"rules"` and `_upgrade()` in `campaign.gd`.
 - **Special parts** have their own uid and live in `Parts.special`. Use `Parts.part(id)` and `Parts.base_of(id)`, not `Parts.PARTS[id]`, for anything in a player's stack.
 - **Circular loading.** `hangar`, `flight`, `menu` and `draft` hold `view` or `main` untyped on purpose.
-- **Hangar layout.** Each view adds its hit areas to `hits` while drawing, and `lab_layout()` is the one source for picture, mouse and movement in the lab. Messages, hold bars and hints share the strip above the key help, so nothing covers content.
+- **Hangar layout.** Each view adds its hit areas to `hits` while drawing, and `lab_layout()` in `tabs/lab.gd` is the one source for picture, mouse and movement in the lab. Messages, hold bars and hints share the strip above the key help, so nothing covers content.
 - **Contract names.** The board always shows the full name, `Widgets.slim()` narrows only the longest. The fullest board has four weekly contracts, thirteen milestones and the moon. `tests/hangar.gd` checks every name, the gaps and overlaps on it.
 - **Settlement sum.** `view.earned` adds up the lines of this flight, because the shared account also moves through the partner. Every credit needs a line, `tests/hoehepunkte.gd` checks that both settlements together equal the change of the account.
+- **Weekly report.** `next_week()` returns `own` and one entry in `shares` per project. `Report.rows()` turns them into lines whose sum is the real change of the account, also when a project is finished by a freight line at the weekend. Never add money in `week()` without a line, `hoehepunkte projekte` checks it.
 - **Effects.** They use their own random generator, stay in their half and never hold input. Shaking moves only `flight`, not `flight.panel`.
 - **World layers.** Every layer follows one perspective (`LENS / distance`) and its patterns hang on fixed cells around the body, never on the frame, a random number or the zoom. Fast layers fade out through `_calm()`. The whole rim of the earth map is land, because every landing is on land. Check changes with consecutive frames (`GRUPPEN="folge bahnen"`).
 - **Menus.** The pause page covers everything. "Neues Spiel" never overwrites a save without the question, and the cursor starts on "Abbrechen". `tests/menues.gd` checks both. Desktops send mouse events for a resting pointer when a window opens or closes, so only real movement (`NUDGE`) or a click may move the cursor.
 - **Saves of other versions.** A save with a higher `"rules"` number is refused and stays as it is, one with a lower number is kept as `kampagne_regeln_N.json` before the upgrade. Whatever would replace a save with other rules goes through `Menu._ask()`. `tests/menues.gd -- versionen` checks it.
 - **Controls page.** `Menu.CONTROLS` lists actions, the key names come from `Controls.names()`, so they follow the real bindings. The short names in hangar, flight and result come from the same place through `Controls.labels()`, `Controls.SHORT` only lists the actions. Pass `Controls.on_pad(player)` when drawing a key: only pad buttons are round. `tests/menues.gd` checks both.
 - **Input.** Read it through `Controls` or `view.pressed()`, which ignores the key press that caused a view change. New actions need keys for both players, a pad binding and labels.
-- **Balance.** After changing costs, rewards or parts, run `wirtschaft.gd` for all three skills and compare. Baseline (72 flights): "partie" moon landing week 9, first station project week 6, "mensch" moon week 10 and a project in fewer than half of the runs. The only real measurement is 44 flights in 122 minutes of the competitive game.
+- **Balance.** After changing costs, rewards or parts, run `wirtschaft.gd` for all three skills and compare. Baseline (40 runs, medians, 72 flights, at most two project flights per person and week): "partie" station week 4, first base module week 5, moon base done week 7. "mensch" station week 7, base started week 9 in 30 of 40 runs, done in 12 of 40. "perfekt" base done week 5. Before the tuning "partie" needed until week 5 and 8, and "mensch" started the base in 25 of 40 runs. Module prices hardly change the pace, the size of the first station goal, freight from the start and the free landing legs do. The only real measurement is 44 flights in 122 minutes of the competitive game.
 
 ## Conventions
 

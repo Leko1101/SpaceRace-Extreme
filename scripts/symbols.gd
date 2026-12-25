@@ -42,6 +42,14 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, r: float, col := Colo
 			else:
 				pts.append(pts[0])
 				ci.draw_polyline(pts, col, w)
+		"bauteile":
+			var nut := PackedVector2Array()
+			for k in 7:
+				nut.append(c + Vector2.from_angle(TAU * k / 6.0) * r * 0.75)
+			ci.draw_polyline(nut, col, r * 0.5)
+		"schmuck":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.55, -r * 0.7), c + Vector2(r * 0.55, -r * 0.7), c + Vector2(r, -r * 0.1), c + Vector2(0, r * 0.95), c + Vector2(-r, -r * 0.1)]), col)
+			ci.draw_line(c + Vector2(-r * 0.75, -r * 0.1), c + Vector2(r * 0.75, -r * 0.1), Style.BACK, w * 0.6)
 		"schloss":
 			ci.draw_arc(c + Vector2(0, -r * 0.15), r * 0.5, PI, TAU, 12, col, w)
 			ci.draw_rect(Rect2(c.x - r * 0.75, c.y - r * 0.15, r * 1.5, r * 1.1), col)
@@ -136,7 +144,10 @@ static func _contract(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			ci.draw_arc(c + Vector2(0, -r * 0.2), r * 0.75, PI, TAU, 12, col, w)
 			ci.draw_line(c + Vector2(-r * 0.75, -r * 0.2), c + Vector2(0, r * 0.55), col, w * 0.7)
 			ci.draw_line(c + Vector2(r * 0.75, -r * 0.2), c + Vector2(0, r * 0.55), col, w * 0.7)
-		_: ci.draw_arc(c, r * 0.6, 0, TAU, 16, col, w)
+		_:
+			# Neue Auftragsarten bringen ihr Zeichen im eigenen Ort mit. Erst hier geladen, weil die Orte selbst Symbole zeichnen.
+			if not load("res://scripts/scenes/index.gd").sign(ci, kind, c, r, col, w):
+				ci.draw_arc(c, r * 0.6, 0, TAU, 16, col, w)
 
 
 static func _star(c: Vector2, r: float) -> PackedVector2Array:

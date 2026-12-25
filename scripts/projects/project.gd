@@ -1,12 +1,15 @@
 extends RefCounted
-## Die Station des Teams: Module auf einem Raster, was sie leisten, und das laufende Bauprojekt.
+## Grundgerüst für alle Bauprojekte: Module auf einem Raster, was sie leisten, das laufende Projekt und die Fragen,
+## die campaign.gd jedem Projekt stellt. Ein neues Projekt ist eine eigene Datei, die von hier erbt und nur ändert,
+## was bei ihm anders ist. Die Anleitung steht in docs/koop-plan.md unter „Etwas Neues bauen“.
 ##
-## Drei Regeln bestimmen, was ein Grundriss taugt:
-## Strom: jedes Modul braucht welchen, Solar liefert nur mit freiem Platz daneben.
-## Nachbarn: Dock und Werk sind laut und stören Labor und Wohnen, manche Nachbarn helfen einander.
-## Gleichgewicht: Liegt der Schwerpunkt neben dem Kern, dreht sich die Station, und das Andocken wird schwerer.
+## Drei Regeln bestimmen, was ein Grundriss taugt. Ein Projekt tauscht höchstens eine davon aus:
+## Strom (power): jedes Modul braucht welchen, Solar liefert nur mit freiem Platz daneben.
+## Nachbarn (yields): laute Module stören Labor und Wohnen, manche Nachbarn helfen einander.
+## Gleichgewicht (balance): Liegt der Schwerpunkt neben dem Kern, dreht sich das Ganze, und das Andocken wird schwerer.
 ##
-## Zustände eines Moduls: "plan" (nur eingezeichnet), "bereit" (gebaut, liegt in der Werkstatt), "gebaut" (angedockt).
+## Zustände eines Moduls: "plan" (nur eingezeichnet), "bereit" (gebaut, liegt in der Werkstatt), "gebaut" (steht an seinem Platz).
+## c ist überall die Kampagne aus campaign.gd. Sie bleibt ohne Typ, weil sich die Skripte sonst im Kreis laden.
 
 const Parts = preload("res://scripts/parts.gd")
 const Crew = preload("res://scripts/crew.gd")
@@ -18,22 +21,6 @@ const CELL := 6.0                   # Kantenlänge eines Moduls in Metern
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
 const DIR_NAMES: Array[String] = ["rechts", "unten", "links", "oben"]
 
-## need = Strombedarf, base = Ertrag je Woche bei voller Leistung, job = braucht jemanden, der dort arbeitet.
-const TYPES := {
-	"kern": {"name": "Kern", "mass": 1.5, "cost": 0, "need": 0, "desc": "Mitte der Station: 2 Strom, 2 Plätze, 1 Dock."},
-	"dock": {"name": "Dock", "mass": 0.5, "cost": 250, "need": 1, "desc": "Platz für eine Frachtlinie. Laut: stört Labor und Wohnen daneben."},
-	"solar": {"name": "Solar", "mass": 0.4, "cost": 200, "need": 0, "desc": "2 Strom je freiem Feld daneben, höchstens 4."},
-	"wohnen": {"name": "Wohnen", "mass": 0.7, "cost": 300, "need": 1, "desc": "2 Plätze. Mit Garten daneben 3, neben Lärm nur 1."},
-	"labor": {"name": "Labor", "mass": 0.7, "cost": 350, "need": 2, "job": true, "wissen": 12, "desc": "12 Wissen je Woche. Will Ruhe."},
-	"werk": {"name": "Werk", "mass": 0.9, "cost": 400, "need": 2, "job": true, "geld": 180, "desc": "180 € je Woche, mit Tank daneben 25 % mehr. Laut."},
-	"tank": {"name": "Tank", "mass": 0.6, "cost": 300, "need": 1, "fuel": 0.5, "desc": "Füllt beim Ankommen die halbe Stufe auf, neben einem Dock drei Viertel."},
-	"garten": {"name": "Garten", "mass": 0.6, "cost": 250, "need": 1, "job": true, "geld": 60, "desc": "60 € je Woche. Wohnen daneben bekommt einen Platz mehr."},
-	"sternwarte": {"name": "Sternwarte", "mass": 1.0, "cost": 600, "need": 2, "job": true, "wissen": 22, "only": "forschung", "desc": "22 Wissen je Woche. Will Ruhe. Nur beim Projekt Forschung."},
-	"raffinerie": {"name": "Raffinerie", "mass": 1.1, "cost": 600, "need": 2, "job": true, "geld": 260, "fuel": 0.5, "only": "industrie", "desc": "260 € je Woche und eine halbe Tankfüllung. Laut. Nur beim Projekt Industrie."},
-	"kuppel": {"name": "Kuppel", "mass": 0.9, "cost": 600, "need": 1, "job": true, "geld": 200, "seats": 1, "only": "menschen", "desc": "200 € je Woche von Gästen und 1 Platz. Nur beim Projekt Menschen."},
-}
-const ORDER: Array[String] = ["solar", "wohnen", "labor", "dock", "werk", "tank", "garten", "sternwarte", "raffinerie", "kuppel"]
-const LOUD := ["dock", "werk", "raffinerie"]
 const QUIET := ["labor", "sternwarte", "wohnen"]
 ## Gute Nachbarn: Modul -> [wer daneben hilft, Faktor]. Wohnen und Tank rechnen eigens.
 const FRIENDS := {"werk": ["tank", 1.25]}
@@ -43,38 +30,55 @@ const CALM := 0.35                  # so weit darf der Schwerpunkt neben dem Ker
 const SPIN := 1.0                   # Grad je Sekunde für jedes Feld darüber
 const SPIN_MAX := 1.5
 
-## Bauprojekte: was die Station können muss, nicht wie sie aussieht. extra kommt je schon fertigem Projekt derselben Art dazu.
-const PROJECTS := {
-	"forschung": {"name": "Forschung", "title": "Forschungsstation", "special": "sternwarte", "goal": {"platz": 4, "docks": 2, "wissen": 40}, "extra": {"platz": 2, "wissen": 30},
-		"desc": "Labore und eine Sternwarte.", "reward": "Zum Abschluss: 60 Wissen, und die günstigste offene Teileforschung geschenkt"},
-	"industrie": {"name": "Industrie", "title": "Tankstelle", "special": "raffinerie", "goal": {"docks": 3, "tank": 100, "geld": 400}, "extra": {"docks": 1, "geld": 300},
-		"desc": "Werk und Tanks. Raketen kommen leer an und fliegen voll weiter.", "reward": "Zum Abschluss: 2500 €"},
-	"menschen": {"name": "Menschen", "title": "Wohnstation", "special": "kuppel", "goal": {"platz": 8, "docks": 2, "geld": 200}, "extra": {"platz": 4, "geld": 100},
-		"desc": "Viel Platz, ein Garten und eine Aussichtskuppel.", "reward": "Zum Abschluss: noch jemand für eure Besatzung und 800 €"},
-}
 const KINDS: Array[String] = ["forschung", "industrie", "menschen"]
 const GOAL_NAMES := {"platz": "Plätze", "docks": "Docks", "wissen": "Wissen je Woche", "geld": "€ je Woche", "tank": " % Tankfüllung", "ketten": "Produktionsketten", "waren": "Waren je Woche", "strom": "Strom reicht"}
+## Reihenfolge der Fragen am Montag, die kleinste zuerst.
+const DILEMMA := 0                  # etwas ist passiert und wartet auf eure Antwort
+const FOLLOW := 1                   # zu einer Entscheidung fehlt noch etwas, etwa die Richtung
+const START := 2                    # ein neues Projekt beginnt
+const AGAIN := 3                    # nichts Neues da, also ein bestehendes erweitern
+
 const COLORS := 6                   # Farben zum Aussuchen, siehe craft.gd
 
 const LINE_AFTER := 2               # so viele Module müsst ihr von Hand bringen, dann gibt es Frachtlinien
 const LINE_COST := 250              # je Linie und Woche
 
-var types: Dictionary = TYPES       # die Mondbasis in base.gd baut mit eigenen Arten
-var order: Array = ORDER
-var loud: Array = LOUD
-var projects: Dictionary = PROJECTS
-var prefix := "m"                   # Anfang der Kennungen, auf dem Mond "l"
+var key := ""                       # Name im Verzeichnis index.gd
+var name := ""                      # so heißt es im Spiel
+var prefix := ""                    # Anfang der Modulkennungen, bei jedem Projekt ein anderer
+var types := {}                     # Modularten, siehe TYPES in station.gd
+var order: Array = []               # ihre Reihenfolge beim Bauen
+var loud: Array = []                # diese Arten stören Labor und Wohnen daneben
+var projects := {}                  # die drei Richtungen, siehe PROJECTS in station.gd
+var dilemma := {}                   # Zwickmühle zur Hälfte: Antwort -> {title, desc, gain, cost}, siehe SIGNAL in moonbase.gd
+var dilemma_stage := ""             # ihr Name in der Besprechung
+var dilemma_news := ""              # Meldung, sobald sie auftaucht
+var cols := COLS
+var rows := ROWS
+
 var modules: Array = []
 var count := 0                      # vergebene Kennungen
 var project := {}                   # {"kind", "lead", "week"}, leer solange keins läuft
 var finished: Array = []            # fertige Projekte: [Art, Woche]
+var picked := false                 # als Zukunftsprojekt gewählt
+var kind := ""                      # Richtung, bleibt nach dem Projekt
+var dilemma_state := ""             # "", wartet oder die Antwort
+var gifts := 0                      # so viele Module sind noch geschenkt
 var manual := 0                     # von Hand angedockte Module
 var lines := 0                      # laufende Frachtlinien
 var phase := 0.0                    # Lage zur Weltzeit 0 in Grad, damit die Station beim Umbau nicht springt
 
 
-func _init() -> void:
-	modules = [{"uid": "kern", "type": "kern", "x": CORE.x, "y": CORE.y, "name": "Kern", "color": 0, "state": "gebaut", "by": -1, "side": -1, "again": false}]
+## Trägt die Tabellen eines Projekts ein, gleich in seinem _init().
+func setup(id: String, title: String, start: String, module_types := {}, module_order: Array = [], noisy: Array = [], directions := {}) -> void:
+	key = id
+	name = title
+	prefix = start
+	types = module_types
+	order = module_order
+	loud = noisy
+	projects = directions
+	dilemma_stage = "zwickmuehle_" + id
 
 
 # --- Raster --------------------------------------------------------------------
@@ -84,12 +88,17 @@ func core() -> Vector2i:
 	return CORE
 
 
+## Das erste Modul, an dem alles hängt. Es lässt sich nicht versetzen.
+func is_core(uid: String) -> bool:
+	return find(uid).get("type", "") == "kern"
+
+
 static func cell(m: Dictionary) -> Vector2i:
 	return Vector2i(m["x"], m["y"])
 
 
-static func inside(c: Vector2i) -> bool:
-	return c.x >= 0 and c.y >= 0 and c.x < COLS and c.y < ROWS
+func inside(c: Vector2i) -> bool:
+	return c.x >= 0 and c.y >= 0 and c.x < cols and c.y < rows
 
 
 func at(c: Vector2i) -> Dictionary:
@@ -129,7 +138,7 @@ func connected(list: Array) -> bool:
 
 ## Darf ein Modul auf dieses Feld? uid ist "" für ein neues. Leerer Text heißt: ja.
 func place_problem(uid: String, c: Vector2i) -> String:
-	if uid == "kern":
+	if is_core(uid):
 		return "Der Kern bleibt, wo er ist"
 	if not inside(c):
 		return "Außerhalb des Bauplatzes"
@@ -240,15 +249,25 @@ func hold_turn(angle: float, time: float) -> void:
 ## Rechnet einen Grundriss durch. staff ordnet Modulen zu, wer dort arbeitet (uid -> Name aus crew.gd), crew ihre Eigenheiten.
 ## Ohne crew gilt überall eine Durchschnittskraft, so zählen die Projekte.
 func measure(list: Array, staff := {}, crew = {}) -> Dictionary:
-	var plain: bool = crew is Dictionary
-	var out := {"strom": 2, "bedarf": 0, "platz": 0, "docks": 0, "wissen": 0.0, "geld": 0.0, "tank": 0, "spin": 0.0, "yield": {}, "dark": [], "notes": {}}
-	var room := "" if plain else room_of(list, staff, "emeka")
-	var power := {}
+	var out := {"strom": 0, "bedarf": 0, "platz": 0, "docks": 0, "wissen": 0.0, "geld": 0.0, "tank": 0, "spin": 0.0, "off": Vector2.ZERO, "yield": {}, "dark": [], "notes": {}}
+	power(list, staff, crew, out)
+	yields(list, staff, crew, out)
+	out["tank"] = mini(100, out["tank"])
+	out["wissen"] = roundi(out["wissen"])
+	out["geld"] = roundi(out["geld"])
+	balance(list, out)
+	return out
+
+
+## Erste Regel: Wer liefert Strom, wer braucht ihn, was bleibt dunkel.
+func power(list: Array, staff: Dictionary, crew, out: Dictionary) -> void:
+	out["strom"] = 2
+	var wants := {}
 	for m in list:
 		var need: int = types[m["type"]]["need"]
-		if not plain and staff.has(m["uid"]):
+		if not crew is Dictionary and staff.has(m["uid"]):
 			need = maxi(0, need - crew.count_pick(staff[m["uid"]], "modul", "spar"))
-		power[m["uid"]] = need
+		wants[m["uid"]] = need
 		out["bedarf"] += need
 		if m["type"] == "solar":
 			var free := DIRS.filter(func(d: Vector2i) -> bool: return find_at(list, cell(m) + d).is_empty()).size()
@@ -258,16 +277,18 @@ func measure(list: Array, staff := {}, crew = {}) -> Dictionary:
 	# Reicht der Strom nicht, bleiben die zuletzt eingezeichneten Module dunkel.
 	var left: int = out["strom"]
 	for m in list:
-		if power[m["uid"]] > left:
+		if wants[m["uid"]] > left:
 			out["dark"].append(m["uid"])
 		else:
-			left -= power[m["uid"]]
-	var weight := 0.0
-	var pull := Vector2.ZERO
+			left -= wants[m["uid"]]
+
+
+## Zweite Regel: Ertrag, Plätze und Docks, je nach Nachbarn und Leuten.
+func yields(list: Array, staff: Dictionary, crew, out: Dictionary) -> void:
+	var plain: bool = crew is Dictionary
+	var room := "" if plain else room_of(list, staff, "emeka")
 	for m in list:
 		var t: Dictionary = types[m["type"]]
-		weight += t["mass"]
-		pull += Vector2(cell(m) - core()) * t["mass"]
 		var uid: String = m["uid"]
 		var notes: Array = out["notes"].get(uid, [])
 		out["notes"][uid] = notes
@@ -275,18 +296,18 @@ func measure(list: Array, staff := {}, crew = {}) -> Dictionary:
 			notes.append("Kein Strom")
 			out["yield"][uid] = 0.0
 			continue
-		var around: Array = DIRS.map(func(d: Vector2i) -> Dictionary: return find_at(list, cell(m) + d)).filter(func(o: Dictionary) -> bool: return not o.is_empty())
-		var noise: Array = around.filter(func(o: Dictionary) -> bool: return o["type"] in loud or o["uid"] == room)
+		var beside := around(list, m)
+		var noise: Array = beside.filter(func(o: Dictionary) -> bool: return o["type"] in loud or o["uid"] == room)
 		var f := 1.0
 		if m["type"] in QUIET and not noise.is_empty():
 			f -= NOISE * noise.size()
 			for o in noise:
 				notes.append("Lärm von nebenan: %s" % ("Emeka schnarcht" if o["uid"] == room else o["name"]))
-		if FRIENDS.has(m["type"]) and around.any(func(o: Dictionary) -> bool: return o["type"] == FRIENDS[m["type"]][0]):
+		if FRIENDS.has(m["type"]) and beside.any(func(o: Dictionary) -> bool: return o["type"] == FRIENDS[m["type"]][0]):
 			f *= FRIENDS[m["type"]][1]
 			notes.append("%s daneben hilft" % types[FRIENDS[m["type"]][0]]["name"])
 		if t.has("job") and not plain:
-			f *= crew.output(m, around, staff, notes)
+			f *= crew.output(m, beside, staff, notes)
 		out["yield"][uid] = maxf(0.0, f)
 		out["wissen"] += t.get("wissen", 0) * maxf(0.0, f)
 		out["geld"] += t.get("geld", 0) * maxf(0.0, f)
@@ -297,28 +318,39 @@ func measure(list: Array, staff := {}, crew = {}) -> Dictionary:
 			"dock": out["docks"] += 1
 			"wohnen":
 				var beds := 2
-				if around.any(func(o: Dictionary) -> bool: return o["type"] == "garten"):
+				if beside.any(func(o: Dictionary) -> bool: return o["type"] == "garten"):
 					beds += 1
 					notes.append("Garten daneben: ein Platz mehr")
 				if not noise.is_empty():
 					beds -= 1
 				out["platz"] += beds
 			"tank":
-				var by_dock := around.any(func(o: Dictionary) -> bool: return o["type"] == "dock")
+				var by_dock := beside.any(func(o: Dictionary) -> bool: return o["type"] == "dock")
 				out["tank"] += 75 if by_dock else 50
 				if by_dock:
 					notes.append("Dock daneben: füllt mehr")
 		if m["type"] != "tank":
 			out["tank"] += int(t.get("fuel", 0.0) * 100.0)
 		out["platz"] += t.get("seats", 0)
-	out["tank"] = mini(100, out["tank"])
-	out["wissen"] = roundi(out["wissen"])
-	out["geld"] = roundi(out["geld"])
+
+
+## Dritte Regel: Neben dem Kern liegt der Schwerpunkt schlecht, dann dreht sich alles.
+func balance(list: Array, out: Dictionary) -> void:
+	var weight := 0.0
+	var pull := Vector2.ZERO
+	for m in list:
+		var mass: float = types[m["type"]]["mass"]
+		weight += mass
+		pull += Vector2(cell(m) - core()) * mass
 	var off := pull / maxf(weight, 0.1)
 	out["off"] = off
 	if off.length() > CALM:
 		out["spin"] = minf(SPIN_MAX, (off.length() - CALM) * SPIN + 0.2) * (-1.0 if off.x > 0.0 or off.x == 0.0 and off.y > 0.0 else 1.0)
-	return out
+
+
+## Die Module auf den vier Feldern neben diesem.
+func around(list: Array, m: Dictionary) -> Array:
+	return DIRS.map(func(d: Vector2i) -> Dictionary: return find_at(list, cell(m) + d)).filter(func(o: Dictionary) -> bool: return not o.is_empty())
 
 
 ## Nur die Leute, die hier arbeiten. Station und Mondbasis teilen sich eine Besatzung.
@@ -368,9 +400,159 @@ func complete() -> bool:
 	return not project.is_empty() and checklist(built()).all(func(r: Array) -> bool: return r[3])
 
 
+# --- Fragen der Kampagne --------------------------------------------------------------
+
+## Was dieses Projekt am Montag wissen will: {"stage", "options", "rank"}, {} wenn nichts. stage ist der Name des Schritts in
+## der Besprechung, options sind die Antworten, rank die Reihenfolge (DILEMMA, FOLLOW, START oder AGAIN).
+func question(_c) -> Dictionary:
+	if dilemma_state == "wartet":
+		return {"stage": dilemma_stage, "options": dilemma.keys(), "rank": DILEMMA}
+	if picked and kind == "":
+		return {"stage": "richtung", "options": KINDS, "rank": FOLLOW}
+	return {}
+
+
+## Beide haben sich entschieden, who hat dieses Projekt geleitet.
+func answer(c, stage: String, choice: String, who: int) -> void:
+	if stage == dilemma_stage:
+		dilemma_state = choice
+		solve(c, choice)
+	else:
+		start(c, choice, who)
+
+
+## Wird hier gebaut oder ist es schon beschlossen? Solange beginnt kein anderes Projekt.
+func busy() -> bool:
+	return not project.is_empty() or picked and kind == ""
+
+
+## Baubeginn in dieser Richtung.
+func start(c, what: String, who: int) -> void:
+	kind = what
+	project = {"kind": what, "lead": who, "week": c.week}
+
+
+## Folgen der Zwickmühle.
+func solve(_c, _choice: String) -> void:
+	pass
+
+
+## Ist das Projekt halb fertig? Dann kommt die Zwickmühle. Hier: Die Ziele sind im Schnitt halb erreicht.
+func half() -> bool:
+	if project.is_empty():
+		return false
+	var rows_now := checklist(built())
+	return rows_now.reduce(func(sum: float, r: Array) -> float: return sum + minf(1.0, float(r[1]) / maxf(1.0, r[2])), 0.0) >= rows_now.size() * 0.5
+
+
+## Meldet die Zwickmühle für den nächsten Montag an, wenn es so weit ist.
+func check_dilemma(c) -> void:
+	if not dilemma.is_empty() and dilemma_state == "" and not project.is_empty() and half():
+		dilemma_state = "wartet"
+		c.news.append([-1, dilemma_news])
+
+
+## Eigene Aufträge für diese Woche, Einträge wie in campaign._weekly(). Lohn ist der Endbetrag. Höchstens
+## campaign.PROJECT_OFFERS kommen auf die Tafel, jeder ersetzt einen gewöhnlichen. Eine neue Art braucht dazu "text"
+## (die Beschreibung) und "need" (wie Advisor.need()).
+func offers(_c) -> Array:
+	return []
+
+
+## Die Woche ist um: Einnahmen und Kosten kommen als Zeilen [Text, Geld] in lines, Waren und Ereignisse als [Text, Text]
+## in made. staff sind alle, die gearbeitet haben. Gibt das Wissen zurück.
+func week(c, staff: Dictionary, lines: Array, _made: Array) -> int:
+	var out := measure(built(), here(staff), c.team.crew)
+	if out["geld"] > 0:
+		lines.append([name, out["geld"]])
+	freight(c, lines)
+	return out["wissen"]
+
+
+## Frachtlinien bringen je ein eingezeichnetes Modul, wenn das Konto dafür reicht.
+func freight(c, lines: Array) -> void:
+	lines_fit()
+	var spare: int = c.spare_money(lines)
+	for i in self.lines:
+		var uid := next_for_line()
+		if uid == "":
+			break
+		var m := find(uid)
+		var cost: int = LINE_COST + (0 if m["state"] == "bereit" else price(uid))
+		if spare < cost:
+			lines.append(["Frachtlinie wartet: zu wenig Geld", 0])
+			break
+		spare -= cost
+		lines.append(["Frachtlinie bringt %s" % m["name"], -cost])
+		c.dock_module(-1, uid)
+
+
+## Ohne Dock keine Frachtlinie, etwa nach einem Umbau.
+func lines_fit() -> void:
+	lines = mini(lines, measure(built())["docks"])
+
+
+## Leerer Text heißt: Eine weitere Frachtlinie ist möglich.
+func line_problem() -> String:
+	if manual < LINE_AFTER:
+		return "Erst zwei Module von Hand andocken, dann geht es auch automatisch"
+	return "" if lines < measure(built())["docks"] else "Jede Frachtlinie braucht ein eigenes Dock"
+
+
+## Hier liegen die Bauteile, aus denen Module ohne Flug entstehen.
+func stock(c) -> Dictionary:
+	return c.team.goods
+
+
+## Ein geschenktes Modul wurde gebaut. true heißt: Es steht schon, niemand muss es fliegen.
+func unpack(_c, _player: int, _uid: String) -> bool:
+	return false
+
+
+## Das Projekt ist fertig: zahlt aus, was in PROJECTS unter "pay" steht, und gibt den Text dazu zurück.
+## pay: geld, wissen, teil (die günstigste offene Teileforschung geschenkt), leute (so viele kommen am Montag dazu).
+func finish(c, what: String) -> String:
+	var pay: Dictionary = projects[what].get("pay", {})
+	var got: Array = []
+	if pay.has("geld"):
+		c.team.add_money(pay["geld"])
+		got.append("+%d €" % pay["geld"])
+	if pay.has("wissen"):
+		c.team.wissen += pay["wissen"]
+		got.append("+%d Wissen" % pay["wissen"])
+	var text := ", ".join(got)
+	if pay.has("teil"):
+		var open := Parts.RESEARCH.filter(func(r: Dictionary) -> bool: return r.get("part", false) and c.team.level(r["id"]) == 0)
+		open.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["costs"][0][0] < b["costs"][0][0])
+		if not open.is_empty():
+			c.team.levels[open[0]["id"]] = 1
+			text += " und %s geschenkt" % open[0]["name"]
+	if pay.has("leute"):
+		c.team.crew.hires += pay["leute"]
+		text += ", und am Montag kommt jemand dazu"
+	return text
+
+
+## Für die Bilanz nach Woche 12: [Zahlen, der schönste Satz]. [] heißt: Hier ist nichts passiert.
+func summary() -> Array:
+	var many := built().filter(func(m: Dictionary) -> bool: return m["type"] != "kern").size()
+	if many == 0 and finished.is_empty():
+		return []
+	var best := "" if finished.is_empty() else "Fertig: %s" % projects[finished[-1][0]]["title"]
+	return ["%d Modul%s, %d Projekt%s" % [many, "" if many == 1 else "e", finished.size(), "" if finished.size() == 1 else "e"], best]
+
+
+## Was dieses Projekt zum Sternenschiff beiträgt: rumpf, antrieb, energie, passagiere oder geld -> Wert. Nur was fertig ist, zählt.
+func ship_part(_c) -> Dictionary:
+	return {}
+
+
 # --- Module als Fracht ------------------------------------------------------------------
 
+## Preis eines Moduls. Der Ersatz für ein verlorenes kostet die Hälfte.
 func price(uid: String) -> int:
+	if gifts > 0:
+		return 0
 	var m := find(uid)
 	return int(types[m["type"]]["cost"] * (0.5 if m["again"] else 1.0))
 
@@ -402,8 +584,11 @@ func next_for_line() -> String:
 	return ""
 
 
+## Speichert, was jedes Projekt hat. Eigene Werte hängt eine Projektdatei an und liest sie mit einem Vorgabewert zurück,
+## siehe moonbase.gd. JSON kennt nur Kommazahlen, ganze Zahlen brauchen beim Laden int().
 func to_dict() -> Dictionary:
-	return {"modules": modules, "count": count, "project": project, "finished": finished, "manual": manual, "lines": lines, "phase": phase}
+	return {"modules": modules, "count": count, "project": project, "finished": finished, "manual": manual, "lines": lines, "phase": phase,
+		"picked": picked, "kind": kind, "dilemma": dilemma_state, "gifts": gifts}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -424,3 +609,7 @@ func from_dict(d: Dictionary) -> void:
 	manual = int(d["manual"])
 	lines = int(d["lines"])
 	phase = float(d.get("phase", 0.0))
+	picked = d.get("picked", false)
+	kind = d.get("kind", "")
+	dilemma_state = d.get("dilemma", "")
+	gifts = int(d.get("gifts", 0))

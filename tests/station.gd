@@ -1,9 +1,12 @@
 extends SceneTree
 ## Bedient Besprechung, Bauplatz, Besatzung und Andocken mit Tastatur, Maus und Controller. Endet mit 1 bei Fehlern.
 ## Aufruf: XDG_DATA_HOME=$(mktemp -d) godot --path . -s tests/station.gd   (braucht einen Bildschirm; mit SHOTS=/ordner entstehen Bilder)
-## Teile einzeln: -- besprechung, bauplatz, besatzung, andocken
+## Teile einzeln: -- besprechung, bauplatz, besatzung, mondbasis, andocken
 const Campaign = preload("res://scripts/campaign.gd")
-const Station = preload("res://scripts/station.gd")
+const Station = preload("res://scripts/projects/station.gd")
+const Moonbase = preload("res://scripts/projects/moonbase.gd")
+const Parts = preload("res://scripts/parts.gd")
+const Views = preload("res://scripts/views/index.gd")
 const Crew = preload("res://scripts/crew.gd")
 const Ship = preload("res://scripts/ship.gd")
 const Docking = preload("res://scripts/docking.gd")
@@ -52,7 +55,7 @@ func run() -> void:
 	main = load("res://scenes/main.tscn").instantiate(); root.add_child(main); await wait(0.5)
 	print("Controller: ", C.has_pad())
 	var parts: Array = OS.get_cmdline_user_args()
-	for part in (parts if not parts.is_empty() else ["besprechung", "bauplatz", "besatzung", "andocken"]):
+	for part in (parts if not parts.is_empty() else ["besprechung", "bauplatz", "besatzung", "mondbasis", "andocken"]):
 		var before := errors; await call(part); print(part, ": ", errors - before, " Fehler")
 	print("%d Prüfungen, %d Fehler" % [checks, errors]); quit(1 if errors > 0 else 0)
 
@@ -98,7 +101,7 @@ func bauplatz() -> void:
 	for a in ["p0_ok", "p1_ok"]: Input.action_release(a)
 	await frame(3); ok(st.modules.size() == 4 and st.at(Vector2i(4, 2))["type"] == "dock", "Zwei Module auf einem Feld: %s" % st.modules.size())
 	# Bauen, Name, Farbe über das Menü
-	y[0].mode = "raster"; y[0].at = Vector2i(4, 2); var money: int = main.camp.team.money; await press(0, "ok"); ok(y[0].mode == "menue", "Kein Menü"); await shot("t3_menue"); await press(0, "ok"); ok(st.is_ready("m3") and main.camp.team.money == money - 250, "Bauen über das Menü")
+	y[0].mode = "raster"; y[0].at = Vector2i(4, 2); var money: int = main.camp.team.money; await press(0, "ok"); ok(y[0].mode == "menue", "Kein Menü"); await shot("t3_menue"); await press(0, "ok"); ok(st.is_ready("m3") and main.camp.team.money == money - st.TYPES["dock"]["cost"], "Bauen über das Menü")
 	ok("m3" in main.views[1].hangar.palette_rows()[-1][1], "Modul fehlt beim anderen in der Werkstatt")
 	y[1].mode = "raster"; y[1].at = Vector2i(3, 1); await press(1, "ok"); y[1].button = 2; await press(1, "ok"); ok(y[1].mode == "name", "Namen ändern geht nicht: %s" % y[1].mode); await press(1, "up"); await shot("t4_name"); await press(1, "ok"); ok(st.at(Vector2i(3, 1))["name"] == "KABOR", "Name falsch: %s" % st.at(Vector2i(3, 1))["name"])
 	# Mit der Maus: Feld wählen, nochmal klicken, versetzen
@@ -129,6 +132,50 @@ func besatzung() -> void:
 	for id in Crew.PEOPLE: crew.join(id)
 	crew.xp[crew.members[1]]["flug"] = 3; h.roster.mode = "liste"; h.roster.cursor = 1; crew.rest[crew.members[4]] = 9; await press(0, "ok"); ok(h.roster.mode == "lernen", "Lernen geht nicht auf"); await shot("u3_lernen_alle")
 	await press(0, "down"); await press(0, "ok"); ok(crew.picks[crew.members[1]]["flug"] == ["sparsam"], "Gelernt: %s" % crew.picks[crew.members[1]])
+
+## Derselbe Editor mit den Regeln der Mondbasis: umschalten, einzeichnen mit Tastatur und Controller, Leute mit Waren einteilen.
+func mondbasis() -> void:
+	Parts.moon = true
+	await with_project(); var camp = main.camp; var base: Moonbase = camp.team.base; var y := yards(); grown(camp.team.station)
+	for k in camp.team.projects: ok(Views.FILES.has(k) and Views.of(k).rows().size() <= 7 and Views.of(k).words().has_all(["plan", "bereit", "gebaut", "unterwegs", "line", "line_off", "line_done", "blocked"]), "Ansicht unvollständig: %s" % k)
+	base.found("ebene", "industrie", 1, camp.week)
+	for v in main.views: v.hangar.set_tab(5)
+	await wait(0.1); await press(0, "slot_next"); await press(1, "slot_next"); await frame(3)
+	for i in 2: ok(y[i].site == "moonbase" and y[i].st() == base and y[i].at == base.core(), "Spieler %d ist nicht auf dem Mond: %s %s" % [i + 1, y[i].site, y[i].at])
+	await press(0, "ok"); ok(y[0].mode == "menue" and y[0].actions().map(func(a: Array) -> String: return a[0]) == ["Name", "Farbe"], "Basislager vor der Landung: %s" % [y[0].actions()]); await shot("m1_basislager"); await press(0, "remove")
+	base.find("l0")["state"] = "gebaut"; Parts.special.erase("l0"); camp.team.items.erase("l0")
+	# Tastatur zeichnet links ein, der Controller rechts, der Fels hält beide auf
+	await press(0, "left"); await press(0, "ok"); ok(y[0].mode == "wahl", "Keine Auswahl auf dem Mond"); await press(0, "right"); await shot("m2_wahl"); await press(0, "ok"); ok(base.at(Vector2i(2, 3)).get("type", "") == "wohnen", "Tastatur zeichnet nicht: %s" % [base.modules])
+	await press(1, "right"); await press(1, "ok"); await press(1, "ok"); ok(base.at(Vector2i(4, 3)).is_empty(), "Modul in der Luft"); await press(1, "remove"); await press(1, "up"); await press(1, "left"); await press(1, "ok"); await press(1, "ok"); ok(base.at(Vector2i(3, 2)).get("type", "") == "solar", "Controller zeichnet nicht: %s" % [base.modules])
+	y[1].at = Vector2i(2, 4); await press(1, "ok"); ok(y[1].mode == "raster" and base.modules.size() == 3, "Baut im Fels")
+	# Im selben Bild auf dasselbe Feld: Es bleibt bei einem Modul
+	for i in 2: y[i].at = Vector2i(1, 3); y[i].mode = "wahl"; y[i].pick = i
+	for a in ["p0_ok", "p1_ok"]: Input.action_press(a)
+	await frame(1)
+	for a in ["p0_ok", "p1_ok"]: Input.action_release(a)
+	await frame(3); ok(base.modules.size() == 4, "Zwei Module auf einem Feld")
+	base.modules = base.modules.slice(0, 1)
+	for l in [["solar", 3, 2], ["mine", 2, 3], ["werk", 1, 3], ["wohnen", 2, 2], ["mine", 0, 3], ["atelier", 1, 2], ["labor", 3, 1]]: ok(base.add(l[0], Vector2i(l[1], l[2])) != "", "Geht nicht: %s" % [l])
+	for m in base.modules.slice(0, 5): m["state"] = "gebaut"
+	base.modules[5]["state"] = "unterwegs"; y[0].mode = "raster"; y[0].at = Vector2i(1, 3); y[1].mode = "raster"; y[1].at = base.core()
+	await press(1, "ok"); ok(y[1].actions()[0][0] == "Fähre einrichten", "Keine Fähre am Basislager"); await shot("m3_gebaut"); await press(1, "remove")
+	y[0].at = Vector2i(0, 3); await press(0, "ok"); ok(not y[0].actions().any(func(a: Array) -> bool: return a[0] == "Wegnehmen"), "Ein gelandetes Modul lässt sich wegnehmen"); await press(0, "remove")
+	y[0].at = Vector2i(3, 1); await press(0, "ok"); await press(0, "ok"); ok(base.find(base.modules[7]["uid"])["state"] == "bereit", "Bauen auf dem Mond: %s" % camp.build_problem(base.modules[7]["uid"])); await shot("m4_bereit")
+	# Besatzung: Aufgaben aller Projekte, das Werk nennt seine Waren
+	for v in main.views: v.hangar.set_tab(6)
+	await frame(3); var r = main.views[0].hangar.roster; var crew: Crew = camp.team.crew; var mine: String = base.modules[2]["uid"]; var plant: String = base.modules[3]["uid"]
+	ok(r.options("juno").any(func(o: Array) -> bool: return o[0] == mine) and r.options("juno").any(func(o: Array) -> bool: return o[0] == "m2"), "Aufgaben fehlen: %s" % [r.options("juno")])
+	var who: String = crew.members[0]; var other: String = crew.members[1]
+	for t in [[0, 0, plant], [1, 1, mine]]:
+		var ros = main.views[t[0]].hangar.roster
+		ros.cursor = t[1]; await press(t[0], "ok"); var guard := 0
+		while ros.options(crew.members[t[1]])[ros.job][0] != t[2] and guard < 30: guard += 1; await press(t[0], "down")
+		if t[0] == 1: await shot("m5_aufgaben")
+		await press(t[0], "ok"); ok(crew.jobs[crew.members[t[1]]] == t[2], "Einteilen auf dem Mond, Spieler %d: %s" % [t[0] + 1, crew.jobs])
+	ok(r._income(who, plant, base)["goods"]["bauteile"] > r._income(who, "", base)["goods"]["bauteile"], "Das Werk bringt laut Seite nichts"); crew.jobs[other] = "m2"
+	ok(r._income(who, plant, base)["wissen"] == 0, "Wissen der Station zählt auf dem Mond"); await shot("m6_eingeteilt"); ok("Mondbasis" in r.hint(), "Plätze fehlen: " + r.hint())
+	Parts.moon = false
+	for v in main.views: v.hangar.reset()
 
 ## Beide docken gleichzeitig an, nur mit echten Tasten, während beide Hälften laufen. Dazwischen wird gespeichert.
 func andocken() -> void:
