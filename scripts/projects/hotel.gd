@@ -517,12 +517,12 @@ func summary() -> Array:
 	return out
 
 
-## Geld und Passagiere fürs Sternenschiff, mehr mit mehr Sternen.
+## Geld und Passagiere fürs Sternenschiff, mehr mit mehr Sternen. Fünf Sterne sind bei den Passagieren drei wert, das höchste, was ein Projekt gibt.
 func ship_part(_c) -> Dictionary:
 	if finished.is_empty():
 		return {}
 	var now := measure(built())
-	return {"geld": int(now["sterne"] * SHIP_MONEY), "passagiere": roundi(now["gaeste"] * now["sterne"] / 5.0)}
+	return {"geld": int(now["sterne"] * SHIP_MONEY), "passagiere": clampi(roundi(now["sterne"]) - 2, 1, 3)}
 
 
 func to_dict() -> Dictionary:
