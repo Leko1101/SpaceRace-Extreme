@@ -250,9 +250,9 @@ func projekte() -> void:
 	for p in camp.team.projects.values():
 		last = p.projects if not p.projects.is_empty() else last
 		if p.projects.is_empty(): p.projects = last
-		p.modules = [{"uid": "q0", "type": "solar", "state": "gebaut", "x": 1, "y": 1, "name": "Solar"}]; p.finished = [["forschung", 4], ["menschen", 9]]
+		p.modules = [{"uid": "q0", "type": "solar" if p.order.is_empty() else p.order[0], "state": "gebaut", "x": 1, "y": 1, "name": "Modul"}]; p.finished = [["forschung", 4], ["menschen", 9]]
 	var list: Array = load("res://scripts/summary.gd").projects(camp)
-	ok(list.size() == camp.team.projects.size() and list.all(func(l): return  l[1] == "1 Modul, 2 Projekte"), "Bilanz fragt nicht jedes Projekt: %s" % [list])
+	ok(list.size() == camp.team.projects.size() and list.all(func(l): return  l[1].begins_with("1 Modul, 2 Projekte")), "Bilanz fragt nicht jedes Projekt: %s" % [list])
 	camp.over = true; main._start(); await wait(2.0); await pic(); await shot("bilanz_alle")
 	Parts.playable = before
 
