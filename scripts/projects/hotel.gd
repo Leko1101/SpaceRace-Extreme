@@ -53,11 +53,11 @@ const ATTRACTIONS := ["bar", "tanzsaal", "kugelpool"]     # etwas Besonderes
 ## stars = so viele Sterne verlangt die Richtung, siehe goal().
 const PROJECTS := {
 	"forschung": {"name": "Forschung", "title": "Kurklinik", "special": "kurbad", "goal": {"platz": 6, "wissen": 30}, "extra": {}, "stars": 3.0,
-		"desc": "Gesund werden, wo nichts mehr drückt: ein Schwebebad an der Nabe. Dazu mindestens 3 Sterne.", "reward": "Zum Abschluss: 80 Wissen, und die günstigste offene Teileforschung geschenkt", "pay": {"wissen": 80, "teil": true}},
+		"desc": "Gesund werden, wo nichts mehr drückt: ein Schwebebad an der Nabe.", "reward": "Zum Abschluss: 80 Wissen, und die günstigste offene Teileforschung geschenkt", "pay": {"wissen": 80, "teil": true}},
 	"industrie": {"name": "Industrie", "title": "Kreuzfahrthafen", "special": "anleger", "goal": {"docks": 2, "geld": 700}, "extra": {}, "stars": 3.0,
-		"desc": "Von hier starten Rundfahrten um den Mond. Dazu mindestens 3 Sterne.", "reward": "Zum Abschluss: 2500 €", "pay": {"geld": 2500}},
+		"desc": "Von hier starten Rundfahrten um den Mond.", "reward": "Zum Abschluss: 2500 €", "pay": {"geld": 2500}},
 	"menschen": {"name": "Menschen", "title": "Ferienort", "special": "kugelpool", "goal": {"platz": 10}, "extra": {}, "stars": 3.5,
-		"desc": "Ferien mit Garten und Kugelpool, für viele Gäste. Dazu mindestens dreieinhalb Sterne.", "reward": "Zum Abschluss: noch jemand für eure Besatzung und 800 €", "pay": {"geld": 800, "leute": 1}},
+		"desc": "Ferien mit Garten und Kugelpool, für viele Gäste.", "reward": "Zum Abschluss: noch jemand für eure Besatzung und 800 €", "pay": {"geld": 800, "leute": 1}},
 }
 
 ## Der berühmte Gast, wenn das Projekt halb fertig ist. Früh in der Runde lohnen sich eher die Stammgäste, spät eher der Star.
@@ -89,6 +89,7 @@ func _init() -> void:
 	setup("hotel", "Luxushotel", "h", TYPES, ORDER, LOUD, PROJECTS)
 	cols = AROUND
 	rows = DEEP
+	basics = ""
 	dilemma = STAR_GUEST
 	dilemma_news = "Ein berühmter Gast fragt nach eurem Luxushotel. Am Montag sprecht ihr darüber."
 
@@ -108,6 +109,15 @@ func core() -> Vector2i:
 ## Dasselbe Feld, nachdem man links oder rechts über den Rand gegangen ist.
 func wrap_cell(c: Vector2i) -> Vector2i:
 	return Vector2i(posmod(c.x, cols), c.y)
+
+
+## Links und rechts geht es rundherum.
+func walk(c: Vector2i, d: Vector2i) -> Vector2i:
+	return Vector2i(posmod(c.x + d.x, cols), clampi(c.y + d.y, 0, rows - 1))
+
+
+func shared_edges(list: Array, m: Dictionary) -> Array:
+	return [Vector2i.RIGHT, Vector2i.DOWN].map(func(d: Vector2i) -> Array: return [d, find_at(list, wrap_cell(cell(m) + d))]).filter(func(e: Array) -> bool: return not e[1].is_empty())
 
 
 ## Die Felder rund um dieses, auch über den Rand hinweg. Über der obersten und unter der untersten Reihe ist keins.
@@ -442,12 +452,9 @@ func star_goal(what: String) -> float:
 	return projects[what]["stars"]
 
 
-## Die Sterne gehören zu den Zielen. Die Karte der Richtungen zeigt sie, sobald GOAL_NAMES in project.gd einen Namen dafür hat.
+## Die Sterne gehören zu den Zielen.
 func goal(what: String) -> Dictionary:
-	var out := super.goal(what)
-	if GOAL_NAMES.has("sterne"):
-		out["sterne"] = star_goal(what)
-	return out
+	return super.goal(what).merged({"sterne": star_goal(what)})
 
 
 ## Strom gibt es hier nicht. Pech beim Andocken geht am Sonntag vorbei und hält das Projekt nicht auf.

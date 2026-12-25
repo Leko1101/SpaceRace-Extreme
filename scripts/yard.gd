@@ -16,6 +16,8 @@ const FIELD := Views.View.FIELD
 const GRID := Vector2(364, 260)
 const LETTERS := " ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789-"
 const NAME_MAX := 10
+const LESS := ["spin", "taumeln"]    # hier ist weniger besser
+const HALVES := ["waren", "sterne"]  # hier zählen auch halbe
 const TIGHT := 160.0                # ist die Karte unten niedriger, rückt ihr Inhalt zusammen
 
 var hangar                          # hangar.gd (ohne Typ wegen gegenseitigem Laden)
@@ -64,7 +66,7 @@ func step() -> void:
 	match mode:
 		"raster", "greifen":
 			if dx != 0 or dy != 0:
-				at = Vector2i(clampi(at.x + dx, 0, st().cols - 1), clampi(at.y + dy, 0, st().rows - 1))
+				at = st().walk(at, Vector2i(dx, dy))
 		"wahl":
 			pick = posmod(pick + dx, st().allowed().size())
 		"menue":
@@ -276,14 +278,11 @@ func _other():
 ## Gute und schlechte Nachbarn, als Zeichen auf der gemeinsamen Kante.
 func _draw_borders(origin: Vector2, list: Array) -> void:
 	for m in list:
-		for d in [Vector2i(1, 0), Vector2i(0, 1)]:
-			var o := Project.find_at(list, Project.cell(m) + d)
-			if o.is_empty():
-				continue
-			var kind := look.bond(st(), m, o)
+		for e in st().shared_edges(list, m):
+			var kind := look.bond(st(), m, e[1])
 			if kind == 0:
 				continue
-			var p := _box(origin, Project.cell(m)).get_center() + Vector2(d) * FIELD * 0.5
+			var p := _box(origin, Project.cell(m)).get_center() + Vector2(e[0]) * FIELD * 0.5
 			ci.draw_circle(p, 8.0, Style.BACK)
 			ci.draw_arc(p, 8.0, 0, TAU, 24, Style.GOOD if kind > 0 else Style.BAD, 1.5)
 			Symbols.draw(ci, "haken" if kind > 0 else "kreuz", p, 4.5, Style.GOOD if kind > 0 else Style.BAD)
@@ -332,7 +331,7 @@ func _draw_values(r: Rect2, now: Dictionary, then: Dictionary) -> void:
 		W.text(ci, Vector2(cols[0] - 60.0, y), _show(row[0], a), Style.SMALL, Style.DIM, HORIZONTAL_ALIGNMENT_RIGHT, 60.0)
 		var tone := Style.TEXT
 		if b != was:
-			var better := b < was if row[0] == "spin" else b > was
+			var better := b < was if row[0] in LESS else b > was
 			tone = Style.GOOD if better else Style.BAD
 			ci.draw_rect(Rect2(cols[1] - 44.0, y - 15.0, 47, 20), Color(tone, 0.2))
 			var up := -1.0 if b > was else 1.0
@@ -352,7 +351,7 @@ static func _amount(m: Dictionary, key: String) -> float:
 
 
 static func _show(key: String, v: float) -> String:
-	return "%.1f" % v if key == "spin" or key == "waren" and v != floorf(v) else "%d" % int(v)
+	return "%.1f" % v if key in LESS else W.number(v if key in HALVES else floorf(v))
 
 
 ## Unter dem Raster: das gewählte Feld mit Knöpfen, die Modulauswahl oder die Buchstaben.
@@ -446,7 +445,8 @@ func _draw_choice(r: Rect2) -> void:
 	var x := r.position.x + 28.0 + W.text_width(d["name"], Style.MEDIUM)
 	x += W.value(ci, x, y, "geld", "%d €" % choice_price(type)) + 14.0
 	x += W.value(ci, x, y, "gewicht", "%.1f t" % d["mass"]) + 14.0
-	W.text(ci, Vector2(x, y), "braucht %d Strom" % d["need"], Style.SMALL, Style.DIM)
+	if d["need"] > 0:
+		W.text(ci, Vector2(x, y), "braucht %d Strom" % d["need"], Style.SMALL, Style.DIM)
 	W.para(ci, Vector2(r.position.x + 14.0, y + 10.0), r.size.x - 28.0, d["desc"], Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2)
 
 
