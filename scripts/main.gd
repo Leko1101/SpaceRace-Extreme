@@ -11,6 +11,7 @@ const Draft = preload("res://scripts/draft.gd")
 const Style = preload("res://scripts/style.gd")
 const Report = preload("res://scripts/report.gd")
 const Summary = preload("res://scripts/summary.gd")
+const Joint = preload("res://scripts/joint.gd")
 
 const SAVE_PATH := "user://kampagne.json"
 const BACKUP_PATH := "user://kampagne_davor.json"   # letzter Stand vor "Neues Spiel" oder "Laden"
@@ -37,6 +38,7 @@ var snapshot := 0.0
 var report := {}
 var report_view := Report.new()
 var summary := Summary.new()
+var joint := Joint.new()            # das gemeinsame Manöver, wird nie gespeichert
 
 
 func _ready() -> void:
@@ -52,6 +54,7 @@ func _ready() -> void:
 		var v := PlayerView.new()
 		v.player = i
 		v.camp = camp
+		v.joint = joint
 		v.sfx = sfx
 		v.mouse_filter = Control.MOUSE_FILTER_PASS if i == 0 else Control.MOUSE_FILTER_IGNORE
 		v.saved_state.connect(save_game)
@@ -84,6 +87,7 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	joint.reset()
 	Telemetry.close()
 
 
@@ -111,6 +115,9 @@ func _process(delta: float) -> void:
 			menu.step(delta)
 		"spiel":
 			play_time += delta
+			joint.frame(delta)
+			for v in views:
+				v.step_joint(delta)
 			_run_campaign(delta)
 			if state == "spiel" and _any("menu"):
 				pause_game()
@@ -285,6 +292,7 @@ func _use(data: Dictionary) -> void:
 	camp = Campaign.new()
 	if data.has("campaign"):
 		camp.from_dict(data["campaign"])
+	joint.reset()
 	for v in views:
 		v.camp = camp
 		v.reset()

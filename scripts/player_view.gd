@@ -1,5 +1,5 @@
 extends Control
-## Eine Bildschirmhälfte: schaltet zwischen Hangar, Flug und Abrechnung um.
+## Eine Bildschirmhälfte: schaltet zwischen Hangar, Flug, Abrechnung und der Hilfe bei einem gemeinsamen Manöver um.
 
 const Parts = preload("res://scripts/parts.gd")
 const Ship = preload("res://scripts/ship.gd")
@@ -14,6 +14,7 @@ const Style = preload("res://scripts/style.gd")
 const Widgets = preload("res://scripts/widgets.gd")
 const Messages = preload("res://scripts/messages.gd")
 const Result = preload("res://scripts/result.gd")
+const Joint = preload("res://scripts/joint.gd")
 
 const COLORS: Array[Color] = Style.PLAYERS
 const TEXT := Style.TEXT
@@ -21,6 +22,7 @@ const DIM := Style.DIM
 const GOOD := Style.GOOD
 const BAD := Style.BAD
 const GOLD := Style.GOLD
+const LEAVE := 1.0                  # so lange hält man die Taste, um als Helfer auszusteigen
 
 signal saved_state
 
@@ -28,8 +30,9 @@ var player := 0
 var camp: Campaign
 var sfx: Node = null
 var active := false
+var joint := Joint.new()            # das gemeinsame Manöver, main.gd gibt beiden Hälften dasselbe Objekt
 
-var mode := "hangar"                # hangar, flug, ergebnis
+var mode := "hangar"                # hangar, flug, ergebnis, hilfe
 var ship: Ship = null
 var mission: Mission = null
 var simulation := false             # Übungsflug: zählt nicht
@@ -49,6 +52,11 @@ var hangar: Hangar
 var flight: Flight
 var result := Result.new()
 var ash: Control
+var desk: Control                   # Bild der zweiten Rolle, und der Hinweis, solange der eigene Flug wartet
+var card: Control                   # Ruf der anderen Person, liegt in der Werkstatt auf dem Streifen für Meldungen
+var leave_hold := 0.0
+var stale := ""                     # diese Taste gilt erst wieder, wenn sie losgelassen war
+var rung := false                   # der Ruf hat schon geklingelt
 
 var prog: Progress:
 	get:
@@ -78,7 +86,25 @@ func _ready() -> void:
 	ash.draw.connect(func() -> void: result.draw_ash(ash))
 	add_child(ash)
 	ash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	desk = _layer(_draw_desk)
+	desk.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	card = _layer(_draw_card)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP if player == 0 else Control.MOUSE_FILTER_IGNORE
+	card.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and active:
+			_accept())
+	flight.panel.draw.connect(_draw_partner)
 	set_mode("hangar")
+
+
+func _layer(paint: Callable) -> Control:
+	var c := Control.new()
+	c.visible = false
+	c.clip_contents = true
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(paint)
+	add_child(c)
+	return c
 
 
 func set_mode(m: String) -> void:
@@ -93,6 +119,9 @@ func set_mode(m: String) -> void:
 	flight.panel.visible = flight.visible
 	ash.visible = mode == "ergebnis" and ship != null and ship.outcome == "crash" and ship.burned
 	ash.queue_redraw()
+	desk.visible = mode == "hilfe"
+	card.visible = false
+	leave_hold = 0.0
 	sound("click")
 
 
@@ -107,11 +136,33 @@ func reset() -> void:
 
 ## Tasten gelten erst im Bild nach einem Ansichtswechsel.
 func pressed(action: String) -> bool:
-	return active and Engine.get_process_frames() > last_ok_frame and Controls.pressed(player, action)
+	if action == "skip" and _needs_partner():
+		return joint.go
+	return _tapped(action)
 
 
 func held(action: String) -> bool:
-	return active and Controls.held(player, action)
+	if action == "hold" and _needs_partner():
+		return joint.warping()
+	return _down(action)
+
+
+func _tapped(action: String) -> bool:
+	return active and Engine.get_process_frames() > last_ok_frame and Controls.pressed(player, action)
+
+
+func _down(action: String) -> bool:
+	var on := Controls.held(player, action)
+	if action == stale:
+		if on:
+			return false
+		stale = ""
+	return active and on
+
+
+## Verginge jetzt mit dieser Taste Zeit, die einem gemeinsamen Manöver fehlt? Dann müssen beide wollen.
+func _needs_partner() -> bool:
+	return mode == "flug" and joint.helping(player) and (ship.can_warp() or ship.hands_off())
 
 
 func labels() -> Dictionary:
@@ -156,7 +207,12 @@ func launch() -> void:
 		var m := mission
 		var s := ship
 		ship.claim = func(what: String) -> bool: return camp.claim(player, what)
-		ship.on_step = func(dt: float) -> void: m.step(s, dt)
+		ship.on_step = func(dt: float) -> void:
+			m.step(s, dt)
+			joint.step(s, dt)
+	else:
+		var s := ship
+		ship.on_step = func(dt: float) -> void: joint.step(s, dt)
 	flown = prog.stack.duplicate()
 	flight.begin()
 	flight_real_time = 0.0
@@ -174,6 +230,7 @@ func launch() -> void:
 func finish_flight() -> void:
 	ship.on_step = Callable()
 	ship.claim = Callable()
+	joint.landed(player)
 	result_lines = []
 	day_line = ""
 	earned = [0, 0]
@@ -251,8 +308,10 @@ func crash_cause() -> Array:
 
 func _process(delta: float) -> void:
 	mode_time += delta
-	messages.step(delta)
-	if mode == "flug":
+	var waiting := joint.waits(player)
+	if not card.visible:
+		messages.step(delta)            # verdeckte Meldungen laufen nicht ab
+	if mode == "flug" and not waiting:
 		flight_real_time += delta
 	if mode == "ergebnis":
 		if pressed("ok"):
@@ -261,12 +320,169 @@ func _process(delta: float) -> void:
 		elif pressed("remove") and camp.launch_problem(player) == "":
 			launch()
 	var power := 0.0
-	if mode == "flug" and active and ship and ship.outcome == "" and ship.thrust_now > 0.0:
+	if mode == "flug" and active and not waiting and ship and ship.outcome == "" and ship.thrust_now > 0.0:
 		power = 0.25 + 0.5 * clampf(ship.thrust_now / 300.0, 0.0, 1.0)
 		Controls.rumble(player, 0.15 * power, 0.35 * power, 0.1)
 	if sfx:
 		sfx.set_engine(player, power)
 	queue_redraw()
+
+
+# --- Gemeinsames Manöver, die Regeln stehen in joint.gd -------------------------------------------
+
+## Tasten für das Manöver. main.gd ruft das vor allen Ansichten auf, damit beide im selben Bild wirken.
+func step_joint(delta: float) -> void:
+	if mode == "hilfe" and not joint.helps(player):
+		_leave_desk(joint.note)
+	elif mode == "hilfe":
+		_help_out(delta)
+	elif mode == "flug" and joint.helping(player):
+		if _needs_partner():
+			if _tapped("skip"):
+				joint.ask_skip(player)
+			joint.ask_hold(player, _down("hold"))
+	elif mode == "flug" and joint.waits(player) and _tapped("ok"):
+		joint.alone()
+		last_ok_frame = Engine.get_process_frames()     # derselbe Druck soll nicht die Stufe trennen
+	elif mode == "hangar" and joint.calls(player) and _tapped("payload"):
+		_accept()
+	_show_layers()
+
+
+func _show_layers() -> void:
+	var frozen := mode == "flug" and joint.waits(player)
+	flight.process_mode = Node.PROCESS_MODE_DISABLED if frozen else Node.PROCESS_MODE_INHERIT
+	desk.visible = mode == "hilfe" or frozen
+	desk.queue_redraw()
+	# Haltebalken und Antworten auf eine Taste gehen vor
+	var calls := mode == "hangar" and joint.calls(player)
+	card.visible = calls and hangar.week_hold <= 0.0 and not messages.list.any(func(m: Dictionary) -> bool: return m["rank"] == Messages.ANTWORT)
+	card.position = Vector2(Hangar.M, size.y - Hangar.HELP - Hangar.STRIP - 8.0)
+	card.size = Vector2(size.x - 2.0 * Hangar.M, Hangar.STRIP)
+	card.queue_redraw()
+	if calls and not rung:
+		sound("buy")
+	rung = calls
+
+
+func _accept() -> void:
+	if joint.accept(player):
+		Telemetry.note("joint", player, {"role": joint.role["id"], "what": "accept"})
+		set_mode("hilfe")
+
+
+func _help_out(delta: float) -> void:
+	joint.take(Controls.steer(player) if active else 0.0, Controls.axis(player, "thr_down", "thr_up") if active else 0.0, _down("hold"), _tapped("payload"))
+	joint.ask_hold(player, _down("hold"))
+	if _tapped("skip") and not joint.ask_skip(player):
+		toast("Vorspulen geht gerade nicht", 3.0, Messages.ANTWORT)
+	leave_hold = leave_hold + delta if _down("abort") else 0.0
+	if leave_hold > LEAVE:
+		Telemetry.note("joint", player, {"role": joint.role["id"], "what": "leave"})
+		joint.leave()
+		_leave_desk("" if joint.calls(player) else joint.note)
+
+
+func _leave_desk(why: String) -> void:
+	stale = "abort"                 # sonst meldet weiteres Halten in der Werkstatt gleich die Woche fertig
+	set_mode("hangar")
+	if why != "":
+		toast(why, 5.0, Messages.PARTNER)
+
+
+## Die Hälfte der helfenden Person: oben die Aufgabe, in der Mitte das Bild des Ortes, unten Zeitraffer und Tasten.
+func _draw_desk() -> void:
+	if mode == "flug":
+		_draw_wait()
+		return
+	desk.draw_rect(Rect2(Vector2.ZERO, size), Style.SPACE)
+	if joint.ship == null:
+		return
+	var l := labels()
+	var pad := Controls.on_pad(player)
+	var keys := role_keys().map(func(k: Array) -> Array: return [l[k[0]], k[1]])
+	var layout := Widgets.keys_layout(keys, size.x - 32.0)
+	var foot: float = size.y - layout[-1] * 28.0 - 16.0
+	var top := flight.hud.STRIP + 2.0
+	var area := Rect2(0, top, size.x, foot - 40.0 - top)
+	if not flight.scenes.any(func(sc) -> bool: return sc.has_method("draw_role") and sc.draw_role(joint.role["id"], joint.ship, desk, area)):
+		Widgets.para(desk, Vector2(40, area.get_center().y - 20.0), size.x - 80.0, joint.role["text"], TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	desk.draw_rect(Rect2(0, 0, size.x, top), Style.BACK)
+	desk.draw_rect(Rect2(0, top - 2.0, size.x, 2), color)
+	Widgets.player_sign(desk, Vector2(20, 16), 8.0, player)
+	text(desk, Vector2(36, 22), "Spieler %d" % (player + 1), Style.MEDIUM, color)
+	text(desk, Vector2(12, 45), Campaign.date_text(joint.ship.now() / Campaign.DAY), Style.SMALL)
+	text(desk, Vector2(136, 24), Widgets.fit(joint.role["name"], Style.MEDIUM, size.x - 148.0), Style.MEDIUM)
+	Widgets.para(desk, Vector2(136, 34), size.x - 148.0, joint.role["text"], DIM, HORIZONTAL_ALIGNMENT_LEFT, 2)
+	desk.draw_rect(Rect2(0, foot - 40.0, size.x, size.y - foot + 40.0), Style.BACK)
+	Widgets.keys(desk, Vector2(16, foot + 6.0), keys, layout, 1.0, pad)
+	var line := joint.status(player)
+	var answers := messages.ordered().filter(func(m: Dictionary) -> bool: return m["rank"] == Messages.ANTWORT)
+	if leave_hold > 0.0:
+		Widgets.hold_bar(desk, Rect2(16, foot - 32.0, size.x - 32.0, 26), minf(leave_hold / LEAVE, 1.0), "Aussteigen: weiter halten", Style.SELECTED)
+	elif line[1] == "" and not answers.is_empty():
+		answers[0]["visible"] = true
+		text(desk, Vector2(16, foot - 13.0), Messages.label(answers[0]), Style.MEDIUM)
+	else:
+		_draw_line(desk, Vector2(16, foot - 31.0), line, size.x - 32.0)
+
+
+## Tasten der zweiten Rolle: erst ihre eigenen, dann die, die immer gelten.
+func role_keys() -> Array:
+	var out: Array = joint.role["keys"].duplicate()
+	out.append(["skip", "Vorspulen, wenn beide wollen"])
+	if not joint.own_hold():
+		out.append(["hold", "halten: Zeitraffer, wenn beide wollen"])
+	return out + [["abort", "halten: aussteigen"]]
+
+
+## [Kurzname der Taste oder "", Text], 24 Pixel hoch.
+func _draw_line(ci: CanvasItem, at: Vector2, line: Array, width: float) -> void:
+	if line[0] != "":
+		var w := Widgets.key(ci, at, labels()[line[0]], 1.0, Controls.on_pad(player)) + 10.0
+		at.x += w
+		width -= w
+	text(ci, at + Vector2(0, 18), Widgets.fit(line[1], Style.MEDIUM, width), Style.MEDIUM)
+
+
+## Ruf der anderen Person in der Werkstatt.
+func _draw_card() -> void:
+	if not joint.calls(player):
+		return
+	var r := Rect2(Vector2.ZERO, card.size)
+	var tone := COLORS[1 - player]
+	card.draw_rect(r, Style.SELECTED)
+	card.draw_rect(r.grow(-1.0), tone, false, 2.0)
+	Widgets.player_sign(card, Vector2(24, r.size.y * 0.5), 8.0, 1 - player)
+	var k: String = labels()["payload"]
+	var act := "zurückkehren" if joint.state == "wartet" else "mitmachen"
+	var x := r.size.x - 18.0 - Widgets.key_width(k) - Widgets.text_width(act, Style.MEDIUM)
+	Widgets.key(card, Vector2(x, 14), k, 1.0, Controls.on_pad(player))
+	text(card, Vector2(x + Widgets.key_width(k) + 8.0, 31), act, Style.MEDIUM)
+	var what := "wartet auf dich" if joint.state == "wartet" else "ruft dich"
+	text(card, Vector2(44, 21), Widgets.fit("Spieler %d %s: %s" % [2 - player, what, joint.role["name"]], Style.SMALL, x - 56.0), Style.SMALL)
+	text(card, Vector2(44, 40), Widgets.fit("Das kostet dich keinen Start.", Style.SMALL, x - 56.0), Style.SMALL, DIM)
+
+
+## Auf der Hälfte der fliegenden Person: eine Zeile über den Ansagen des Fluges. Läuft gleich nach hud.draw().
+func _draw_partner() -> void:
+	if mode != "flug" or ship == null or ship.outcome != "" or joint.waits(player):
+		return
+	var line := joint.status(player)
+	if line[1] != "":
+		flight.hud._prompt(labels()[line[0]] if line[0] != "" else "", line[1], Style.SMALL, 30.0)
+
+
+## Der eigene Flug steht, weil die andere Person ausgestiegen ist.
+func _draw_wait() -> void:
+	desk.draw_rect(Rect2(Vector2.ZERO, size), Color(Style.VEIL, 0.6))
+	var r := Rect2(size.x * 0.5 - 200.0, size.y * 0.5 - 70.0, 400, 140)
+	Widgets.card(desk, r, false, Style.PANEL, color)
+	text(desk, r.position + Vector2(0, 34), "Spieler %d ist ausgestiegen" % (2 - player), Style.MEDIUM, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	text(desk, r.position + Vector2(0, 60), "Dein Flug steht so lange still.", Style.SMALL, DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	var k: String = labels()["ok"]
+	var width := Widgets.key_width(k) + 10.0 + Widgets.text_width("allein weiterfliegen", Style.MEDIUM)
+	_draw_line(desk, r.position + Vector2((r.size.x - width) * 0.5, 92), ["ok", "allein weiterfliegen"], width + 4.0)
 
 
 func text(ci: CanvasItem, pos: Vector2, s: String, px := 16, col := TEXT, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
