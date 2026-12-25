@@ -746,6 +746,9 @@ func build_problem(uid: String) -> String:
 	var m := team.home(uid).find(uid)
 	if m.is_empty() or m["state"] != "plan":
 		return "Dieses Modul ist schon gebaut"
+	var why := team.home(uid).build_problem(uid)
+	if why != "":
+		return why
 	if team.level("fracht") == 0:
 		return "Erforscht zuerst Fracht im Labor"
 	if team.money < module_price(uid):
@@ -791,6 +794,9 @@ func parts_problem(uid: String) -> String:
 	var m := home.find(uid)
 	if m.is_empty() or m["state"] != "plan" or home.is_core(uid):
 		return "Das geht nur mit einem eingezeichneten Modul"
+	var why := home.build_problem(uid)
+	if why != "":
+		return why
 	if home.approach(uid) < 0:
 		return "Erst muss der Nachbar fertig sein"
 	if parts_at(uid) < parts_price(uid):
