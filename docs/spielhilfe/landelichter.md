@@ -29,5 +29,5 @@ Der gefährliche Streifen ist rot gestrichelt. Wer landet, sieht bei den Bahnwer
 | Ort | Worauf ihr achtet |
 |---|---|
 | Südpol | Das dritte Licht gehört auf die Kuppe. Aus dem Stand drehen am Hang die Räder durch: Holt auf dem Platz Schwung. Mit zu viel Schwung hebt der Rover oben ab und kippt um. |
-| Ebene | Flach und übersichtlich, aber die weiteste Strecke zwischen den Fähnchen. |
+| Ebene | Flach und übersichtlich. Hier zählt vor allem, rechtzeitig zu bremsen. |
 | Lavahöhle | Rechts ist die Wand. Sicher seid ihr nur links in der Höhle, also fahrt rechtzeitig zurück. |
