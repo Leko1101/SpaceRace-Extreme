@@ -62,11 +62,12 @@ const PROJECTS := {
 
 ## Der berühmte Gast, wenn das Projekt halb fertig ist. Früh in der Runde lohnen sich eher die Stammgäste, spät eher der Star.
 const STAR_GUEST := {
-	"ganz": {"title": "Das ganze Hotel vermieten", "desc": "Der Star will zwei Wochen lang allein sein. Alle anderen Gäste müssen gehen.", "gain": "1500 € sofort", "cost": "Zwei Wochen keine Einnahmen, und ein halber Stern weniger, bis das Projekt fertig ist"},
+	"ganz": {"title": "Das ganze Hotel vermieten", "desc": "Der Star will zwei Wochen lang allein sein. Alle anderen Gäste müssen gehen.", "gain": "Viel Geld sofort", "cost": "Zwei Wochen keine Einnahmen, und ein halber Stern weniger, bis das Projekt fertig ist"},
 	"stamm": {"title": "Die Stammgäste behalten", "desc": "Der Star reist wieder ab. Das spricht sich herum: Hier ist jeder Gast gleich wichtig.", "gain": "Für den Rest der Runde 30 % mehr Einnahmen aus dem Hotel, jede Woche", "cost": "Das Geld vom Star bekommt ihr nicht"},
 }
 const HALF := 3                     # so viele Module nach dem Empfang gilt das Projekt als halb fertig
-const RENT := 1500                  # zahlt der Star sofort
+const RENT := 500                   # so viel legt der Star auf eure Einnahmen drauf
+const RENT_WEEK := 250              # und so viel je Woche, die noch kommt, siehe rent()
 const RENT_WEEKS := 2               # so lange zahlt sonst niemand
 const GRUDGE := 0.5                 # so viele Sterne kosten die verärgerten Gäste
 const REGULARS := 1.3               # so viel mehr bringen zufriedene Stammgäste
@@ -479,8 +480,23 @@ func half() -> bool:
 ## Ein berühmter Gast will das ganze Hotel. Der Abzug und die Stammgäste folgen aus dilemma_state.
 func solve(c, choice: String) -> void:
 	if choice == "ganz":
-		c.team.add_money(RENT)
+		c.team.add_money(rent(c))
 		closed = RENT_WEEKS
+
+
+## Was das Hotel nach dieser Antwort je Woche einbringt, so wie es steht und mit den Leuten, die dort arbeiten. "" = wie vorher.
+func income(c, choice: String) -> int:
+	var real := dilemma_state
+	dilemma_state = choice
+	var out: int = measure(built(), here(c.team.crew.staff(c.week)), c.team.crew)["geld"]
+	dilemma_state = real
+	return out
+
+
+## Was der Star sofort zahlt. Je länger die Runde noch geht, desto mehr sind Stammgäste wert, also bietet auch er mehr.
+func rent(c) -> int:
+	var left: int = c.weeks_left() + 1
+	return roundi((RENT_WEEKS * income(c, "") + RENT + RENT_WEEK * left) * minf(1.0, float(left) / RENT_WEEKS) / 50.0) * 50
 
 
 func offers(c) -> Array:
