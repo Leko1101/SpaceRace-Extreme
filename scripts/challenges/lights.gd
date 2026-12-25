@@ -18,7 +18,7 @@ const ROLE := {"id": "lights", "name": "Landelichter", "text": "Stell drei Licht
 ## Je Ort: Startplatz, Grenzen der Fahrt, die drei Stellen für die Lichter und die Flughöhe, ab der der Ruf kommt.
 ## Am Südpol kommt er früher, weil der Hang Anlauf braucht.
 const SITES := {
-	"suedpol": {"home": -40.0, "from": -43.0, "to": 125.0, "spots": [-32.0, 32.0, 88.0], "call": 5000.0},
+	"suedpol": {"home": -40.0, "from": -43.0, "to": 125.0, "spots": [-32.0, 32.0, 88.0], "call": 6000.0},
 	"ebene": {"home": -40.0, "from": -43.0, "to": 100.0, "spots": [-32.0, 32.0, 75.0], "call": 3500.0},
 	"hoehle": {"home": -52.0, "from": -78.0, "to": 40.0, "spots": [-34.0, 0.0, 34.0], "call": 3500.0},
 }

@@ -33,7 +33,7 @@ func approach(site: String, rng: RandomNumberGenerator, c = null) -> Array:
 	for h in s.challenges.values(): if h is Lights: h.begin(s, v)
 	var m = a[1]; var ref: WeakRef = weakref(s); var j = v.joint; s.on_step = func(dt: float) -> void: m.step(ref.get_ref(), dt); j.step(ref.get_ref(), dt)
 	s.next_stage(); s.throttle = 0.0; s.grounded = false; s.body = 1; s.max_alt = 1.2e6; s.sas = 2
-	var high := 6000.0; var gap := -rng.randf_range(6000.0, 8000.0); var way: float = Base.SITES[site]["angle"] - gap / Base.MOON; var r := Base.MOON + high
+	var high := 7000.0; var gap := -rng.randf_range(6500.0, 8500.0); var way: float = Base.SITES[site]["angle"] - gap / Base.MOON; var r := Base.MOON + high
 	var side := rng.randf_range(80.0, 110.0); s.x = cos(way) * r; s.y = sin(way) * r; s.vx = sin(way) * side - cos(way) * 40.0; s.vy = -cos(way) * side - sin(way) * 40.0; s.ang = atan2(-s.vy, -s.vx); s.predict()
 	return [s, j, s.challenges["lights"], c]
 
@@ -56,7 +56,7 @@ func pilot(s, hand: Hand, wait: bool) -> void:
 func driver(l: Lights, hand: Hand, time: float) -> Array:
 	var open: Array = l.spots().filter(func(x: float) -> bool: return not l.is_lit(x)); var goal: float = l.d
 	if not open.is_empty() and time > 0.0: goal = open[0] + clampf(hand.wrong * 0.1, -1.8, 1.8)
-	elif l.in_way(0.0): goal = Lights.SITES[l.site()]["home"] if l.site() == "hoehle" else 60.0
+	elif l.in_way(0.0): goal = -74.0 if l.site() == "hoehle" else 70.0
 	# Zu steil für die Räder: zurück auf den Platz und mit Schwung noch einmal
 	var steep := Lights.slope_at(l.site(), l.d)
 	if hand.runup: hand.runup = l.d > -12.0
