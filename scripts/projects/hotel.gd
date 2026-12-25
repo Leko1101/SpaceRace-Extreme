@@ -65,6 +65,7 @@ const STAR_GUEST := {
 	"ganz": {"title": "Das ganze Hotel vermieten", "desc": "Der Star will zwei Wochen lang allein sein. Alle anderen Gäste müssen gehen.", "gain": "1500 € sofort", "cost": "Zwei Wochen keine Einnahmen, und ein halber Stern weniger, bis das Projekt fertig ist"},
 	"stamm": {"title": "Die Stammgäste behalten", "desc": "Der Star reist wieder ab. Das spricht sich herum: Hier ist jeder Gast gleich wichtig.", "gain": "Für den Rest der Runde 30 % mehr Einnahmen aus dem Hotel, jede Woche", "cost": "Das Geld vom Star bekommt ihr nicht"},
 }
+const HALF := 3                     # so viele Module nach dem Empfang gilt das Projekt als halb fertig
 const RENT := 1500                  # zahlt der Star sofort
 const RENT_WEEKS := 2               # so lange zahlt sonst niemand
 const GRUDGE := 0.5                 # so viele Sterne kosten die verärgerten Gäste
@@ -228,7 +229,7 @@ func measure(list: Array, staff := {}, crew = {}) -> Dictionary:
 		sum += s["wert"]
 	for a in out["abzug"]:
 		sum -= a["wert"]
-	out["sterne"] = clampf(sum, 0.0, 5.0)
+	out["sterne"] = 0.0 if list.is_empty() else clampf(sum, 0.0, 5.0)
 	out["geld"] = roundi((out["geld"] + out["gaeste"] * out["sterne"] * STAR_PAY) * (REGULARS if dilemma_state == "stamm" else 1.0))
 	return out
 
@@ -460,6 +461,10 @@ func checklist(list: Array) -> Array:
 	troubles = held
 	var want := star_goal(project["kind"])
 	return out + [["sterne", have, want, have >= want]]
+
+
+func half() -> bool:
+	return built().size() > HALF
 
 
 ## Ein berühmter Gast will das ganze Hotel. Der Abzug und die Stammgäste folgen aus dilemma_state.
