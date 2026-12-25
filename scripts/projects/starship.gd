@@ -144,6 +144,13 @@ func place_problem(uid: String, c: Vector2i) -> String:
 	return super.place_problem(uid, c).replace("der Station", "des Schiffs")
 
 
+## Auch bezahlte Teile brauchen Halt, denn sie stehen sofort. Nach dem Start baut hier niemand mehr.
+func build_problem(uid: String) -> String:
+	if not departed.is_empty():
+		return "Das Sternenschiff ist schon unterwegs"
+	return "Erst muss der Nachbar fertig sein" if approach(uid) < 0 else ""
+
+
 ## Schiffsteile sind keine Fracht: Was ihr bezahlt, setzt die Werft gleich ein.
 func register(m: Dictionary) -> void:
 	m["state"] = "gebaut"

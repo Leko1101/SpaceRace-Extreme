@@ -112,7 +112,13 @@ func t_schiffbau() -> void:
 		check(c.plan["stage"] == "abschied" and c.choices() == ["los"], "Kein Abschied in Woche 12: %s" % c.plan); c.decide(); check(z.farewell and c.plan["stage"] == "planung", "Abschied endet nicht")
 		var r := next(c); check(c.over and z.departed["stage"] == 2 and r["goods"].any(func(g): return g[1] == "Der nächste Stern") and z.summary().size() == 2, "%s: Kein Start: %s %s" % [kind, z.departed, r["goods"]])
 		print("Bilanz: %s" % [z.summary()])
-		check(z.place_problem("", Vector2i(1, 3)) != "" and z.equip(c, 0, "rumpf") != "" and z.depart(c) == z.departed and z.question(c).is_empty(), "Nach dem Start ändert sich noch etwas")
+		# Geld und Waren sind reichlich da, also kann nur der Start der Grund sein
+		c.team.money = 9000; for g in c.team.goods: c.team.goods[g] = 30
+		z.modules.append({"uid": "spaet", "type": "rumpf", "x": 2, "y": 1, "name": "Spät", "color": 0, "state": "plan", "side": 0}); var had: Dictionary = c.team.goods.duplicate()
+		var away := "Das Sternenschiff ist schon unterwegs"
+		check(z.approach("spaet") >= 0 and c.build_module(0, "spaet") == away and c.build_from_parts(0, "spaet") == away and z.equip(c, 0, "rumpf") == away and z.place_problem("", Vector2i(1, 3)) == away, "Nach dem Start geht noch etwas: %s, %s, %s" % [c.build_problem("spaet"), c.parts_problem("spaet"), z.equip_problem(c, "rumpf")])
+		check(c.team.money == 9000 and c.team.goods == had and z.find("spaet")["state"] == "plan" and z.depart(c) == z.departed and z.question(c).is_empty(), "Nach dem Start ändert sich noch etwas")
+		z.modules.pop_back()
 		e = copy(c); check(JSON.stringify(ship(e).departed) == JSON.stringify(z.departed) and ship(e).departed["stage"] is int and ship(e).summary() == z.summary(), "%s: Ergebnis nach dem Laden" % kind)
 	verdict("SCHIFFBAU")
 
@@ -131,6 +137,11 @@ func t_schiffregeln() -> void:
 	var rich := z.status(c, {"projects": {"geld": 99999}}); check(rich["parts"].values().reduce(func(n, p): return n + p["value"], 0) == 4 + Schiff.MONEY_MAX and rich["parts"]["passagiere"]["value"] > 1, "Geld hilft nicht dem schwächsten Teil: %s" % rich["parts"])
 	var odd := Attrappe.new(); odd.setup("odd", "Seltsam", "x"); odd.finished = [["forschung", 1]]; odd.gives = {"unsinn": 5, "antrieb": -4, "energie": 1.0}; c.team.projects["odd"] = odd
 	var s := z.status(c); check(s["parts"]["energie"]["value"] == 2 and s["parts"]["antrieb"]["value"] == 1 and s["parts"].size() == 4, "Seltsame Beiträge: %s" % s["parts"]); c.team.projects.erase("odd")
+	# Bezahlte Teile stehen sofort, also brauchen sie Halt wie die aus Bauteilen: z2 hängt nur am eingezeichneten z1
+	var loose := with_ship("menschen"); var y := ship(loose); for l in [["rumpf", 2, 2], ["solar", 1, 2]]: check(loose.add_module(0, l[0], Vector2i(l[1], l[2]), y) == "", "Einzeichnen %s" % [l])
+	loose.team.goods["bauteile"] = 30; var purse: int = loose.team.money; var need := "Erst muss der Nachbar fertig sein"
+	check(loose.build_module(0, "z2") == need and loose.build_from_parts(0, "z2") == need and loose.team.money == purse and loose.team.goods["bauteile"] == 30 and y.find("z2")["state"] == "plan", "Der Reaktor schwebt frei: %s, %s" % [loose.build_problem("z2"), loose.parts_problem("z2")])
+	check(loose.build_module(0, "z1") == "" and loose.build_module(0, "z2") == "" and y.connected(y.built()), "Mit Halt geht es auch nicht")
 	# Bauteile statt Geld geht ohne Flug und ohne Änderung an der Kampagne
 	c.add_module(0, "rumpf", Vector2i(2, 2), z); c.team.goods["bauteile"] = c.parts_price("z1"); var trouble: String = c.build_from_parts(0, "z1"); check(trouble == "" and z.find("z1")["state"] == "gebaut" and c.team.goods["bauteile"] == 0, "Bau aus Bauteilen: %s" % trouble)
 	check(c.line_problem(z) != "" and z.place_problem("z0", Vector2i(1, 1)) != "", "Frachtlinie oder Brücke")
