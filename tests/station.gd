@@ -142,7 +142,7 @@ func mondbasis() -> void:
 	for v in main.views: v.hangar.set_tab(5)
 	await wait(0.1); await press(0, "slot_next"); await press(1, "slot_next"); await frame(3)
 	for i in 2: ok(y[i].site == "moonbase" and y[i].st() == base and y[i].at == base.core(), "Spieler %d ist nicht auf dem Mond: %s %s" % [i + 1, y[i].site, y[i].at])
-	await press(0, "ok"); ok(y[0].mode == "menue" and y[0].actions().map(func(a: Array) -> String: return a[0]) == ["Name", "Farbe"], "Basislager vor der Landung: %s" % [y[0].actions()]); await shot("m1_basislager"); await press(0, "remove")
+	await press(0, "ok"); ok(y[0].mode == "menue" and y[0].actions().map(func(a: Array) -> String: return a[0]) == ["Name", "Aussehen"], "Basislager vor der Landung: %s" % [y[0].actions()]); await shot("m1_basislager"); await press(0, "remove")
 	base.find("l0")["state"] = "gebaut"; Parts.special.erase("l0"); camp.team.items.erase("l0")
 	# Tastatur zeichnet links ein, der Controller rechts, der Fels hält beide auf
 	await press(0, "left"); await press(0, "ok"); ok(y[0].mode == "wahl", "Keine Auswahl auf dem Mond"); await press(0, "right"); await shot("m2_wahl"); await press(0, "ok"); ok(base.at(Vector2i(2, 3)).get("type", "") == "wohnen", "Tastatur zeichnet nicht: %s" % [base.modules])

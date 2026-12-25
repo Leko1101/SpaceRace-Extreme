@@ -3,7 +3,6 @@ name: Tests
 on:
   pull_request:
     branches: [koop]
-    paths-ignore: [docs/**, '*.md']      # reiner Text, kein Test liest ihn. Von Hand gestartet läuft immer alles
   workflow_dispatch:
 
 permissions:
@@ -25,20 +24,37 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2                 # der Stand nach dem Zusammenführen und koop davor
+      # koop verlangt diese Prüfung bei jedem Pull Request, also meldet sie sich immer. Reinen Text liest kein Test,
+      # dann ist sie nach Sekunden fertig. Von Hand gestartet läuft immer alles.
+      - name: Nur Text geändert?
+        id: art
+        run: |
+          code=ja
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            dateien=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            if [ -n "$dateien" ] && ! grep -qvE '^(docs/.*|[^/]+\.md)$' <<< "$dateien"; then code=nein; fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
+        if: steps.art.outputs.code == 'ja'
         id: cache
         with:
           path: ~/godot
           key: godot-${{ env.GODOT }}
       - name: Godot laden
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.art.outputs.code == 'ja' && steps.cache.outputs.cache-hit != 'true'
         run: |
           curl -fsSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip"
           echo "$GODOT_SHA512  godot.zip" | sha512sum -c
           unzip -q godot.zip -d ~/godot
           mv ~/godot/Godot_v* ~/godot/godot
           rm godot.zip
-      - run: echo "$HOME/godot" >> "$GITHUB_PATH"
+      - if: steps.art.outputs.code == 'ja'
+        run: echo "$HOME/godot" >> "$GITHUB_PATH"
       - name: Bildschirm ohne Monitor
+        if: steps.art.outputs.code == 'ja'
         run: sudo apt-get update -q && sudo apt-get install -qy xvfb libgl1-mesa-dri libglx-mesa0 libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0
-      - run: tests/ci.sh alles
+      - if: steps.art.outputs.code == 'ja'
+        run: tests/ci.sh alles

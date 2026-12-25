@@ -31,7 +31,7 @@ const SPIN := 1.0                   # Grad je Sekunde für jedes Feld darüber
 const SPIN_MAX := 1.5
 
 const KINDS: Array[String] = ["forschung", "industrie", "menschen"]
-const GOAL_NAMES := {"platz": "Plätze", "docks": "Docks", "wissen": "Wissen je Woche", "geld": "€ je Woche", "tank": " % Tankfüllung", "ketten": "Produktionsketten", "waren": "Waren je Woche", "strom": "Strom reicht"}
+const GOAL_NAMES := {"platz": "Plätze", "docks": "Docks", "wissen": "Wissen je Woche", "geld": "€ je Woche", "tank": " % Tankfüllung", "ketten": "Produktionsketten", "waren": "Waren je Woche", "sterne": "Sterne", "strom": "Strom reicht"}
 ## Reihenfolge der Fragen am Montag, die kleinste zuerst.
 const DILEMMA := 0                  # etwas ist passiert und wartet auf eure Antwort
 const FOLLOW := 1                   # zu einer Entscheidung fehlt noch etwas, etwa die Richtung
@@ -53,6 +53,7 @@ var projects := {}                  # die drei Richtungen, siehe PROJECTS in sta
 var dilemma := {}                   # Zwickmühle zur Hälfte: Antwort -> {title, desc, gain, cost}, siehe SIGNAL in moonbase.gd
 var dilemma_stage := ""             # ihr Name in der Besprechung
 var dilemma_news := ""              # Meldung, sobald sie auftaucht
+var basics := "Dazu genug Strom für alles."          # was jede Richtung außer ihren Zielen verlangt
 var cols := COLS
 var rows := ROWS
 
@@ -99,6 +100,16 @@ static func cell(m: Dictionary) -> Vector2i:
 
 func inside(c: Vector2i) -> bool:
 	return c.x >= 0 and c.y >= 0 and c.x < cols and c.y < rows
+
+
+## Ein Schritt mit dem Zeiger im Editor. Am Rand ist Schluss, außer der Bauplatz geht rundherum.
+func walk(c: Vector2i, d: Vector2i) -> Vector2i:
+	return Vector2i(clampi(c.x + d.x, 0, cols - 1), clampi(c.y + d.y, 0, rows - 1))
+
+
+## Die Module rechts und unterhalb, mit denen sich dieses eine Kante teilt: [Richtung, Modul]
+func shared_edges(list: Array, m: Dictionary) -> Array:
+	return [Vector2i.RIGHT, Vector2i.DOWN].map(func(d: Vector2i) -> Array: return [d, find_at(list, cell(m) + d)]).filter(func(e: Array) -> bool: return not e[1].is_empty())
 
 
 func at(c: Vector2i) -> Dictionary:
