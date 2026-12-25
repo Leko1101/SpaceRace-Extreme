@@ -30,6 +30,7 @@ const PLACES := {
 	"kern": {"pole": Vector2(0.9, -1.8), "plate": Rect2(), "panes": [[0.0, 0.0, 1.4]], "lamps": Vector2(2.1, 2.1)},
 	"wohnen": {"pole": Vector2(0.9, -2.0), "plate": Rect2(-2.3, -1.5, 4.6, 2.05), "panes": [[-1.5, -0.47, 0.64], [0.0, -0.47, 0.64], [1.5, -0.47, 0.64]], "lamps": Vector2(2.35, 1.75)},
 	"labor": {"pole": Vector2(0.9, -1.6), "plate": Rect2(), "panes": [[-1.6, 0.0, 0.66], [1.6, 0.0, 0.66]], "lamps": Vector2(2.35, 1.35)},
+	"bar": {"pole": Vector2(0.9, -2.2)},
 	"dock": {"pole": Vector2(0.9, -1.6), "lamps": Vector2(2.1, 1.7)},
 	"tank": {"pole": Vector2(0.9, -1.1), "lamps": Vector2(2.3, 0.9)},
 	"werk": {"pole": Vector2(0.9, -1.4)},
