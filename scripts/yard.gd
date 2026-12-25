@@ -210,7 +210,7 @@ func _turn_letter(dx: int, dy: int) -> void:
 func preview() -> Array:
 	var list: Array = st().modules
 	if mode == "wahl" and st().place_problem("", at) == "":
-		return list + [{"uid": "neu", "type": st().allowed()[pick], "x": at.x, "y": at.y, "name": "", "color": 0, "state": "plan"}]
+		return list + [{"uid": "neu", "type": st().allowed()[pick], "x": at.x, "y": at.y, "name": st().types[st().allowed()[pick]]["name"], "color": 0, "state": "plan"}]
 	if mode == "greifen" and st().place_problem(held, at) == "":
 		return list.map(func(m: Dictionary) -> Dictionary:
 			if m["uid"] != held:
@@ -284,13 +284,13 @@ func _draw_grid(origin: Vector2, list: Array, then: Dictionary) -> void:
 		if m["uid"] in then["dark"]:
 			Symbols.draw(ci, "warnung", r.position + Vector2(FIELD - 11.0, 10), 7.0, Style.BAD)
 	_draw_borders(origin, list)
-	look.marks(self, grid, list, then)
-	var bad := mode == "greifen" and st().place_problem(held, at) != ""
-	ci.draw_rect(_box(origin, at).grow(-1.0), Style.BAD if bad else (Color.WHITE if mode in ["raster", "greifen"] else hangar.view.color), false, 2.5)
 	# Hier steht der andere gerade
 	var other = _other()
 	if other != null:
 		W.player_sign(ci, _box(origin, other.at).end - Vector2(9, 9), 5.0, 1 - hangar.view.player)
+	look.marks(self, grid, list, then)
+	var bad := mode == "greifen" and st().place_problem(held, at) != ""
+	ci.draw_rect(_box(origin, at).grow(-1.0), Style.BAD if bad else (Color.WHITE if mode in ["raster", "greifen"] else hangar.view.color), false, 2.5)
 	ci.draw_rect(Rect2(origin, GRID).grow(-0.5), Style.DIVIDER, false, 1.0)
 
 
@@ -380,7 +380,7 @@ static func _amount(m: Dictionary, key: String) -> float:
 
 
 static func _show(key: String, v: float) -> String:
-	return "%.1f" % v if key in LESS else W.number(v if key in HALVES else floorf(v))
+	return ("%.1f" % v).replace(".", ",") if key in LESS else W.number(v if key in HALVES else floorf(v))
 
 
 ## Unter dem Raster: das gewählte Feld mit Knöpfen, die Modulauswahl oder die Buchstaben.
