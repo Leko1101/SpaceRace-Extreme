@@ -198,6 +198,12 @@ func allowed() -> Array:
 
 # --- Anfliegen ---------------------------------------------------------------------
 
+## Was außer Geld und Forschung dagegen spricht, dieses eingezeichnete Modul jetzt zu bauen, egal ob mit Geld oder aus Bauteilen.
+## Leerer Text heißt: nichts.
+func build_problem(_uid: String) -> String:
+	return ""
+
+
 ## Seiten, von denen ein Modul auf dieses Feld geschoben werden kann, als Nummern aus DIRS.
 ## Gegenüber muss ein fertiges Modul stehen, und der Weg von außen muss frei sein.
 func approaches(uid: String) -> Array:

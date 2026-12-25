@@ -228,7 +228,9 @@ func _draw_details(box: Rect2, c: Dictionary) -> void:
 ## Stand des Bauprojekts, steht im Streifen unter dem Brett.
 func hint() -> String:
 	var all: Array = view.camp.team.projects.values()
+	# Das Sternenschiff läuft nebenher und soll das eigentliche Projekt nicht verdecken
 	var busy: Array = all.filter(func(p) -> bool: return not p.project.is_empty())
+	busy.sort_custom(func(a, b) -> bool: return not a.busy() and b.busy())
 	if busy.is_empty():
 		return "Euer Bauprojekt ist fertig. Das nächste wählt ihr in der Besprechung." if all.any(func(p) -> bool: return not p.finished.is_empty()) else "Nach dem ersten Orbit wählt ihr in der Besprechung euer erstes Bauprojekt für die Station."
 	var st = busy[-1]
