@@ -111,6 +111,8 @@ func set_mode(m: String) -> void:
 	Telemetry.note("mode", player, {"from": mode, "to": m, "secs": snappedf(mode_time, 0.1), "sim": simulation})
 	if mode == "flug":
 		messages.end_flight()
+	for w in messages.list:
+		w["visible"] = false        # erst wenn die neue Ansicht eine Meldung zeigt, läuft deren Zeit weiter
 	mode = m
 	mode_time = 0.0
 	last_ok_frame = Engine.get_process_frames()
