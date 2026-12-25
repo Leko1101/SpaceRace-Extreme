@@ -2,7 +2,7 @@ extends RefCounted
 ## Der Bau-Editor für jedes Projekt: Grundriss einzeichnen, Wirkung sehen, Module bauen, benennen und Frachtlinien einrichten.
 ##
 ## Welches Projekt er zeigt, steht in site, wie es aussieht, in scripts/views/. Der Bauplatz gehört beiden, jeder hat nur seinen eigenen Zeiger. mode sagt, was OK gerade tut:
-## raster (Feld wählen), menue (Knöpfe zum Feld), wahl (Modul aussuchen), greifen (versetzen), name (Buchstaben drehen).
+## raster (Feld wählen), menue (Knöpfe zum Feld), wahl (Modul aussuchen), greifen (versetzen), name (Buchstaben drehen), schmuck (Farbe, Fahne, Fenster und Licht).
 
 const Project = preload("res://scripts/projects/project.gd")
 const Views = preload("res://scripts/views/index.gd")
@@ -10,6 +10,7 @@ const Style = preload("res://scripts/style.gd")
 const W = preload("res://scripts/widgets.gd")
 const Symbols = preload("res://scripts/symbols.gd")
 const Craft = preload("res://scripts/craft.gd")
+const Decor = preload("res://scripts/decor.gd")
 
 const M := 12.0
 const FIELD := Views.View.FIELD
@@ -36,6 +37,7 @@ var pick := 0                       # gewählte Modulart
 var held := ""                      # Kennung des Moduls, das gerade versetzt wird
 var letters := ""
 var letter := 0
+var trim := 0                       # gewählte Zeile beim Schmücken, siehe Decor.KINDS
 
 
 func reset() -> void:
@@ -56,7 +58,7 @@ func st() -> Project:
 func step() -> void:
 	var view = hangar.view
 	# Hat der andere etwas geändert, passt der angefangene Schritt vielleicht nicht mehr.
-	if mode == "greifen" and st().find(held).is_empty() or mode == "wahl" and not st().at(at).is_empty() or mode in ["menue", "name"] and st().at(at).is_empty():
+	if mode == "greifen" and st().find(held).is_empty() or mode == "wahl" and not st().at(at).is_empty() or mode in ["menue", "name", "schmuck"] and st().at(at).is_empty():
 		mode = "raster"
 	var dx := int(view.pressed("right")) - int(view.pressed("left"))
 	var dy := int(view.pressed("down")) - int(view.pressed("up"))
@@ -73,13 +75,19 @@ func step() -> void:
 			button = posmod(button + dx, actions().size())
 		"name":
 			_turn_letter(dx, dy)
+		"schmuck":
+			trim = posmod(trim + dy, Decor.KINDS.size())
+			if dx != 0:
+				_decorate(trim, Decor.index(st().at(at), Decor.KINDS[trim]) + dx)
 	if view.pressed("ok"):
 		confirm()
 
 
 func _back() -> void:
 	hangar.view.sound("click")
-	mode = "raster" if mode != "name" else "menue"
+	if mode == "schmuck":
+		hangar.view.saved_state.emit()
+	mode = "menue" if mode in ["name", "schmuck"] else "raster"
 	held = ""
 
 
@@ -116,6 +124,8 @@ func confirm() -> void:
 				st().register(m)
 			mode = "raster"
 			_answer("", "Das Modul heißt jetzt %s" % m["name"])
+		"schmuck":
+			_back()
 
 
 func _answer(problem: String, good: String) -> void:
@@ -156,8 +166,9 @@ func actions() -> Array:
 		letter = 0
 		mode = "name"
 		hangar.view.sound("click")])
-	out.append(["Farbe", func() -> void:
-		m["color"] = (int(m["color"]) + 1) % Project.COLORS
+	out.append(["Aussehen", func() -> void:
+		trim = 0
+		mode = "schmuck"
 		hangar.view.sound("click")])
 	if st().remove_problem(m["uid"]) == "" or m["state"] in ["plan", "bereit"] and not st().is_core(m["uid"]):
 		out.append(["Wegnehmen", func() -> void: _answer(camp.remove_module(p, m["uid"]), "%s gestrichen" % m["name"])])
@@ -171,6 +182,18 @@ func _next_side(m: Dictionary) -> void:
 		return
 	var all := st().approaches(m["uid"])
 	m["side"] = all[(all.find(st().approach(m["uid"])) + 1) % all.size()]
+	hangar.view.sound("click")
+
+
+## Wählt Möglichkeit i in einer Zeile des Schmucks. Ein Modul in der Werkstatt trägt seine Farbe auch im Teilekatalog.
+func _decorate(row: int, i: int) -> void:
+	var m := st().at(at)
+	if m.is_empty():
+		return
+	trim = row
+	Decor.choose(m, Decor.KINDS[row], i)
+	if m["state"] == "bereit":
+		st().register(m)
 	hangar.view.sound("click")
 
 
@@ -205,10 +228,13 @@ func help(l: Dictionary) -> Array:
 		"menue": return [[l["move"], "wählen"], [l["ok"], "ausführen"], [l["remove"], "zurück"]]
 		"greifen": return [[l["move"], "Feld"], [l["ok"], "absetzen"], [l["remove"], "zurück"]]
 		"name": return [[l["move"], "Buchstabe drehen, weiter"], [l["ok"], "fertig"]]
+		"schmuck": return [[l["move"], "Zeile, Auswahl"], [l["ok"], "fertig"]]
 	return [[l["move"], "Feld"], [l["ok"], "auswählen"]]
 
 
 func hint() -> String:
+	if mode == "schmuck" or mode == "menue" and actions()[mini(button, actions().size() - 1)][0] == "Aussehen":
+		return "Farbe, Fahne, Fenster und Licht kosten nichts und ändern keine Zahl. Im Flug sieht das Modul genauso aus."
 	return look.hint(self)
 
 
@@ -242,6 +268,7 @@ func _draw_grid(origin: Vector2, list: Array, then: Dictionary) -> void:
 	look.modules(self, grid, list, then["dark"])
 	for m in list:
 		var r := _box(origin, Project.cell(m))
+		Decor.draw(ci, r, m, 0.0, not m["uid"] in then["dark"])
 		if m["state"] != "gebaut":
 			ci.draw_rect(r.grow(-1.0), Color(Style.SPACE, 0.5 if m["state"] == "plan" else 0.2))
 			_dashes(r.grow(-2.0), Style.DIM if m["state"] == "plan" else Style.TEXT)
@@ -295,7 +322,9 @@ func _dashes(r: Rect2, col: Color) -> void:
 
 
 func _click(c: Vector2i) -> void:
-	var again := c == at
+	var again := c == at and mode != "schmuck"
+	if mode == "schmuck":
+		_back()
 	if mode in ["menue", "wahl", "name"]:
 		mode = "raster"
 	at = c
@@ -368,10 +397,13 @@ func _draw_card(r: Rect2, then: Dictionary) -> void:
 		_draw_reward(r)
 		return
 	var t: Dictionary = st().types[m["type"]]
-	_picture(Rect2(r.position + Vector2(10, 10), Vector2(74, 74)), m["type"], m["color"])
+	_picture(Rect2(r.position + Vector2(10, 10), Vector2(74, 74)), m["type"], m["color"], m)
 	var x := r.position.x + 98.0
 	if mode == "name":
 		_draw_name(Vector2(x, r.position.y + 16.0))
+		return
+	if mode == "schmuck":
+		_draw_trim(Rect2(x, r.position.y + 6.0, r.end.x - x - 10.0, minf(r.size.y - 12.0, 120.0)), m)
 		return
 	var title: String = m["name"] if m["name"].to_upper() == t["name"].to_upper() else "%s (%s)" % [m["name"], t["name"]]
 	W.text(ci, Vector2(x, r.position.y + 25), title, Style.MEDIUM)
@@ -469,8 +501,30 @@ func _draw_name(pos: Vector2) -> void:
 				ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, up * 5.0), c + Vector2(-6, -up * 2.0), c + Vector2(6, -up * 2.0)]), Style.TEXT)
 
 
-func _picture(r: Rect2, type: String, color: int) -> void:
+## Je Zeile alle Möglichkeiten als Bild, rechts steht der Name der gewählten.
+func _draw_trim(r: Rect2, m: Dictionary) -> void:
+	var high := r.size.y / Decor.KINDS.size()
+	for row in Decor.KINDS.size():
+		var kind := Decor.KINDS[row]
+		var y := r.position.y + row * high
+		var on := row == trim
+		var now := Decor.index(m, kind)
+		if on:
+			ci.draw_rect(Rect2(r.position.x, y, r.size.x, high), Style.SELECTED)
+		W.text(ci, Vector2(r.position.x + 8.0, y + high * 0.5 + 5.0), Decor.TITLES[kind], Style.SMALL, Style.TEXT if on else Style.DIM)
+		for i in Decor.names(kind).size():
+			var b := Rect2(r.position.x + 74.0 + i * 38.0, y + 1.0, 34.0, high - 2.0)
+			W.card(ci, b, i == now, Style.BACK)
+			Decor.swatch(ci, b, kind, i)
+			hangar.hits.append([b, _decorate.bind(row, i)])
+		W.text(ci, Vector2(r.position.x + 74.0 + 6.0 * 38.0 + 8.0, y + high * 0.5 + 5.0), Decor.names(kind)[now], Style.SMALL, Style.TEXT if on else Style.DIM)
+
+
+## Ein Modul in seinem Rahmen, m gibt den Schmuck dazu.
+func _picture(r: Rect2, type: String, color: int, m := {}) -> void:
 	ci.draw_rect(r, Style.SPACE)
 	ci.draw_set_transform(r.get_center(), 0.0, Vector2.ONE * r.size.x / (Project.CELL + 0.6))
 	look.module(ci, type, Craft.PAINT[color])
 	ci.draw_set_transform(Vector2.ZERO)
+	if not m.is_empty():
+		Decor.draw(ci, Decor.field(r.get_center(), r.size.x / (Project.CELL + 0.6)), m)

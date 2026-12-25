@@ -60,14 +60,14 @@ static func _brings_home(c: Dictionary, ship: Ship) -> bool:
 ## Auftragsbonus aus Glücksbringern, Komfort und Sitzplätzen.
 static func bonus(c: Dictionary, ship: Ship) -> float:
 	var b := ship.luck()
-	if c["type"] == "tour":
-		b += comfort(ship) * (1.5 if ship.free_seats() > 0 else 1.0) - 1.0
+	if c["type"] == "tour" or c.has("g"):
+		b += comfort(ship, c.get("g", Campaign.COMFORT_G)) * (1.5 if ship.free_seats() > 0 else 1.0) - 1.0
 	return b
 
 
-## Zufriedenheit der Touristen: 1 = volles Geld, je g über der Grenze 20 % weniger.
-static func comfort(ship: Ship) -> float:
-	return clampf(1.0 - 0.2 * (ship.max_g - Campaign.COMFORT_G), 0.3, 1.0)
+## Zufriedenheit der Gäste: 1 = volles Geld, je g über der Grenze 20 % weniger. Ein Auftrag mit Gästen nennt seine Grenze unter "g".
+static func comfort(ship: Ship, limit: float = Campaign.COMFORT_G) -> float:
+	return clampf(1.0 - 0.2 * (ship.max_g - limit), 0.3, 1.0)
 
 
 func _report(c: Dictionary, ship: Ship) -> void:
@@ -92,7 +92,7 @@ func _check(c: Dictionary, ship: Ship, dt: float) -> bool:
 			return timers[c["id"]] >= c["secs"]
 		"orbit": return ship.flags.has("orbit")
 		"soi": return ship.flags.has("soi")
-		"dock": return ship.flags.has("dock_" + c["target"])
+		"dock": return ship.flags.has("dock_" + c["target"]) and (not c.has("g") or ship.crewed())
 		"rescue": return ship.flags.has("pick_notruf")
 		"salvage": return ship.flags.has("pick_wrack")
 		"net": return campaign.progs[player].net_size() >= int(c["count"])
@@ -150,6 +150,8 @@ func progress_text(c: Dictionary, ship: Ship) -> Array:
 		s += "  unter %s auf der Rückseite" % Campaign.km(c["hi"])
 	elif c["type"] == "tour":
 		s += "  ab %s, Komfort %d %%" % [Campaign.km(c["alt"]), roundi(comfort(ship) * 100.0)]
+	elif c.has("g"):
+		s += "  bis %s g, Komfort %d %%" % [String.num(c["g"], 1).replace(".", ","), roundi(comfort(ship, c["g"]) * 100.0)]
 	elif c["type"] == "spot":
 		s += "  %s, Kurs %s daneben" % [Campaign.place(c["pos"]).trim_suffix(" der Rampe"), Campaign.km(snappedf(absf(landing - c["pos"]), 100.0))]
 	elif c["type"] == "rescue" and not ok:

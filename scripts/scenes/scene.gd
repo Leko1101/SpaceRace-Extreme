@@ -110,6 +110,11 @@ func draw_target(_target: String, _pos: Vector2, _k: float) -> bool:
 	return false
 
 
+## Die Hälfte der Person, die bei einem gemeinsamen Manöver hilft: das Bild ihrer Rolle in area. ship fliegt die andere. true = gezeichnet.
+func draw_role(_id: String, _ship: Ship, _ci: CanvasItem, _area: Rect2) -> bool:
+	return false
+
+
 ## Wie ein Flug ausgeht, den jemand hier von Hand beendet, "" wenn er abgebrochen ist. Wer sicher steht, verliert nichts.
 func leave(_ship: Ship) -> String:
 	return ""

@@ -136,10 +136,10 @@ func t_hotel_projekt() -> void:
 			check(h.approach(uid) >= 0, "Kein Weg für %s" % [plan[i]]); c.dock_module(i % 2, uid)
 			if h.dilemma_state != "wartet": continue
 			asked = i + 1; c.agree(0); c.agree(1); c.next_week(); check(c.plan["stage"] == "zwickmuehle_hotel" and c.choices() == ["ganz", "stamm"], "Der Star fragt nicht: %s" % c.plan)
-			var usual: int = h.measure(h.built())["geld"]; money = c.team.money; var stars: float = h.measure(h.built())["sterne"]
+			var due := h.rent(c); var usual: int = h.measure(h.built())["geld"]; money = c.team.money; var stars: float = h.measure(h.built())["sterne"]
 			c.vote(0, run[2]); c.vote(1, run[2]); var now := h.measure(h.built())
 			if run[2] == "ganz":
-				check(c.team.money == money + Hotel.RENT and h.closed == 2 and now["sterne"] == maxf(0.0, stars - 0.5) and now["abzug"].size() == 1, "Hotel vermietet: %s" % now["abzug"])
+				check(c.team.money == money + due and due > 0 and h.closed == 2 and now["sterne"] == maxf(0.0, stars - 0.5) and now["abzug"].size() == 1, "Hotel vermietet: %s" % now["abzug"])
 				var e := Campaign.new(1); e.from_dict(JSON.parse_string(JSON.stringify(c.to_dict()))); check(e.team.projects["hotel"].closed == 2 and e.team.projects["hotel"].measure(h.built())["sterne"] == now["sterne"], "Star nach dem Laden vergessen")
 			else: check(c.team.money == money and absi(now["geld"] - roundi(usual * Hotel.REGULARS)) <= 1, "Stammgäste: %s statt %s" % [now["geld"], usual * Hotel.REGULARS])
 		check(asked > 1 and asked < plan.size(), "Der Star kommt nicht mittendrin, sondern nach %d Modulen" % asked)
