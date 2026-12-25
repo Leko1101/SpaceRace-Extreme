@@ -209,6 +209,11 @@ static func card(ci: CanvasItem, r: Rect2, selected := false, fill := Style.PANE
 	ci.draw_rect(r.grow(-1.0) if selected else r.grow(-0.5), Color.WHITE if selected else edge, false, 2.0 if selected else 1.0)
 
 
+## Eine Zahl, mit Komma nur, wenn sie eins braucht: 4 oder 4,5.
+static func number(v: float) -> String:
+	return ("%d" % int(v) if v == floorf(v) else "%.1f" % v).replace(".", ",")
+
+
 ## Symbol und Wert nebeneinander, y ist die Grundlinie. Gibt die Breite zurück.
 static func value(ci: CanvasItem, x: float, y: float, kind: String, s: String, px := Style.SMALL, col := Style.TEXT, sign_col := Color.TRANSPARENT) -> float:
 	var r := px * 0.42

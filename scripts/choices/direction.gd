@@ -41,6 +41,6 @@ func draw_card(r: Rect2, id: String) -> void:
 		var name: String = project.GOAL_NAMES[k]
 		if goal[k] == 1 and k == "ketten":
 			name = name.trim_suffix("n")
-		W.text(draft, Vector2(r.position.x + 20.0, y), "%d%s%s" % [goal[k], "" if name.begins_with(" ") else " ", name], Style.MEDIUM)
-	W.para(draft, Vector2(r.position.x + 20.0, y + 14.0), r.size.x - 40.0, "Dazu genug Strom für alles. Wie sie aussieht, entscheidet ihr." if project.key == "station" else "Dazu genug Strom für alles. Wie es aussieht, entscheidet ihr.", Style.DIM, HORIZONTAL_ALIGNMENT_LEFT, 2)
+		W.text(draft, Vector2(r.position.x + 20.0, y), "%s%s%s" % [W.number(goal[k]), "" if name.begins_with(" ") else " ", name], Style.MEDIUM)
+	W.para(draft, Vector2(r.position.x + 20.0, y + 14.0), r.size.x - 40.0, (project.basics + (" Wie sie aussieht, entscheidet ihr." if project.key == "station" else " Wie es aussieht, entscheidet ihr.")).strip_edges(), Style.DIM, HORIZONTAL_ALIGNMENT_LEFT, 2)
 	W.para(draft, Vector2(r.position.x + 20.0, r.end.y - 84.0), r.size.x - 40.0, d["reward"], Style.GOLD, HORIZONTAL_ALIGNMENT_LEFT, 2)
