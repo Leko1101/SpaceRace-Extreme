@@ -164,6 +164,11 @@ func t_ring_gaeste() -> void:
 	var rows: Array = r.result(s, a[3]); check(is_equal_approx(h.comfort, 0.3) and rows[0] == ["Komfort eurer Gäste", "30 %"], "Komfort: %s %s" % [h.comfort, rows]); check(h.troubles == [] and h.measure(h.built())["sterne"] <= stars, "Ärger ohne Grund: %s" % [h.troubles])
 	# Erst um den Mond und dann zum ersten Mal ins Hotel ist keine Kreuzfahrt
 	c = Campaign.new(1); hotel(c, []); a = near(c, GAST, 1.0); a[0].flags["soi"] = true; fly(a, Hand.new()); check(a[0].flags.has("dock_hotel") and not a[0].flags.has("dock_kreuzfahrt"), "Kreuzfahrt ohne Hotel davor")
+	# Kurgäste vertragen nur 3 g: Es zählt die Grenze aus dem Auftrag. Fliegen beide mit, gilt der unzufriedenste Gast
+	for k in [[[3.0], 0.8], [[4.0], 1.0], [[4.0, 3.0], 0.8]]:
+		c = Campaign.new(1); h = hotel(c, []); for i in k[0].size(): c.add_extra(GAESTE.merged({"target": "hotel", "id": "k%d" % i, "g": k[0][i]}, true))
+		a = near(c, GAST, 1.0); a[0].max_g = 4.0; check(a[1].limit(a[0]) == k[0].min(), "Grenze %s: %s" % [k[0], a[1].limit(a[0])]); fly(a, calm); a[0].max_g = 9.0; rows = a[1].result(a[0], a[3])
+		check(is_equal_approx(h.comfort, k[1]) and rows == [["Komfort eurer Gäste", "%d %%" % roundi(k[1] * 100.0)]], "Komfort bei %s g: %s %s" % [k[0], h.comfort, rows])
 	# Eine Sonde hat keine Gäste, und ohne freies Dock legt niemand an
 	a = near(c, ["sonde", "tank_m", "luna"], 1.0); check(a[1].flight == null and a[0].events == [], "Die Sonde will anlegen")
 	c = Campaign.new(1); hotel(c, [["technik", 3, 2]]); a = near(c, GAST, 1.0); for i in 30: a[0]._step(D)
