@@ -59,11 +59,12 @@ Several agents work on this repository at the same time. The remote is `Leko1101
   ```
 
 - **Look before you start.** `gh pr list` and `git worktree list` show what others are changing. `campaign.gd`, `hangar.gd` and `flight.gd` are touched by almost everything, so do not have two agents change the same rules at once. Say so in the pull request if yours overlaps another.
-- **Never push to `main` or `develop`.** They change only through pull requests with all four checks (`logik`, `hangar`, `hoehepunkte`, `menues`) green. GitHub does not enforce this on the free plan, so only the local hook blocks it. Install it once per clone, it then covers all worktrees: `install .githooks/pre-push "$(git rev-parse --git-common-dir)/hooks/"`. Do not bypass it with `--no-verify`, and never merge with a red or missing check.
+- **Never push to `main` or `develop`.** They change only through pull requests with all four checks (`logik`, `hangar`, `hoehepunkte`, `menues`) green. GitHub enforces this for `main`, `develop` and `koop`, also for the owner. The local hook gives the same answer earlier. Install it once per clone, it then covers all worktrees: `install .githooks/pre-push "$(git rev-parse --git-common-dir)/hooks/"`. Do not bypass it with `--no-verify`.
 - **Keep pull requests small and current.** Before merging, run `git fetch origin && git merge origin/develop`, resolve conflicts in your own branch and test again. Merge into `develop` or `main` only when Tom has asked for it.
 - **Clean up only your own work.** Remove your worktree and branch after the merge. Leave those of others alone, even if they look finished.
 - `tests/ci.sh logik` and `tests/ci.sh oberflaeche` run the same tests as GitHub, without opening windows.
-- `.github/rulesets/` holds the branch rules for GitHub. They are not active: GitHub offers them for private repositories only from the Pro plan. After an upgrade, import both files in the repository settings.
+- `.github/rulesets/` holds a copy of the active branch rules. Changing the files does not change the rules on GitHub, that takes `gh api -X PUT repos/Leko1101/SpaceRace-Extreme/rulesets/ID --input FILE`. `main` takes merge commits only. GitHub offers rules only while the repository is public or on the Pro plan.
+- `koop` is a separate game with its own rules in its own `CLAUDE.md`. Its single check is `tests`. A pull request that changes only text does not start it, so start it by hand: `gh workflow run Tests --ref BRANCH`.
 
 ## Reading test results
 
