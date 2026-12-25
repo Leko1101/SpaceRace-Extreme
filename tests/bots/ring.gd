@@ -6,6 +6,10 @@ const Joint = preload("res://scripts/joint.gd")
 const RUND := [["wohnen", 2, 1], ["garten", 1, 1], ["wohnen", 0, 1], ["wohnen", 4, 1], ["bar", 5, 1]]
 const SCHIEF := [["technik", 4, 1], ["wohnen", 4, 2]]
 const TIEF := [["technik", 3, 2], ["wohnen", 3, 3], ["dock", 4, 3]]
+const Controls = preload("res://scripts/controls.gd")
+const Style = preload("res://scripts/style.gd")
+const W = preload("res://scripts/widgets.gd")
+const Result = preload("res://scripts/result.gd")
 const GAST := ["kapsel", "schirm", "tank_m", "luna"]
 const GAESTE := {"type": "dock", "name": "Gäste zum Hotel", "g": 4.0, "money": 900, "wissen": 0, "need": [1980.0, 2, 0.4, ""], "text": "Bringt Gäste ins Hotel"}
 
@@ -214,3 +218,20 @@ func t_ring_flug() -> void:
 		s._step(D)
 	check(r.flight != null, "Kommt nicht am Hotel an: %s" % [s.target_relative("hotel")]); var out := fly([s, r, m, v], Hand.new()); check(out[0] and "g1" in m.done, "Gäste nicht abgeliefert: %s %s" % [out, m.done])
 	print("  angelegt nach %d s Flug, die letzten Meter %d s, noch %d m/s Δv" % [s.t, out[1], s.delta_v()]); s.on_step = Callable(); verdict("RING FLUG")
+
+## Alles bleibt bei 640 px je Person lesbar, und die zweite Rolle hat Tasten auf Tastatur, Controller und Ersatztasten.
+func t_ring_texte() -> void:
+	check(W.para_lines(Ring.ROLE["text"], 640.0 - 148.0) <= 2, "Der Text der Rolle braucht mehr als zwei Zeilen"); check(W.text_width(Ring.ROLE["name"], Style.MEDIUM) <= 640.0 - 148.0, "Name der Rolle zu lang")
+	# Der Ruf in der Werkstatt teilt sich die Zeile mit Taste und "mitmachen"
+	check(W.text_width("Spieler 2 wartet auf dich: %s" % Ring.ROLE["name"], Style.SMALL) <= 640.0 - 240.0, "Ruf zu lang")
+	for k in Ring.ROLE["keys"]:
+		for source in ["keys0", "keys1", "pad"]: check(Controls.names(source, Controls.SHORT[k[0]]).size() >= 1, "Keine Taste für %s auf %s" % [k[0], source])
+	for g in Ring.GOALS.values(): check(W.text_width("Startfenster %s" % g["name"], Style.SMALL) <= 300.0, "Name des Ziels zu lang")
+	# Unfall: groß im Flug, darunter die Erklärung, in der Abrechnung als Überschrift
+	var c := Campaign.new(1); var h := hotel(c, RUND); var a := near(c, GAST, 1.0); var s = a[0]; var r = a[1]; s.impact_speed = 12.3; var why: Array = r.loss(s)
+	check(why.size() == 3 and "12,3" in why[1], "Unfall: %s" % [why]); check(W.text_width(why[0], Style.LARGE) <= 560.0 and W.text_width(why[1], Style.SMALL) <= 560.0 and W.text_width(why[0] + why[2], Style.LARGE) <= 600.0, "Unfall zu lang: %s" % [why])
+	# Die volle Abrechnung, der längste Name steht rechts
+	var uid := ready_module(h); s.flags.merge({"ring_module": uid, "ring_hard": 0.9, "ring_slow": true}); r.moods = {"g1": 0.35}; var rows: Array = r.result(s, a[3]); check(rows.size() == 4, "Abrechnung: %s" % [rows])
+	var room := 640.0 - Result.LEFT - 14.0 - Result.EDGE - 10.0      # die Spalte mit den Beträgen in scripts/result.gd
+	for l in rows: check(W.text_width(l[0], 17) + W.text_width(l[1], 17) <= room, "Zeile zu lang, %d von %d: %s" % [W.text_width(l[0], 17) + W.text_width(l[1], 17), room, l])
+	verdict("RING TEXTE")
