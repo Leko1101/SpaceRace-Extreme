@@ -19,16 +19,16 @@ const LOWER := 11.0                  # und vom Ellbogen zum Greifer
 const SHOULDER := Vector2(0.1, 3.0)  # Anschläge der Schulter im Bogenmaß, 0 zeigt nach rechts
 const ELBOW := Vector2(-2.8, -0.15)  # und des Ellbogens, 0 heißt gestreckt
 const PARKED := Vector2(2.8, -2.75)  # zusammengefaltet neben dem Platz
-const FAST := 0.24                   # Tempo eines Gelenks in rad/s
-const FINE := 0.045                  # mit gehaltener Taste
-const LOADED := 0.45                 # so viel davon bleibt mit einem Modul am Greifer
+const FAST := 0.3                    # Tempo eines Gelenks in rad/s
+const FINE := 0.06                   # mit gehaltener Taste
+const LOADED := 0.35                 # so viel davon bleibt mit einem Modul am Greifer
 const INERTIA := 0.45                # so schnell ändert ein Gelenk sein Tempo, in rad/s²
-const CATCH := 1.2                   # so nah muss der Greifer dem Griff sein, in Metern
+const CATCH := 1.0                   # so nah muss der Greifer dem Griff sein, in Metern
 const TOUCH := 0.5                   # ab hier berührt er ihn auch offen
-const GENTLE := 1.0                  # schneller stößt er das Modul weg, in m/s
+const GENTLE := 0.8                  # schneller stößt er das Modul weg, in m/s
 const OPEN := 2.5                    # so lange braucht er, bis er wieder offen ist, in Sekunden
 const FIRM := 1.0                    # so lange nach dem Zugreifen öffnet ihn kein zweiter Druck, in Sekunden
-const PULL := 0.5                    # so stark zieht er höchstens, in m/s²
+const PULL := 0.3                    # so stark zieht er höchstens, in m/s²: kaum mehr, als die Düsen bei vollem Schub schaffen
 const SLIP := 2.2                    # so weit gibt er nach, dann rutscht das Modul ab, in Metern
 
 var joint
