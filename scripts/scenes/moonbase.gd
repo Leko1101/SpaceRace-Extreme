@@ -10,6 +10,7 @@ const Bodies = preload("res://scripts/bodies.gd")
 const Messages = preload("res://scripts/messages.gd")
 const Views = preload("res://scripts/views/index.gd")
 const Craft = preload("res://scripts/craft.gd")
+const Decor = preload("res://scripts/decor.gd")
 const W = preload("res://scripts/widgets.gd")
 
 const FLAT := 22.0                  # halbe Breite des ebenen Landeplatzes
@@ -258,6 +259,7 @@ func _draw_base(cam: Array) -> void:
 		flight.draw_set_transform(spot.call(m), 0.0, Vector2.ONE * s)
 		look.module(flight, m["type"], Craft.PAINT[m["color"]], lit)
 		flight.draw_set_transform(Vector2.ZERO)
+		Decor.draw(flight, Decor.field(spot.call(m), s), m, 0.0, lit)
 		if busy.has(m["uid"]) and lit:
 			_lamp(spot.call(m) + Vector2(2.4, 2.4) * s, s, Craft.LAMP)
 
