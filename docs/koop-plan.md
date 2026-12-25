@@ -1,6 +1,6 @@
 # Plan der Koop-Version
 
-Die Aufgaben dazu stehen als Issues auf GitHub, die [Übersicht](https://github.com/Leko1101/SpaceRace-Extreme/issues/89) ist angeheftet. Diese Datei sagt, was entstehen soll und warum. Die Issues sagen, wer was in welcher Reihenfolge baut.
+Die Aufgaben dazu stehen als Issues auf GitHub, die [Übersicht](https://github.com/Leko1101/SpaceRace-Extreme/issues/89) ist angeheftet. Diese Datei sagt, was entstehen soll und warum. Die Issues sagen, wer was in welcher Reihenfolge baut. Wie man eine Aufgabe nimmt, abgibt und durchsieht, steht in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Die Idee
 

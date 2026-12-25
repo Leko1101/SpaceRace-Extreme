@@ -1,0 +1,30 @@
+name: Issues
+
+# Nach dem Zusammenführen: Issue schließen, wartende Issues freigeben, Übersicht neu schreiben.
+# GitHub schließt Issues von selbst nur beim Standard-Branch, und das ist koop nicht.
+on:
+  pull_request:
+    types: [closed]
+    branches: [koop]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+# Zwei Läufe zur selben Zeit würden sich die Übersicht gegenseitig überschreiben.
+concurrency:
+  group: issues
+
+jobs:
+  done:
+    if: github.event.pull_request.merged
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: koop
+      - run: python3 tools/issues.py done ${{ github.event.pull_request.number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
