@@ -98,8 +98,9 @@ func level(id: String) -> int:
 	return team.level(id)
 
 
+## Darf das Teil in eine Rakete? Mit Prototypen auch manches, was noch nicht erforscht ist, siehe launch_problem().
 func has_part(id: String) -> bool:
-	return team.has_part(id)
+	return team.has_part(id) or level("prototyp") > 0 and Parts.is_prototype(id)
 
 
 func owns(base: String) -> bool:
@@ -136,6 +137,9 @@ func launch_problem() -> String:
 	for id in stack:
 		if not has_part(id):
 			return "%s ist noch nicht erforscht" % Parts.part(id)["name"]
+	var fresh := stack.filter(func(id: String) -> bool: return not team.has_part(id))
+	if fresh.size() > 1:
+		return "Nur ein Prototyp je Rakete: %s oder %s" % [Parts.part(fresh[0])["name"], Parts.part(fresh[1])["name"]] if fresh[0] != fresh[1] else "Nur ein Prototyp je Rakete, nicht zweimal %s" % Parts.part(fresh[0])["name"]
 	var cargo := modules_aboard()
 	if cargo.size() > 1:
 		return "Nur ein Modul je Flug"
@@ -190,6 +194,54 @@ func settle_flight(alt: float, flags: Dictionary) -> Array:
 			milestones[m["id"]] = true
 			add_money(m["money"])
 			lines.append(["Erstmals: " + m["name"], "+%d €" % m["money"]])
+	return lines + _branch_gains(flags)
+
+
+# --- Forschung in den Zweigen der Richtungen ------------------------------------------------
+
+## Richtungen, in denen ihr schon ein Projekt begonnen habt. Folgt aus den Projekten und steht deshalb nicht eigens im Spielstand.
+func branches() -> Array:
+	var out: Array = []
+	for p in team.projects.values():
+		for kind in p.finished.map(func(f: Array) -> String: return f[0]) + [p.kind, p.project.get("kind", "")]:
+			if kind != "" and not kind in out:
+				out.append(kind)
+	return out
+
+
+## Warum diese Forschung noch gesperrt ist. Leerer Text heißt: Ihr könnt sie kaufen, wenn das Konto reicht.
+func research_problem(r: Dictionary) -> String:
+	if r.has("branch") and not r["branch"] in branches():
+		return "Erst mit einem Projekt der Richtung %s" % r["branch"].capitalize()
+	if r.has("after") and level(r["after"]) == 0:
+		return "Erst %s erforschen" % Parts.research(r["after"])["name"]
+	return ""
+
+
+## Dieselbe Forschung zu dem, was sie euch kostet, für campaign.price() und campaign.buy(): Eigenbau tauscht bei Teilen Geld gegen Wissen.
+func offer(r: Dictionary) -> Dictionary:
+	if level("eigenbau") == 0 or not r.get("part", false):
+		return r
+	return r.merged({"costs": r["costs"].map(func(c: Array) -> Array: return [int(c[0] * Parts.OWN_MONEY), ceili(c[1] * Parts.OWN_SCIENCE)])}, true)
+
+
+## Was die Zweige nach einem Flug bringen: Bauteile und Unterricht. flags sind die des Schiffs.
+func _branch_gains(flags: Dictionary) -> Array:
+	var lines: Array = []
+	if level("serienbau") > 0 and (flags.has("dock_module") or flags.has("module_down")):
+		var pile: Dictionary = team.base.goods if flags.has("module_down") else team.goods
+		pile["bauteile"] += Parts.SERIES
+		lines.append(["Serienbau", "+%d Bauteil" % Parts.SERIES])
+	# dock_netz gibt es nur mit Fracht, ein Modul setzt es nicht
+	if level("container") > 0 and flags.has("dock_netz"):
+		team.goods["bauteile"] += Parts.CONTAINER
+		lines.append(["Container", "+%d Bauteile" % Parts.CONTAINER])
+	if level("bordschule") > 0 and flags.has("dock_station"):
+		var pupils := team.crew.members.filter(func(id: String) -> bool: return team.crew.jobs[id] != "" and not team.crew.jobs[id].begins_with("flug"))
+		for id in pupils:
+			team.crew.xp[id]["modul"] += 1
+		if not pupils.is_empty():
+			lines.append(["Bordschule", "1 Person lernt dazu" if pupils.size() == 1 else "%d Leute lernen dazu" % pupils.size()])
 	return lines
 
 

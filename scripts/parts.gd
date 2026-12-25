@@ -5,6 +5,7 @@ extends RefCounted
 const PARTS := {
 	"kapsel": {"name": "Kapsel", "kind": "capsule", "mass": 0.8, "h": 1.6, "w": 1.2},
 	"kapsel_l": {"name": "Große Kapsel", "kind": "capsule", "mass": 1.6, "h": 2.2, "w": 1.7, "seats": 2},
+	"kapsel_xl": {"name": "Reisekapsel", "kind": "capsule", "base": "kapsel_l", "mass": 2.4, "h": 2.2, "w": 1.7, "seats": 5, "luck": 0.2},   # sieht aus wie die Große Kapsel und zählt überall als solche
 	"sonde": {"name": "Sonde", "kind": "capsule", "mass": 0.3, "h": 0.8, "w": 1.0},
 	"tank_s": {"name": "Tank S", "kind": "tank", "mass": 0.07, "fuel": 0.5, "h": 1.0, "w": 1.2},
 	"tank_m": {"name": "Tank M", "kind": "tank", "mass": 0.18, "fuel": 1.5, "h": 2.6, "w": 1.2},
@@ -32,6 +33,7 @@ const PARTS := {
 const INFO := {
 	"kapsel": "Mit Besatzung: nötig für Rückkehraufträge, Touristen und die Mondlandung.",
 	"kapsel_l": "Zwei freie Plätze: nötig für Rettungen, Touristen zahlen 50 % mehr.",
+	"kapsel_xl": "Fünf freie Plätze: Zahlende Gäste fliegen immer mit, jeder Auftrag bringt 20 % mehr Geld. Schwer.",
 	"hitzeschild": "Lässt nur 30 % der Hitze durch. Nötig für die Rückkehr vom Mond, gut bei schweren Rückflügen.",
 	"greifarm": "Holt Bergungsgut vom Wrack (120 km). Heil zur Erde bringen, gern auch mit einer Sonde.",
 	"sonde": "Leicht, aber unbemannt: keine Rückkehraufträge, keine Touristen, keine große Mondlandung.",
@@ -65,7 +67,7 @@ const PALETTE := [
 	["Tanks", ["tank_s", "tank_m", "tank_l", "tank_xl", "seitentank"]],
 	["Triebwerke und Düsen", ["funke", "wespe", "merkur", "luna", "titan", "duesen"]],
 	["Aufbau", ["trenner", "booster", "beine", "schirm", "hitzeschild", "greifarm"]],
-	["Kopf und Nutzlast", ["kapsel", "kapsel_l", "sonde", "messgeraet", "satellit", "fracht"]],
+	["Kopf und Nutzlast", ["kapsel", "kapsel_l", "sonde", "messgeraet", "satellit", "fracht", "kapsel_xl"]],
 ]
 
 const START_PARTS := ["kapsel", "tank_s", "funke", "messgeraet"]
@@ -73,6 +75,8 @@ const PAD_LIMIT: Array[float] = [2.0, 5.0, 12.0, 30.0]
 
 ## Forschung: "part" schaltet ein Teil frei, sonst ist es ein Upgrade.
 ## costs: je Stufe [Geld, Wissen].
+## branch: gehört zum Zweig dieser Richtung und bleibt gesperrt, bis ein Projekt der Richtung beginnt. after: braucht zuerst diese Forschung.
+## Zweige stehen immer am Ende und ohne "part", sonst verschenkt ein fertiges Projekt sie als günstigste Teileforschung.
 const RESEARCH := [
 	{"id": "schirm", "name": "Fallschirm", "part": true, "costs": [[80, 0]], "desc": "Für Rückkehraufträge: sanft zurück zur Erde."},
 	{"id": "rampe", "name": "Startrampe", "costs": [[150, 0], [2000, 25], [8000, 70]], "desc": "Erlaubt schwerere Raketen: 5 t, 12 t, 30 t."},
@@ -99,7 +103,19 @@ const RESEARCH := [
 	{"id": "luna", "name": "Triebwerk Luna", "part": true, "costs": [[8500, 120]], "desc": "Sehr sparsam im Vakuum, schwach in der Luft."},
 	{"id": "tank_xl", "name": "Tank XL", "part": true, "costs": [[5000, 60]], "desc": "10 t Treibstoff für schwere Raketen."},
 	{"id": "titan", "name": "Triebwerk Titan", "part": true, "costs": [[8500, 80]], "desc": "350 kN für richtig große Raketen."},
+	{"id": "prototyp", "branch": "forschung", "name": "Prototypen", "costs": [[1200, 40]], "desc": "Jede Rakete darf ein Teil tragen, das ihr noch nicht erforscht habt. Nur Landebeine und Luna nicht."},
+	{"id": "eigenbau", "branch": "forschung", "name": "Eigenbau", "costs": [[900, 30]], "desc": "Teile kosten im Labor 30 % weniger Geld, aber 50 % mehr Wissen."},
+	{"id": "serienbau", "branch": "industrie", "name": "Serienbau", "costs": [[1000, 25]], "desc": "Jedes Modul, das ihr selbst abliefert, bringt dort 1 Bauteil zurück. Aus Bauteilen entstehen Module ohne Flug."},
+	{"id": "container", "branch": "industrie", "name": "Container", "costs": [[1400, 30]], "desc": "Jede Fracht zur Station bringt 4 statt 2 Bauteile, zum Bauen oder Verkaufen."},
+	{"id": "bordschule", "branch": "menschen", "name": "Bordschule", "costs": [[900, 25]], "desc": "Wer an der Station andockt, bringt allen in den Modulen so viel bei wie eine ganze Arbeitswoche."},
+	{"id": "kapsel_xl", "branch": "menschen", "after": "kapsel_l", "name": "Reisekapsel", "costs": [[2200, 40]], "desc": "Fünf Plätze für zahlende Gäste: 20 % mehr Geld aus jedem Auftrag. Wiegt 2,4 t, dreimal so viel wie die Kapsel."},
 ]
+## Diese Teile gibt es nie als Prototyp, sonst wäre der Mond zu früh erreicht.
+const NO_PROTOTYPE := ["beine", "luna"]
+const OWN_MONEY := 0.7              # so viel kosten Teile mit Eigenbau
+const OWN_SCIENCE := 1.5
+const SERIES := 1                   # so viele Bauteile bringt ein abgeliefertes Modul mit Serienbau zurück
+const CONTAINER := 2                # so viele Bauteile mehr stecken mit Container in einer Fracht
 
 ## Erste Male: bekommt das Team einmal, egal wer fliegt.
 const MILESTONES := [
@@ -140,6 +156,19 @@ static func part(id: String) -> Dictionary:
 ## Grundtyp, bei Spezialteilen also das Teil, auf dem sie beruhen.
 static func base_of(id: String) -> String:
 	return part(id).get("base", id)
+
+
+## Der Eintrag einer Forschung, {} wenn es sie nicht gibt.
+static func research(id: String) -> Dictionary:
+	for r in RESEARCH:
+		if r["id"] == id:
+			return r
+	return {}
+
+
+## Darf dieses Teil unerforscht als Prototyp mitfliegen? Teile aus den Zweigen der Richtungen nie.
+static func is_prototype(id: String) -> bool:
+	return research(id).get("part", false) and not id in NO_PROTOTYPE
 
 
 static func new_segment() -> Dictionary:
