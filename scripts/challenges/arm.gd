@@ -14,19 +14,20 @@ const ROLE := {"id": "arm", "name": "Greifarm", "text": "Fangt den goldenen Grif
 	"keys": [["turn", "Schulter"], ["thr", "strecken, beugen"], ["payload", "Greifer"], ["hold", "halten: feinfühlig"]]}
 
 const BASE := Vector2(-4.0, 0.0)     # hier sitzt der Arm, links neben dem Platz
-const UPPER := 8.5                   # Länge von der Schulter zum Ellbogen
-const LOWER := 8.0                   # und vom Ellbogen zum Greifer
+const UPPER := 12.0                  # Länge von der Schulter zum Ellbogen
+const LOWER := 11.0                  # und vom Ellbogen zum Greifer
 const SHOULDER := Vector2(0.1, 3.0)  # Anschläge der Schulter im Bogenmaß, 0 zeigt nach rechts
-const ELBOW := Vector2(-2.7, -0.15)  # und des Ellbogens, 0 heißt gestreckt
-const PARKED := Vector2(2.8, -2.6)   # zusammengefaltet neben dem Platz
-const FAST := 0.3                    # Tempo eines Gelenks in rad/s
-const FINE := 0.09                   # mit gehaltener Taste
-const LOADED := 0.35                 # so viel davon bleibt mit einem Modul am Greifer
+const ELBOW := Vector2(-2.8, -0.15)  # und des Ellbogens, 0 heißt gestreckt
+const PARKED := Vector2(2.8, -2.75)  # zusammengefaltet neben dem Platz
+const FAST := 0.24                   # Tempo eines Gelenks in rad/s
+const FINE := 0.045                  # mit gehaltener Taste
+const LOADED := 0.45                 # so viel davon bleibt mit einem Modul am Greifer
 const INERTIA := 0.45                # so schnell ändert ein Gelenk sein Tempo, in rad/s²
-const CATCH := 1.0                   # so nah muss der Greifer dem Griff sein, in Metern
+const CATCH := 1.2                   # so nah muss der Greifer dem Griff sein, in Metern
 const TOUCH := 0.5                   # ab hier berührt er ihn auch offen
-const GENTLE := 0.8                  # schneller stößt er das Modul weg, in m/s
+const GENTLE := 1.0                  # schneller stößt er das Modul weg, in m/s
 const OPEN := 2.5                    # so lange braucht er, bis er wieder offen ist, in Sekunden
+const FIRM := 1.0                    # so lange nach dem Zugreifen öffnet ihn kein zweiter Druck, in Sekunden
 const PULL := 0.5                    # so stark zieht er höchstens, in m/s²
 const SLIP := 2.2                    # so weit gibt er nach, dann rutscht das Modul ab, in Metern
 
@@ -37,15 +38,24 @@ var shoulder := PARKED.x
 var elbow := PARKED.y
 var speed := Vector2.ZERO            # Tempo beider Gelenke in rad/s
 var grip := false                    # das Modul hängt am Greifer
-var shut := 0.0                      # so lange ist er nach einem Fehlgriff noch zu
+var shut := 0.0                      # so lange zählt kein Druck: nach einem Fehlgriff geht er erst wieder auf
 var touched := false                 # jeder Stoß zählt einmal
 var misses := 0
 
 
-## Der Anflug mit einem großen Modul: derselbe wie immer, nur träger.
+## Der Anflug mit einem großen Modul: dieselben Regeln, aber das Schiff ist schwer. Dicht vor der Station wirft das breite Modul den
+## Strahl der Düsen zurück: Seitlich schieben dreht das Schiff mit, und die Lageregelung bremst eine Drehung kaum noch.
+## Wer allein andockt, muss dort durch, und das Modul muss genauer sitzen als ein kleines. Zu zweit bleibt das Schiff davor
+## stehen: Der Arm führt das Modul, dann gelten die gewohnten Grenzen.
 class Load extends "res://scripts/docking.gd":
 	const WEAK := 0.5                # so viel Schub bleibt
-	const LAZY := 0.4                # so viel Drehkraft bleibt, auch zum Abbremsen
+	const LAZY := 0.5                # so viel Drehkraft bleibt
+	const CALM := 0.1                # so viel davon hat die Lageregelung, wenn niemand lenkt
+	const NOD := 0.25                # so stark dreht seitliches Schieben mit, in rad/s²
+	const SWIRL := Vector2(7.0, 12.0)# voll zu spüren und noch gar nicht zu spüren, in Metern vor dem Platz
+	const OFF := 0.6                 # ohne Arm: so nah muss die Modulkante dem Platz kommen, in Metern
+	const SLOW := 0.5                # höchstens so schnell, in m/s
+	const TILT := 5.0                # höchstens so schief, in Grad
 	var held := false                # am Greifer dreht sich das Modul mit der Station
 
 	func _init(from: Docking) -> void:
@@ -62,9 +72,27 @@ class Load extends "res://scripts/docking.gd":
 		follow = follow or held
 		super.step(dt, forward * WEAK, side * WEAK, rot)
 		follow = wish
-		var lag := (om - before) * (1.0 - LAZY)
-		om -= lag
-		ang = wrapf(ang - lag * dt, -PI, PI)
+		if held or crashed:
+			return
+		if docked and not neat():
+			docked = false
+			_collide()
+		if docked or crashed:
+			return
+		var rough := swirl()
+		var hold := LAZY if absf(rot) > 0.05 else lerpf(LAZY, CALM, rough)
+		var less := (before - om) * (1.0 - hold) + side * NOD * rough * dt
+		om += less
+		ang = wrapf(ang + less * dt, -PI, PI)
+
+	## Sitzt das Modul so genau, dass es ohne Arm einrastet?
+	func neat() -> bool:
+		var r := reading()
+		return r["far"] <= OFF and r["speed"] <= SLOW and absf(r["tilt"]) <= TILT
+
+	## Wie stark die Station den Strahl gerade zurückwirft, 0 bis 1.
+	func swirl() -> float:
+		return 1.0 - smoothstep(SWIRL.x, SWIRL.y, tip().distance_to(port_now()))
 
 	## Der Griff sitzt mitten auf dem Modul.
 	func handle() -> Vector2:
@@ -152,7 +180,7 @@ func assist(s, hand: Dictionary, dt: float) -> void:
 	var rush := tip_speed() - d.handle_speed()
 	if grip:
 		d.shove((gap * 1.5 + rush * 2.0).limit_length(PULL) * dt)
-		if hand["payload"] or gap.length() > SLIP:
+		if hand["payload"] and shut <= 0.0 or gap.length() > SLIP:
 			_let_go(s, OPEN)
 			s.events.append("arm_ab")
 		return
@@ -161,6 +189,7 @@ func assist(s, hand: Dictionary, dt: float) -> void:
 	var close: bool = hand["payload"] and shut <= 0.0
 	if close and gap.length() <= CATCH and rush.length() <= GENTLE:
 		grip = true
+		shut = FIRM
 		d.held = true
 		s.events.append("arm_fest")
 		return

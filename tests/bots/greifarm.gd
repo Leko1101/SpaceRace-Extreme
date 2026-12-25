@@ -58,18 +58,20 @@ func ship_at(c: Campaign, j, uid: String, from := 1.6, player := 0) -> Array:
 func fly(s, h: Hand, wait := 0.0, held := false) -> void:
 	var d: Docking = s.docking
 	if h.due(D):
-		var out := d.normal.rotated(d.turn); var here := Vector2(d.x, d.y) + h.off * minf(1.0, Vector2(d.x, d.y).distance_to(d.port_now()) * 0.04); var r := d.reading(); var tilt: float = r["tilt"] + h.off.x * 3.0
+		var out := d.normal.rotated(d.turn); var here := Vector2(d.x, d.y) + h.off * clampf(Vector2(d.x, d.y).distance_to(d.port_now()) * 0.04, 0.6, 1.0); var r := d.reading(); var tilt: float = r["tilt"] + h.off.x * 3.0
 		var half := d.length * 0.5; var goal := d.port_now() + out * (half + 0.3); var side := (d.tip() - d.port_now()).dot(out.orthogonal()); var lined: bool = absf(side) < 0.7 and absf(tilt) < 6.0
 		if wait > 0.0: goal = d.port_now() + out * (half + wait)
 		elif not lined: goal = d.port_now() + out * (half + 9.0)
 		var round_it := angle_difference(here.angle(), goal.angle())
 		if absf(round_it) > 0.6: goal = Vector2.from_angle(here.angle() + signf(round_it) * 0.5) * 45.0
-		var gap := goal - here; var limit := 0.7 if lined and wait == 0.0 else clampf(gap.length() * 0.1, 0.4, 3.0)
-		var want := gap.limit_length(1.0) * minf(limit, gap.length() * 0.3) + Vector2(-d.spin * here.y, d.spin * here.x); var push := want - Vector2(d.vx, d.vy)
-		var nose := Vector2.from_angle(d.ang); var level: bool = absf(tilt) < (3.0 if not h.keys else 5.0) and absf(d.om - d.spin) < 0.06
-		var turn := deg_to_rad(tilt) * 1.5 + (d.om - d.spin) * 3.5; if h.keys: turn *= 3.0
+		var gap := goal - here; var limit := (0.35 if d is Arm.Load else 0.7) if lined and wait == 0.0 else clampf(gap.length() * 0.1, 0.4, 3.0)
+		var want := gap.limit_length(1.0) * minf(limit, gap.length() * 0.3 + (0.12 if lined and wait == 0.0 else 0.0)) + Vector2(-d.spin * here.y, d.spin * here.x); var push := want - Vector2(d.vx, d.vy)
+		var nose := Vector2.from_angle(d.ang); var gain := 4.0; var level: bool = absf(tilt) < (3.0 if not h.keys else 5.0) and absf(d.om - d.spin) < 0.06
+		var turn := deg_to_rad(tilt) * 1.5 + (d.om - d.spin) * 3.5
+		# Mit Tasten: kurz antippen und die Lageregelung machen lassen, nur gegen eine schnelle Drehung gegenlenken
+		if h.keys: turn = signf(d.om - d.spin) if absf(d.om - d.spin) > 0.15 else (signf(tilt) if absf(tilt) > 4.5 and absf(d.om - d.spin) < 0.06 else 0.0)
 		if held: push = Vector2.ZERO; level = false; turn = turn if absf(tilt) > 4.0 else 0.0
-		h.send({"thr": h.press(push.dot(nose) * 4.0), "strafe": level, "turn": h.press(push.dot(nose.orthogonal()) * 4.0 if level else turn)})
+		h.send({"thr": h.press(push.dot(nose) * gain), "strafe": level, "turn": h.press(push.dot(nose.orthogonal()) * gain if level else turn)})
 	d.follow = true
 	s.throttle_input = h.now.get("thr", 0.0); s.turn_input = h.now.get("turn", 0.0); s.strafe = h.now.get("strafe", false)
 
@@ -78,14 +80,14 @@ func grab(j, a, s, h: Hand) -> void:
 	var d = s.docking
 	if h.due(D):
 		var goal: Vector2 = Vector2(0.0, 3.0) if a.grip else d.handle() + h.off * 0.7
-		if not a.grip and (goal - a.BASE).length() > a.span(): goal = Vector2(0.0, 10.0)
+		if not a.grip and (goal - a.BASE).length() > a.span(): goal = Vector2(0.0, 15.0)
 		var gap: Vector2 = goal - a.tip(); var fine: bool = a.grip or gap.length() < 3.0
 		if a.grip: fine = false
-		var want: Vector2 = gap.limit_length(1.0) * minf(gap.length() * 0.6, 0.6 if a.grip else 2.5) + (Vector2.ZERO if a.grip else d.handle_speed())
+		var want: Vector2 = gap.limit_length(1.0) * minf(gap.length() * (0.6 if a.grip else 0.4), 0.6 if a.grip else 2.5) + (Vector2.ZERO if a.grip else d.handle_speed())
 		# Welche Gelenkbewegung schiebt den Greifer dorthin?
 		var p: Vector2 = a.tip() - a.BASE; var q: Vector2 = a.tip() - a.knee(); var m := Transform2D(Vector2(-p.y, p.x), Vector2(-q.y, q.x), Vector2.ZERO)
 		var turn: Vector2 = m.affine_inverse() * want; var top: float = (a.FINE if fine else a.FAST) * (a.LOADED if a.grip else 1.0)
-		var r: Dictionary = a.reading(d); var near: bool = (a.tip() - d.handle() - h.off * 0.7).length() < 0.8 and r["rush"] < 0.6
+		var r: Dictionary = a.reading(d); var near: bool = (a.tip() - d.handle() - h.off * 0.7).length() < 0.9 and r["rush"] < 0.85
 		h.send({"turn": h.press(-turn.x / top), "thr": h.press(turn.y / top), "hold": fine, "grab": near and not a.grip and a.shut <= 0.0})
 	j.take(h.now.get("turn", 0.0), h.now.get("thr", 0.0), h.now.get("hold", false), h.now.get("grab", false)); h.now["grab"] = false
 
@@ -93,26 +95,29 @@ func grab(j, a, s, h: Hand) -> void:
 func approach(c: Campaign, uid: String, helped: bool, neat: bool, number: int, spin := 0.0) -> Array:
 	var j := Joint.new(); var a := ship_at(c, j, uid, [1.6, 0.0, 3.1, -1.6][number % 4]); var s: Ship = a[0]; var arm = a[1]; check(s.docking != null, "Kein Anflug"); s.docking.x += 0.0
 	var ask := s.berth; s.berth = func(id: String) -> Dictionary: return ask.call(id).merged({"spin": spin}, true)
-	var one := Hand.new(neat, number * 2 + 1); var two := Hand.new(neat, number * 2 + 2); var t := 0.0; var bumps := 0; var seen: Array = [-1.0, -1.0]
-	if helped: check(j.accept(1), "Kein Ruf")
+	var one := Hand.new(neat, number * 2 + 1); var two := Hand.new(neat, number * 2 + 2); var t := 0.0; var bumps := 0; var seen: Array = [-1.0, -1.0]      # nah dran, gegriffen
 	while s.docking != null and s.outcome == "" and t < 400.0:
-		fly(s, one, 7.0 if helped and not arm.grip else 0.0, arm.grip)
-		if helped: grab(j, arm, s, two)
+		fly(s, one, 13.0 if helped and not arm.grip else 0.0, arm.grip)
+		if helped and t > 8.0 and j.calls(1): j.accept(1)      # so lange braucht jemand, um in der Werkstatt anzunehmen
+		if j.helps(1): grab(j, arm, s, two)
+		if OS.has_environment("SPUR2") and helped and int(t * 60) % 180 == 0: print("      %.0f s arm %.2f %.2f v %s tip %s griff %s zu %.1f hand %s joint %s" % [t, arm.shoulder, arm.elbow, arm.speed, arm.tip(), s.docking.handle(), arm.shut, two.now, j.state])
+		if seen[0] < 0.0 and s.docking.reading()["far"] < 20.0: seen[0] = t
 		s.update(D); t += D; bumps += s.events.count("dock_bump")
 		if s.events.has("arm_fest"): seen[1] = t
 		s.events.clear()
-	if OS.has_environment("SPUR"): print("    ", uid, " hilfe ", helped, " ", number, " ", s.outcome, " ", s.flags.keys(), " ", snappedf(t, 0.1), " griff ", seen[1], " daneben ", arm.misses, " rempler ", bumps, " ", s.docking.reading() if s.docking != null else {})
-	return [s.flags.has("dock_module"), t, s.outcome == "crash", arm.misses, bumps, j.note]
+	if OS.has_environment("SPUR"): print("    ", uid, " hilfe ", helped, " ", number, " ", s.outcome, " ", s.flags.keys(), " ", snappedf(t, 0.1), " griff ", seen[1], " daneben ", arm.misses, " rempler ", bumps, " ", s.docking.reading() if s.docking != null else "")
+	return [s.flags.has("dock_module"), t, s.outcome == "crash", arm.misses, bumps, t - seen[0]]
 
 func series(c: Campaign, uid: String, helped: bool, neat: bool, n := 12) -> Dictionary:
-	var ok := 0; var crash := 0; var times: Array = []; var bumps := 0; var misses := 0
+	var ok := 0; var crash := 0; var times: Array = []; var bumps := 0; var misses := 0; var last: Array = []
 	for i in n:
-		var r := approach(c, uid, helped, neat, i, [0.0, 0.4, -0.8][i % 3]); ok += int(r[0]); crash += int(r[2]); bumps += r[4]; misses += r[3]; times.append(r[1] if r[0] else 400.0)
-	times.sort(); var out := {"ok": ok, "crash": crash, "zeit": int(times[n / 2]), "rempler": bumps, "daneben": misses}
-	print("  %-5s %-8s %-10s angedockt %d von %d, gerammt %d, Mitte %d s, längstens %d s, Rempler %d, Fehlgriffe %d" % ["klein" if uid == "m5" else "groß", "zu zweit" if helped else "allein", "ordentlich" if neat else "ungenau", ok, n, crash, out["zeit"], int(times[-1]), bumps, misses]); return out
+		var r := approach(c, uid, helped, neat, i, [0.0, 0.4, -0.8][i % 3]); ok += int(r[0]); crash += int(r[2]); bumps += r[4]; misses += r[3]; times.append(r[1] if r[0] else 400.0); last.append(r[5] if r[0] else 400.0)
+	times.sort(); last.sort(); var out := {"nah": int(last[n / 2]), "ok": ok, "crash": crash, "zeit": int(times[n / 2]), "rempler": bumps, "daneben": misses}
+	print("  %-5s %-8s %-10s angedockt %d von %d, gerammt %d, Mitte %d s, längstens %d s, letzte 20 m %d s (%d bis %d), Rempler %d, Fehlgriffe %d" % ["klein" if uid == "m5" else "groß", "zu zweit" if helped else "allein", "ordentlich" if neat else "ungenau", ok, n, crash, out["zeit"], int(times[-1]), out["nah"], int(last[0]), int(last[-1]), bumps, misses]); return out
 
 func t_greifarm() -> void:
 	var c := with_station()
+	if OS.has_environment("NUR"): approach(c, "m4", true, false, int(OS.get_environment("NUR")), [0.0, 0.4, -0.8][int(OS.get_environment("NUR")) % 3]); verdict("GREIFARM"); return
 	for neat in [true, false]:
 		series(c, "m5", false, neat); series(c, "m4", false, neat); series(c, "m4", true, neat)
 	verdict("GREIFARM")
