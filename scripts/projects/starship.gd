@@ -71,11 +71,11 @@ const STAGES := {
 }
 ## Richtung -> Stufe -> Güte je Teil. Die Summen sind in jeder Richtung gleich, tests/bots/sternenschiff.gd prüft das.
 const NEED := {
-	"forschung": {2: {"rumpf": 3, "antrieb": 5, "energie": 4, "passagiere": 2}, 3: {"rumpf": 5, "antrieb": 8, "energie": 6, "passagiere": 4}},
-	"industrie": {2: {"rumpf": 5, "antrieb": 3, "energie": 4, "passagiere": 2}, 3: {"rumpf": 8, "antrieb": 5, "energie": 6, "passagiere": 4}},
-	"menschen": {2: {"rumpf": 3, "antrieb": 2, "energie": 4, "passagiere": 5}, 3: {"rumpf": 5, "antrieb": 4, "energie": 6, "passagiere": 8}},
+	"forschung": {2: {"rumpf": 3, "antrieb": 5, "energie": 4, "passagiere": 2}, 3: {"rumpf": 6, "antrieb": 8, "energie": 6, "passagiere": 4}},
+	"industrie": {2: {"rumpf": 5, "antrieb": 3, "energie": 4, "passagiere": 2}, 3: {"rumpf": 8, "antrieb": 6, "energie": 6, "passagiere": 4}},
+	"menschen": {2: {"rumpf": 3, "antrieb": 2, "energie": 4, "passagiere": 5}, 3: {"rumpf": 6, "antrieb": 4, "energie": 6, "passagiere": 8}},
 }
-const SUPPLY := {1: 0, 2: 1, 3: 3}  # so viel muss von jeder Ware an Bord sein
+const SUPPLY := {1: 0, 2: 1, 3: 2}  # so viel muss von jeder Ware an Bord sein
 
 var loads := {"rumpf": 0, "antrieb": 0, "energie": 0, "passagiere": 0}     # so oft wurde jedes Teil mit Waren verbessert
 var bonus := {"rumpf": 0, "antrieb": 0, "energie": 0, "passagiere": 0}     # aus Zwickmühle und Startflug, darf auch negativ sein
