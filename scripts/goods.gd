@@ -49,9 +49,9 @@ static func take(pile: Dictionary, limit: int) -> Dictionary:
 	return out
 
 
-## „3 Bauteile, 1 Schmuck“, leer ohne Waren.
-static func text(what: Dictionary) -> String:
-	return ", ".join(what.keys().filter(func(g: String) -> bool: return what[g] > 0).map(func(g: String) -> String: return "%d %s" % [what[g], LIST[g]["name"]]))
+## „3 Bauteile, 1 Schmuck“, leer ohne Waren. Mit chains aus production/index.gd heißen sie so, wie eure Projekte sie gerade machen.
+static func text(what: Dictionary, chains := {}) -> String:
+	return ", ".join(what.keys().filter(func(g: String) -> bool: return what[g] > 0).map(func(g: String) -> String: return "%d %s" % [what[g], chains.get(g, LIST[g])["name"]]))
 
 
 ## Mit Waren handelt ihr, sobald es eine Mondbasis gibt oder etwas auf Lager liegt.
@@ -102,15 +102,16 @@ static func load_ship(c, player: int, room: int, tank: bool) -> Dictionary:
 
 ## Waren sind auf der Erde oder an der Station angekommen. Gibt die Meldung zurück.
 static func bring_home(c, player: int, what: Dictionary) -> String:
+	var said := text(what, Production.chains(c))
 	put(c.team.goods, what)
 	c.aloft[player].erase("goods")
 	c.team.base.pickups += 1
-	c.week_log.append([player, "Waren geholt: %s" % text(what)])
-	c.news.append([1 - player, "Spieler %d bringt vom Mond: %s" % [player + 1, text(what)]])
+	c.week_log.append([player, "Waren geholt: %s" % said])
+	c.news.append([1 - player, "Spieler %d bringt vom Mond: %s" % [player + 1, said]])
 	if c.team.base.pickups == PICKUPS:
 		c.news.append([-1, "Zweimal Waren geholt: Ab jetzt kann eine Mondfähre fliegen, ihr richtet sie im Basislager ein"])
 	c.log_events.append(["pickup", player, {"goods": what, "week": c.week}])
-	return "Abgeliefert: %s" % text(what)
+	return "Abgeliefert: %s" % said
 
 
 ## Die Waren stehen noch auf dem Mond, etwa weil der Flug dort endete.
@@ -143,4 +144,4 @@ static func ferry(c, lines: Array, made: Array) -> void:
 		lines.append(["Mondfähre", -FERRY_COST])
 		var cargo := take(base.goods, FERRY_LOAD)
 		put(c.team.goods, cargo)
-		made.append(["Mit der Mondfähre angekommen", text(cargo)])
+		made.append(["Mit der Mondfähre angekommen", text(cargo, Production.chains(c))])
