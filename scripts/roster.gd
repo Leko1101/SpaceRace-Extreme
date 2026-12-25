@@ -246,7 +246,7 @@ func _draw_jobs(r: Rect2, id: String) -> void:
 			for g in more.get("goods", {}):
 				var extra: float = more["goods"][g] - free["goods"][g]
 				if absf(extra) > 0.04:
-					parts.append("%+.1f %s" % [extra, Goods.LIST[g]["name"]])
+					parts.append("%+.1f %s" % [extra, hangar.view.camp.team.base.chains.get(g, Goods.LIST[g])["name"]])
 			for q in [["geld", "€"], ["wissen", "Wissen"]]:
 				if more[q[0]] != free[q[0]]:
 					parts.append("%+d %s" % [more[q[0]] - free[q[0]], q[1]])

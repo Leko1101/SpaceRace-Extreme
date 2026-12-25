@@ -55,6 +55,9 @@ func t_wein_ohne_mond() -> void:
 	check(hotel(c).luxury() == "Sternenwein" and stars(c) == before + 0.5 and c.team.base.chains["schmuck"]["name"] == "Sternenwein", "Am Montag ist der Wein weg")
 	check(is_equal_approx(plain_price(c, "schmuck"), jewel * Wine.PRICE), "Preis %s statt %s mal %s" % [plain_price(c, "schmuck"), jewel, Wine.PRICE])
 	c.news.clear(); var money: int = c.team.money; var got := c.sell(0, "schmuck"); check(got == c.good_price("schmuck") and c.team.money == money + got and "1 Sternenwein" in c.news[0][1], "Verkauf: %d, %s" % [got, c.news])
+	# Schmücken verschwendet nichts, solange die Gäste Wein haben, danach geht es wieder
+	c.team.goods["schmuck"] = 1; check(hotel(c).decorate(c) == "Die Gäste haben schon Sternenwein" and c.team.goods["schmuck"] == 1 and hotel(c).treats["schmuck"] == 0, "Schmücken kostet trotz Wein: %s" % c.team.goods)
+	var wine: int = hotel(c).treats["wein"]; hotel(c).treats["wein"] = 0; check(hotel(c).decorate(c) == "" and c.team.goods["schmuck"] == 0 and hotel(c).treats["schmuck"] == Hotel.LUXURY_WEEKS, "Ohne Wein lässt sich nicht schmücken"); hotel(c).treats["schmuck"] = 0; hotel(c).treats["wein"] = wine
 	# Es schaukelt sich nichts auf: jede Woche dasselbe
 	for i in 3: weekend(c); check(c.team.goods["schmuck"] == i + 1 and hotel(c).treats["wein"] == 1 and is_equal_approx(plain_price(c, "schmuck"), jewel * Wine.PRICE) and stars(c) == before + 0.5, "Woche %d: %s" % [i, c.team.goods])
 	# Ohne Arbeit ist es nach einer Woche vorbei
@@ -72,6 +75,12 @@ func t_wein_mit_mond() -> void:
 	var made: int = bare.team.base.goods["schmuck"]; check(made > 3 and c.team.base.goods["schmuck"] == made and c.team.goods["schmuck"] == 3, "Mond %d und %d, Lager %s" % [made, c.team.base.goods["schmuck"], c.team.goods])
 	check(is_equal_approx(plain_price(c, "schmuck"), plain_price(bare, "schmuck") * Wine.PRICE), "Preis mit Kristallen")
 	for g in ["treibstoff", "bauteile"]: check(plain_price(c, g) == plain_price(bare, g), "%s wird auch teurer" % g)
+	# Überall derselbe Name: beim Laden, in der Abrechnung, beim Abliefern und im Wochenbericht, auch mit der Mondfähre
+	var got := c.load_goods(0, 2, false); check(got["goods"]["schmuck"] == 2 and c.team.base.list_text(got["goods"]) == "2 Sternenwein", "Beim Laden heißt es: %s" % c.team.base.list_text(got["goods"]))
+	c.news.clear(); var said := c.bring_home(0, got["goods"]); check("2 Sternenwein" in said and c.news.any(func(n): return "2 Sternenwein" in n[1]) and "Sternenwein" in c.week_log[-1][1], "Beim Abliefern heißt es: %s, %s" % [said, c.news])
+	var first := round_with("hoehle", CRYSTAL, HOUSE); work(first, "emeka", first.team.base, "mine"); weekend(first); check(weekend(first)["goods"].any(func(g): return "Schmuck" in g[1]), "Ohne Wein fehlt der Schmuck im Bericht")
+	work(first, "bo", hotel(first), "garten"); first.team.base.pickups = Goods.PICKUPS; first.team.base.lines = 1; first.team.money = 5000
+	var rows: Array = weekend(first)["goods"].filter(func(g): return "Mond" in g[0]); check(rows.size() == 2 and rows.all(func(g): return "Sternenwein" in g[1] and not "Schmuck" in g[1]), "In der ersten Woche mit Wein nennt der Bericht zwei Namen: %s" % [rows])
 	verdict("WEIN MIT MOND")
 
 ## Die fertige Kurklinik macht aus Mondeis eine zweite Flasche. Fehlt eins davon, bleibt es bei einer.
