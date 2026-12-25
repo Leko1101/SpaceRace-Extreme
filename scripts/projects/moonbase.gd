@@ -375,7 +375,7 @@ func week(c, staff: Dictionary, lines: Array, made: Array) -> int:
 			lines.append([name, out["geld"]])
 		var fresh := Production.week(c, there)
 		if Goods.text(fresh) != "":
-			made.append(["Auf dem Mond hergestellt", Goods.text(fresh)])
+			made.append(["Auf dem Mond hergestellt", Goods.text(fresh, chains)])
 		Goods.ferry(c, lines, made)
 	meteor = ""
 	for m in modules.duplicate():

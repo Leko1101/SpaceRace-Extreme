@@ -35,7 +35,7 @@ const SHIP_MONEY := 500             # € fürs Sternenschiff je Stern
 const TYPES := {
 	"kern": {"name": "Empfang", "mass": 0.8, "cost": 0, "need": 0, "desc": "Hier kommen die Gäste an: 1 Dock und 2 Plätze für eure Leute. Hält Module rundherum zusammen."},
 	"wohnen": {"name": "Zimmer", "mass": 0.6, "cost": 200, "need": 0, "desc": "2 Betten, mit Garten daneben 3, neben Lärm nur 1. Will freie Sicht nach außen und Ruhe."},
-	"garten": {"name": "Garten", "mass": 0.6, "cost": 170, "need": 0, "job": true, "geld": 60, "desc": "60 € je Woche. Zimmer daneben bekommen ein Bett mehr."},
+	"garten": {"name": "Garten", "mass": 0.6, "cost": 170, "need": 0, "job": true, "geld": 60, "desc": "60 € je Woche. Zimmer daneben bekommen ein Bett mehr. Arbeitet hier jemand, gibt es Sternenwein."},
 	"kueche": {"name": "Küche", "mass": 0.7, "cost": 200, "need": 0, "job": true, "geld": 140, "desc": "140 € je Woche. Laut: stört Zimmer daneben."},
 	"dock": {"name": "Dock", "mass": 0.5, "cost": 150, "need": 0, "desc": "Platz für eine Frachtlinie. Braucht freien Weg nach außen. Laut."},
 	"technik": {"name": "Technik", "mass": 1.2, "cost": 100, "need": 0, "desc": "Billig und schwer: ein Gegengewicht, damit der Ring nicht taumelt. Laut."},
@@ -437,6 +437,8 @@ func luxury() -> String:
 
 ## Schmückt das Hotel mit einem Schmuck aus eurem Lager. Leerer Text heißt: hat geklappt.
 func decorate(c) -> String:
+	if treats["wein"] > 0:
+		return "Die Gäste haben schon Sternenwein"
 	if treats["schmuck"] > 0:
 		return "Das Hotel ist schon geschmückt"
 	if c.team.goods["schmuck"] < 1:
