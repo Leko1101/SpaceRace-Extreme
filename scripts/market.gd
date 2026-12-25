@@ -56,7 +56,7 @@ const POOLS := [
 ]
 const BASE_PRICE := {
 	"funke": 120, "tank_s": 80, "tank_m": 150, "messgeraet": 100, "schirm": 100, "booster": 180,
-	"merkur": 400, "tank_l": 500, "satellit": 300, "luna": 1100, "beine": 700, "titan": 1300,
+	"merkur": 400, "tank_l": 500, "satellit": 300, "luna": 2500, "beine": 3000, "titan": 1300,
 	"wespe": 300, "hitzeschild": 250, "seitentank": 400, "tank_xl": 900,
 }
 

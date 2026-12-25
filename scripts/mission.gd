@@ -94,7 +94,7 @@ func _check(c: Dictionary, ship: Ship, dt: float) -> bool:
 		"rescue": return ship.flags.has("pick_notruf")
 		"salvage": return ship.flags.has("pick_wrack")
 		"net": return campaign.progs[player].net_size() >= int(c["count"])
-		"land": return ship.outcome == "moon" and ship.crewed()
+		"land": return ship.outcome == "moon" and (c["id"] != "moon" or ship.crewed() and not done.has("s_probe"))
 		"spot": return ship.outcome == "recovered" and absf(ship.ground_pos() - c["pos"]) <= c["radius"]
 		"tour": return ship.max_alt >= c["alt"] and ship.crewed()
 	return false

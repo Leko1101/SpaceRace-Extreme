@@ -442,6 +442,10 @@ func draw_landing() -> void:
 	var line := "Auf dem Mond, aufgesetzt mit %.1f m/s" % ship.impact_speed
 	if view.simulation:
 		line = "Im Simulator auf dem Mond, das zählt nicht"
+	elif "s_probe" in view.mission.done:
+		line = "Landeprobe geschafft, aufgesetzt mit %.1f m/s" % ship.impact_speed
 	elif not ship.crewed():
 		line = "Ohne Besatzung zählt sie nicht als Sieg"
+	elif not view.camp.moon_steps(view.player).is_empty():
+		line = "Für den Sieg fehlt noch: " + " und ".join(view.camp.moon_steps(view.player))
 	W.text(flight, Vector2(0, y + 32.0), line, Style.MEDIUM, Color(Style.TEXT, a), HORIZONTAL_ALIGNMENT_CENTER, wide)

@@ -16,6 +16,8 @@ const SAVE_PATH := "user://kampagne.json"
 const BACKUP_PATH := "user://kampagne_davor.json"   # letzter Stand vor "Neues Spiel" oder "Laden"
 const SETTINGS_PATH := "user://einstellungen.cfg"
 const SLOTS := 3
+const ANSWER := 45.0                # so lange bleibt die Woche offen, wenn jemand im Duell noch antworten kann
+const DUEL_LIMIT := 180.0           # länger hält ein Duellflug das Wochenende nicht auf
 const COLORS := PlayerView.COLORS
 
 var camp: Campaign
@@ -31,6 +33,7 @@ var wait := 0.0
 var has_save := false
 var play_time := 0.0
 var snapshot := 0.0
+var closing := ANSWER
 var report := {}
 var report_view := Report.new()
 var victory := Victory.new()
@@ -151,7 +154,7 @@ func _run_campaign(delta: float) -> void:
 			Telemetry.note("state", i, {"money": p.money, "wissen": p.wissen, "earned": p.earned, "sats": p.sats, "week": camp.week, "day": snappedf(camp.clocks[i], 0.01), "mode": views[i].mode, "play_time": int(play_time)})
 	if camp.winner >= 0:
 		_win()
-	elif camp.week_finished() and not views[0].in_real_flight() and not views[1].in_real_flight():
+	elif camp.week_finished() and not views[0].in_real_flight() and not views[1].in_real_flight() and _duel_over(delta):
 		report = camp.next_week()
 		_flush_log()
 		Telemetry.note("week", -1, {"week": camp.week, "play_time": int(play_time)})
@@ -159,6 +162,21 @@ func _run_campaign(delta: float) -> void:
 		report_view.open()
 		sfx.play("buy")
 		save_game()
+
+
+## Wer im Duell hinten liegt, darf vor dem Wochenbericht noch antworten. Ohne offenes Duell geht es sofort weiter.
+func _duel_over(delta: float) -> bool:
+	var flying := views.any(func(v: PlayerView) -> bool: return v.mode == "flug" and v.duel_flight and v.flight_real_time < DUEL_LIMIT)
+	var open := range(2).filter(func(i: int) -> bool: return camp.chasing(i))
+	closing = ANSWER if flying else closing - delta
+	for i in 2:
+		views[i].closing = closing if i in open and not flying else 0.0
+	if flying or (closing > 0.0 and not open.is_empty()):
+		return false
+	closing = ANSWER
+	for v in views:
+		v.closing = 0.0
+	return true
 
 
 func _flush_log() -> void:
