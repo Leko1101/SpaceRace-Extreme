@@ -200,6 +200,8 @@ func _draw_good(box: Rect2, good: String) -> void:
 	Widgets.text(ci, box.position + Vector2(12, 21), _good_name(good), Style.MEDIUM)
 	Widgets.text(ci, Vector2(x, box.position.y + 20), "%d im Lager, %d auf dem Mond" % [camp.team.goods[good], camp.team.base.goods[good]], Style.SMALL, DIM, HORIZONTAL_ALIGNMENT_RIGHT, width)
 	var use: String = {"treibstoff": "Ein Stück im Tank bringt eine Rakete weiter, ihr schaltet es über dem Startknopf ein.", "bauteile": "Damit baut ihr Module für die Station ohne Geld.", "schmuck": "Nur zum Verkaufen, dafür am meisten wert."}[good]
+	if good == "schmuck" and view.camp.team.projects["hotel"].treats["wein"] > 0:
+		use = "Die Hälfte mehr wert als Schmuck, solange in eurem Hotelgarten jemand arbeitet."
 	var y := box.position.y + 30.0
 	y += Widgets.para(ci, Vector2(x, y), width, use, TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2) + 4.0
 	var hot: bool = camp.wanted() == good
@@ -228,7 +230,9 @@ func _draw_details(box: Rect2, c: Dictionary) -> void:
 ## Stand des Bauprojekts, steht im Streifen unter dem Brett.
 func hint() -> String:
 	var all: Array = view.camp.team.projects.values()
+	# Das Sternenschiff läuft nebenher und soll das eigentliche Projekt nicht verdecken
 	var busy: Array = all.filter(func(p) -> bool: return not p.project.is_empty())
+	busy.sort_custom(func(a, b) -> bool: return not a.busy() and b.busy())
 	if busy.is_empty():
 		return "Euer Bauprojekt ist fertig. Das nächste wählt ihr in der Besprechung." if all.any(func(p) -> bool: return not p.finished.is_empty()) else "Nach dem ersten Orbit wählt ihr in der Besprechung euer erstes Bauprojekt für die Station."
 	var st = busy[-1]

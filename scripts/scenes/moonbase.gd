@@ -64,7 +64,7 @@ func _load(ship: Ship) -> void:
 	ship.add_cargo(got["goods"])
 	if got["fuel"]:
 		ship.refuel_at_base(true)
-	var what := Base.list_text(got["goods"])
+	var what := _base().list_text(got["goods"])
 	if what != "":
 		view.toast("Geladen: %s. Bringt es zur Station oder heil zur Erde." % what, 7.0, Messages.ANTWORT)
 		view.sound("buy")

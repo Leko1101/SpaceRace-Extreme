@@ -375,7 +375,7 @@ func week(c, staff: Dictionary, lines: Array, made: Array) -> int:
 			lines.append([name, out["geld"]])
 		var fresh := Production.week(c, there)
 		if Goods.text(fresh) != "":
-			made.append(["Auf dem Mond hergestellt", Goods.text(fresh)])
+			made.append(["Auf dem Mond hergestellt", Goods.text(fresh, Production.chains(c))])     # frisch gelesen, denn der Hotelgarten hat gerade erst geliefert
 		Goods.ferry(c, lines, made)
 	meteor = ""
 	for m in modules.duplicate():
@@ -418,8 +418,9 @@ func unpack(c, player: int, uid: String) -> bool:
 
 # --- Waren ------------------------------------------------------------------------------
 
-static func list_text(what: Dictionary) -> String:
-	return Goods.text(what)
+## „3 Bauteile, 1 Schmuck“, so genannt wie eure Projekte die Waren gerade machen.
+func list_text(what: Dictionary) -> String:
+	return Goods.text(what, chains)
 
 
 ## Die Produktion einer Woche, ganze Waren. Der Rest wird nächste Woche fertig.
