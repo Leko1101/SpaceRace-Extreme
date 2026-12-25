@@ -25,7 +25,7 @@
         "dismiss_stale_reviews_on_push": false,
         "require_code_owner_review": false,
         "require_last_push_approval": false,
-        "required_review_thread_resolution": true,
+        "required_review_thread_resolution": false,
         "allowed_merge_methods": [
           "merge"
         ]
@@ -38,16 +38,20 @@
         "do_not_enforce_on_create": true,
         "required_status_checks": [
           {
-            "context": "logik"
+            "context": "logik",
+            "integration_id": 15368
           },
           {
-            "context": "hangar"
+            "context": "hangar",
+            "integration_id": 15368
           },
           {
-            "context": "hoehepunkte"
+            "context": "hoehepunkte",
+            "integration_id": 15368
           },
           {
-            "context": "menues"
+            "context": "menues",
+            "integration_id": 15368
           }
         ]
       }
