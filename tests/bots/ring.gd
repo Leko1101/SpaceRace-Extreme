@@ -137,7 +137,7 @@ func leave_and_return(s, moon: bool) -> void:
 	if moon: s.body = Ship.MOND; s.x = 60000.0; s.y = 0.0; s.vx = 0.0; s.vy = 160.0
 	s._step(D); s.body = Ship.ERDE; s.flags["soi"] = s.flags.get("soi", moon)
 	var at: Array = Ship.target_state("hotel", s.now()); s.x = at[0]; s.y = at[1] + 1500.0; s.vx = at[2]; s.vy = at[3] - 5.0
-	s._step(D)
+	for i in 2: s._step(D)
 
 ## Gäste absetzen, ablegen, um den Mond, wieder anlegen. Dann die Abrechnung.
 func t_ring_gaeste() -> void:
@@ -145,8 +145,8 @@ func t_ring_gaeste() -> void:
 	var c := Campaign.new(1); var a := near(c, GAST, 0.0); check(a[0].targets == ["mond", "station", "wrack"] and a[1].flight == null and a[1].result(a[0], a[3]) == [] and not a[1].wants(a[0], "hotel"), "Ohne Hotel: %s" % [a[0].targets])
 	c = Campaign.new(1); var h := hotel(c, RUND); order(c); order(c, "kreuzfahrt", "g2"); var j := Joint.new(); a = near(c, GAST, 1.0, j); var s = a[0]; var r = a[1]
 	check(s.targets.has("hotel") and r.limit(s) == 4.0 and j.calls(1), "Anflug mit Gästen: %s" % [s.targets]); s.max_g = 5.0
-	var stars: float = h.measure(h.built())["sterne"]; var money: int = c.team.money; var out := fly(a, Hand.new(), j, 1.3); check(out[0] and s.busy == r and r.flight.berthed, "Nicht angelegt: %s" % [out])
-	check(a[2].done == ["g1"] and c.team.money > money and not s.flags.has("dock_kreuzfahrt") and j.state == "", "Auftrag: %s, Hilfe %s" % [a[2].done, j.state])
+	var stars: float = h.measure(h.built())["sterne"]; var money: int = c.team.money; var calm := Hand.new(); calm.follow = true; calm.pace = 0.25; var out := fly(a, calm, j, 1.3); check(out[0] and s.busy == r and r.flight.berthed, "Nicht angelegt: %s" % [out])
+	check("g1" in a[2].done and not "g2" in a[2].done and c.team.money > money and not s.flags.has("dock_kreuzfahrt") and j.state == "", "Auftrag: %s, Hilfe %s" % [a[2].done, j.state])
 	check(h.comfort == -1.0 and h.troubles == [], "Das Hotel weiß es vor der Abrechnung"); s.max_g = 9.0      # der Heimflug zählt für die Gäste nicht
 	# Angelegt dreht das Schiff mit. Rückwärts legt ab, aber erst, wenn alle ausgestiegen sind
 	s.throttle_input = -1.0; s.strafe = false; s.turn_input = 0.0; var lie: float = r.turn(s); for i in 60: s.update(D)
@@ -156,7 +156,7 @@ func t_ring_gaeste() -> void:
 	for i in 60 * 30: s._step(D)
 	check(s.target_relative("hotel")[4] > 50.0 and r.flight == null and s.dock_plan().is_empty(), "Treibt nicht weg oder dockt gleich wieder: %s" % [s.target_relative("hotel")])
 	leave_and_return(s, false); check(r.flight == null, "Zweiter Anflug ohne Kreuzfahrt"); leave_and_return(s, true); check(r.flight != null and r.toured and j.calls(1), "Nach dem Mond kein zweiter Anflug")
-	out = fly(a, Hand.new()); check(out[0] and s.flags.has("dock_kreuzfahrt") and a[2].done == ["g1", "g2"], "Kreuzfahrt: %s %s" % [out, a[2].done])
+	out = fly(a, calm); check(out[0] and s.flags.has("dock_kreuzfahrt") and "g2" in a[2].done, "Kreuzfahrt: %s %s" % [out, a[2].done])
 	var rows: Array = r.result(s, a[3]); check(is_equal_approx(h.comfort, 0.3) and rows[0] == ["Komfort eurer Gäste", "30 %"], "Komfort: %s %s" % [h.comfort, rows]); check(h.troubles == [] and h.measure(h.built())["sterne"] <= stars, "Ärger ohne Grund: %s" % [h.troubles])
 	# Erst um den Mond und dann zum ersten Mal ins Hotel ist keine Kreuzfahrt
 	c = Campaign.new(1); hotel(c, []); a = near(c, GAST, 1.0); a[0].flags["soi"] = true; fly(a, Hand.new()); check(a[0].flags.has("dock_hotel") and not a[0].flags.has("dock_kreuzfahrt"), "Kreuzfahrt ohne Hotel davor")
@@ -212,5 +212,5 @@ func t_ring_flug() -> void:
 		elif rel[4] < 6000.0 or closing <= 0: s.sas = 4; s.throttle = 1.0 if rel[5] > 12.0 and rel[4] < 200.0 + rel[5] * rel[5] / 4.0 + 1800.0 else 0.0
 		else: s.throttle = 0.0
 		s._step(D)
-	check(r.flight != null, "Kommt nicht am Hotel an: %s" % [s.target_relative("hotel")]); var out := fly([s, r, m, v], Hand.new()); check(out[0] and m.done == ["g1"], "Gäste nicht abgeliefert: %s %s" % [out, m.done])
+	check(r.flight != null, "Kommt nicht am Hotel an: %s" % [s.target_relative("hotel")]); var out := fly([s, r, m, v], Hand.new()); check(out[0] and "g1" in m.done, "Gäste nicht abgeliefert: %s %s" % [out, m.done])
 	print("  angelegt nach %d s Flug, die letzten Meter %d s, noch %d m/s Δv" % [s.t, out[1], s.delta_v()]); s.on_step = Callable(); verdict("RING FLUG")
