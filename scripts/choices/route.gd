@@ -8,7 +8,7 @@ const PATH_Y := 124.0               # der Weg zum Sternenschiff, unter der Kopfz
 const TOP := 182.0                  # Oberkante der Karten
 const PICTURE_TOP := 48.0
 const ROWS_TOP := 156.0             # Grundlinie der ersten Zeile auf der Karte
-const ROW := 76.0                   # Abstand der Zeilen: Überschrift und bis zu zwei Textzeilen
+const ROW := 74.0                   # Abstand der Zeilen: Überschrift und bis zu zwei Textzeilen
 const SHOWN := 2                    # so viele Zukunftsprojekte zeigt der Weg, mehr passen kaum in einen Abend
 
 ## Aus der Tabelle "Die sieben Projekte" und dem Abschnitt Produktion in docs/koop-plan.md. part ist das Teil am Sternenschiff.
