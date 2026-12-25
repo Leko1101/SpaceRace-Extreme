@@ -11,23 +11,23 @@ extends "res://scripts/challenges/challenge.gd"
 const Base = preload("res://scripts/projects/moonbase.gd")
 const Bodies = preload("res://scripts/bodies.gd")
 
-const READY := false
+const READY := true
 const ROLE := {"id": "lights", "name": "Landelichter", "text": "Stell drei Lichter an die Fähnchen und fahr weg vom Platz, bevor das Schiff aufsetzt.",
 	"keys": [["turn", "fahren und bremsen"], ["payload", "Licht aufstellen, aufheben"]]}
 
-## Je Ort: Startplatz, Grenzen der Fahrt und die drei Stellen für die Lichter.
+## Je Ort: Startplatz, Grenzen der Fahrt, die drei Stellen für die Lichter und die Flughöhe, ab der der Ruf kommt.
+## Am Südpol kommt er früher, weil der Hang Anlauf braucht.
 const SITES := {
-	"suedpol": {"home": -40.0, "from": -43.0, "to": 125.0, "spots": [-32.0, 32.0, 88.0]},
-	"ebene": {"home": -40.0, "from": -43.0, "to": 100.0, "spots": [-32.0, 32.0, 75.0]},
-	"hoehle": {"home": -52.0, "from": -78.0, "to": 40.0, "spots": [-34.0, 0.0, 34.0]},
+	"suedpol": {"home": -40.0, "from": -43.0, "to": 125.0, "spots": [-32.0, 32.0, 88.0], "call": 5000.0},
+	"ebene": {"home": -40.0, "from": -43.0, "to": 100.0, "spots": [-32.0, 32.0, 75.0], "call": 3500.0},
+	"hoehle": {"home": -52.0, "from": -78.0, "to": 40.0, "spots": [-34.0, 0.0, 34.0], "call": 3500.0},
 }
 const COUNT := 3
 const WIDER := 5.0                  # so viel weiter außen gilt mit einer guten Reihe noch die Punktlandung
 const SAFE := 35.0                  # näher darf der Rover beim Aufsetzen nicht stehen
 const WEEK := 7                     # so viele Tage bleibt er danach kaputt
 const NEAR_SPOT := 3.0              # so genau muss ein Licht stehen, und so nah hebt man es wieder auf
-const CALL := 5000.0                # unter dieser Höhe kommt der Ruf
-const CALL_WAY := 9000.0            # und näher als das am Landeplatz
+const CALL_WAY := 9000.0            # weiter weg vom Landeplatz ruft niemand
 const LATE := 250.0                 # darunter lohnt es sich nicht mehr
 const AWAY := 9000.0                # wer wieder so hoch steigt, landet gerade nicht
 
@@ -100,7 +100,7 @@ func check(s, _dt: float) -> void:
 	var high: float = s.clearance()
 	if joint.owner == self and joint.state == "ruf" and high < LATE:
 		joint.end("Zu spät für die Lichter, das Schiff ist schon fast unten.")
-	elif high < CALL and high > LATE and absf(last) < CALL_WAY and s.vertical_speed() < 0.0 and ready():
+	elif high < SITES[site()]["call"] and high > LATE and absf(last) < CALL_WAY and s.vertical_speed() < 0.0 and ready():
 		joint.offer(pilot, self, s, ROLE)
 
 
