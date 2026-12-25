@@ -45,23 +45,24 @@ def section(body, title):
     return found.group(1) if found else ""
 
 
-def load():
+def parse(raw):
+    body = (raw["body"] or "").replace("\r\n", "\n")
+    stage = raw["milestone"] or {}
+    return {
+        "n": raw["number"], "title": raw["title"], "open": raw["state"] == "open", "body": body,
+        "labels": {l["name"] for l in raw["labels"]}, "trusted": raw["author_association"] in TRUSTED,
+        "stage": stage.get("title", "Without a stage"), "order": stage.get("number", 999),
+        "waits": [int(n) for n in re.findall(r"^- #(\d+)", section(body, "Waits for"), re.M)],
+        "files": re.findall(r"^- `([^`]+)`", section(body, "Files"), re.M),
+        "task": "## Waits for" in body,
+    }
+
+
+def load(*fresh):
+    """All issues. GitHub's list can be some seconds old, so the numbers in fresh are read one by one."""
     pages = json.loads(api("issues?state=all&per_page=100", "--paginate", "--slurp"))
-    issues = {}
-    for raw in (i for page in pages for i in page):
-        if "pull_request" in raw:
-            continue
-        body = (raw["body"] or "").replace("\r\n", "\n")
-        issues[raw["number"]] = {
-            "n": raw["number"], "title": raw["title"], "open": raw["state"] == "open", "body": body,
-            "labels": {l["name"] for l in raw["labels"]}, "trusted": raw["author_association"] in TRUSTED,
-            "stage": (raw["milestone"] or {}).get("title", "Without a stage"),
-            "order": (raw["milestone"] or {}).get("number", 999),
-            "waits": [int(n) for n in re.findall(r"^- #(\d+)", section(body, "Waits for"), re.M)],
-            "files": re.findall(r"^- `([^`]+)`", section(body, "Files"), re.M),
-            "task": "## Waits for" in body,
-        }
-    return issues
+    found = [raw for page in pages for raw in page] + [json.loads(api(f"issues/{n}")) for n in fresh]
+    return {raw["number"]: parse(raw) for raw in found if "pull_request" not in raw}
 
 
 def blockers(issue, issues):
@@ -109,7 +110,7 @@ def cmd_list(_):
 
 
 def cmd_claim(a):
-    issues = load()
+    issues = load(a.number)
     i = issues.get(a.number)
     if not i or not i["open"]:
         sys.exit(f"#{a.number} is not an open issue.")
@@ -142,12 +143,12 @@ def cmd_claim(a):
 
 def cmd_release(a):
     has = holder(a.number)
-    if has and has != a.name:
-        sys.exit(f"#{a.number} belongs to {has}, not to {a.name}.")
+    if has != a.name:
+        sys.exit(f"#{a.number} belongs to {has or 'nobody'}, not to {a.name}.")
     gh("issue", "comment", str(a.number), "-R", REPO, "--body", f"Released by **{a.name}**.\n\n{a.text}")
     gh("issue", "edit", str(a.number), "-R", REPO, "--remove-assignee", "@me", "--remove-label", "in-progress")
     api(f"git/refs/claims/{a.number}", "-X", "DELETE", ok=True)
-    sync(load())
+    sync(load(a.number))
 
 
 def verdict(number, head):

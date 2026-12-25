@@ -22,7 +22,7 @@ tools/issues.py list                       # what can start now, lowest stage fi
 tools/issues.py claim 101 --as agent-hotel
 ```
 
-`claim` assigns the issue to you, sets `in-progress`, creates the branch `feature/koop-101` and prints the command for your worktree. If two try at the same moment, exactly one succeeds. Do not take an issue by hand, neither by assigning yourself nor by pushing a branch, because others may not see it in time.
+`claim` assigns the issue to you, sets `in-progress`, creates the branch `feature/koop-101` and prints the command for your worktree. If two try at the same moment, exactly one succeeds. Do not take an issue by hand, neither by assigning yourself nor by pushing a branch, because two people could do that at the same moment.
 
 - **One issue at a time.** Take the next one when your pull request is open.
 - **Look at open reviews first.** `tools/issues.py reviews` shows what is waiting. A finished piece of work that nobody reviews holds up more people than an issue that nobody has started.
