@@ -10,7 +10,7 @@ extends "res://scripts/challenges/challenge.gd"
 const Docking = preload("res://scripts/docking.gd")
 
 const READY := true
-const ROLE := {"id": "arm", "name": "Greifarm", "text": "Fangt den goldenen Griff und zieht das Modul in den Rahmen. Sanft, sonst stoßt ihr es weg.",
+const ROLE := {"id": "arm", "name": "Greifarm", "text": "Fang den Griff am Modul und zieh es in den Rahmen. Sanft, sonst stößt du es weg.",
 	"keys": [["turn", "Schulter"], ["thr", "strecken, beugen"], ["payload", "Greifer"], ["hold", "halten: feinfühlig"]]}
 
 const BASE := Vector2(-4.0, 0.0)     # hier sitzt der Arm, links neben dem Platz
