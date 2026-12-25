@@ -7,7 +7,7 @@ const RUND := [["wohnen", 2, 1], ["garten", 1, 1], ["wohnen", 0, 1], ["wohnen", 
 const SCHIEF := [["technik", 4, 1], ["wohnen", 4, 2]]
 const TIEF := [["technik", 3, 2], ["wohnen", 3, 3], ["dock", 4, 3]]
 const GAST := ["kapsel", "schirm", "tank_m", "luna"]
-const HOTEL := {"id": "g1", "type": "dock", "name": "Gäste zum Hotel", "target": "hotel", "g": 4.0, "money": 900, "wissen": 0, "expires": 99, "need": [1980.0, 2, 0.4, ""], "text": "Gäste", "week": 1, "done": 0, "holder": -1}
+const GAESTE := {"type": "dock", "name": "Gäste zum Hotel", "g": 4.0, "money": 900, "wissen": 0, "need": [1980.0, 2, 0.4, ""], "text": "Bringt Gäste ins Hotel"}
 
 ## Was die Herausforderung von einer Bildschirmhälfte braucht.
 class Haelfte:
@@ -73,7 +73,7 @@ func near(c: Campaign, stack: Array, from: float, j = null, p := 0, sim := false
 		if not sim: m.step(ref.get_ref(), dt)
 		if j != null: j.step(ref.get_ref(), dt)
 	var at: Array = Ship.target_state("hotel", s.now()); s.x = at[0] + cos(from) * 1000.0; s.y = at[1] + sin(from) * 1000.0; s.vx = at[2] - cos(from) * 5.0; s.vy = at[3] - sin(from) * 5.0
-	s._step(D)
+	for i in 2: s._step(D)
 	return [s, s.challenges["ring"], m, v]
 
 ## Fliegt bis zum Andocken oder most Sekunden. brake = auf dieses Tempo bremst die zweite Person. Gibt [geschafft, Sekunden, Gas, Stoß, neue Anläufe] zurück.
@@ -128,3 +128,89 @@ func t_ring_zuzweit() -> void:
 	var stop := series("fliegt nicht mit, Ring steht", RUND, false, still, 0.0); check(stop[0] == 8 and stop[5] == 8, "Angehalten: %s" % [stop])
 	stop = series("Modul, Ring steht", SCHIEF, true, still, 0.0); check(stop[0] == 8 and stop[5] == 8, "Angehalten mit Modul: %s" % [stop])
 	verdict("RING ZUZWEIT")
+
+func order(c: Campaign, target := "hotel", id := "g1") -> void: c.add_extra(GAESTE.merged({"target": target, "id": id}))
+
+## Weit weg, damit ein neuer Anflug beginnen darf, und wieder her.
+func leave_and_return(s, moon: bool) -> void:
+	s.x *= 1.5; s.y *= 1.5
+	if moon: s.body = Ship.MOND; s.x = 60000.0; s.y = 0.0; s.vx = 0.0; s.vy = 160.0
+	s._step(D); s.body = Ship.ERDE; s.flags["soi"] = s.flags.get("soi", moon)
+	var at: Array = Ship.target_state("hotel", s.now()); s.x = at[0]; s.y = at[1] + 1500.0; s.vx = at[2]; s.vy = at[3] - 5.0
+	s._step(D)
+
+## Gäste absetzen, ablegen, um den Mond, wieder anlegen. Dann die Abrechnung.
+func t_ring_gaeste() -> void:
+	# Ohne Hotel ändert die Herausforderung nichts am Schiff
+	var c := Campaign.new(1); var a := near(c, GAST, 0.0); check(a[0].targets == ["mond", "station", "wrack"] and a[1].flight == null and a[1].result(a[0], a[3]) == [] and not a[1].wants(a[0], "hotel"), "Ohne Hotel: %s" % [a[0].targets])
+	c = Campaign.new(1); var h := hotel(c, RUND); order(c); order(c, "kreuzfahrt", "g2"); var j := Joint.new(); a = near(c, GAST, 1.0, j); var s = a[0]; var r = a[1]
+	check(s.targets.has("hotel") and r.limit(s) == 4.0 and j.calls(1), "Anflug mit Gästen: %s" % [s.targets]); s.max_g = 5.0
+	var stars: float = h.measure(h.built())["sterne"]; var money: int = c.team.money; var out := fly(a, Hand.new(), j, 1.3); check(out[0] and s.busy == r and r.flight.berthed, "Nicht angelegt: %s" % [out])
+	check(a[2].done == ["g1"] and c.team.money > money and not s.flags.has("dock_kreuzfahrt") and j.state == "", "Auftrag: %s, Hilfe %s" % [a[2].done, j.state])
+	check(h.comfort == -1.0 and h.troubles == [], "Das Hotel weiß es vor der Abrechnung"); s.max_g = 9.0      # der Heimflug zählt für die Gäste nicht
+	# Angelegt dreht das Schiff mit. Rückwärts legt ab, aber erst, wenn alle ausgestiegen sind
+	s.throttle_input = -1.0; s.strafe = false; s.turn_input = 0.0; var lie: float = r.turn(s); for i in 60: s.update(D)
+	check(r.flight != null and absf(angle_difference(lie, r.turn(s))) > 0.01 and r.flight.reading()["speed"] < 0.001 and r.flight.reading()["far"] < 0.01, "Angelegt und nicht fest")
+	for i in 90: s.update(D)
+	check(r.flight == null and s.busy == null and "ring_off" in s.events and s.outcome == "", "Ablegen geht nicht"); s.throttle_input = 0.0; s.throttle = 0.0
+	for i in 60 * 30: s._step(D)
+	check(s.target_relative("hotel")[4] > 50.0 and r.flight == null and s.dock_plan().is_empty(), "Treibt nicht weg oder dockt gleich wieder: %s" % [s.target_relative("hotel")])
+	leave_and_return(s, false); check(r.flight == null, "Zweiter Anflug ohne Kreuzfahrt"); leave_and_return(s, true); check(r.flight != null and r.toured and j.calls(1), "Nach dem Mond kein zweiter Anflug")
+	out = fly(a, Hand.new()); check(out[0] and s.flags.has("dock_kreuzfahrt") and a[2].done == ["g1", "g2"], "Kreuzfahrt: %s %s" % [out, a[2].done])
+	var rows: Array = r.result(s, a[3]); check(is_equal_approx(h.comfort, 0.3) and rows[0] == ["Komfort eurer Gäste", "30 %"], "Komfort: %s %s" % [h.comfort, rows]); check(h.troubles == [] and h.measure(h.built())["sterne"] <= stars, "Ärger ohne Grund: %s" % [h.troubles])
+	# Erst um den Mond und dann zum ersten Mal ins Hotel ist keine Kreuzfahrt
+	c = Campaign.new(1); hotel(c, []); a = near(c, GAST, 1.0); a[0].flags["soi"] = true; fly(a, Hand.new()); check(a[0].flags.has("dock_hotel") and not a[0].flags.has("dock_kreuzfahrt"), "Kreuzfahrt ohne Hotel davor")
+	# Eine Sonde hat keine Gäste, und ohne freies Dock legt niemand an
+	a = near(c, ["sonde", "tank_m", "luna"], 1.0); check(a[1].flight == null and a[0].events == [], "Die Sonde will anlegen")
+	c = Campaign.new(1); hotel(c, [["technik", 3, 2]]); a = near(c, GAST, 1.0); for i in 30: a[0]._step(D)
+	check(a[1].flight == null and a[0].events == ["ring_full"], "Kein Dock frei: %s" % [a[0].events])
+	var gone: WeakRef = weakref(a[0]); a.clear(); s = null; r = null; check(gone.get_ref() == null, "Das Schiff bleibt im Speicher")
+	verdict("RING GAESTE")
+
+## Was ein grobes Andocken und ein angehaltener Ring kosten, auch nach dem Speichern. Dazu ein Modul, das unterwegs den Weg verliert, und ein Unfall.
+func t_ring_folgen() -> void:
+	var c := Campaign.new(1); var h := hotel(c, RUND); var uid := ready_module(h); var j := Joint.new(); var a := near(c, ["kapsel", "schirm", uid, "tank_m", "luna"], 2.0, j); var s = a[0]; var r = a[1]; var hand := Hand.new(); hand.pace = 0.9
+	fly(a, hand, j, 0.0); check(s.flags.get("ring_module", "") == uid and r.flight == null and not s.has_payload("modul"), "Modul nicht angedockt: %s" % [s.flags]); check(s.flags.has("ring_slow") and s.flags.has("ring_hard"), "Merker: %s" % [s.flags])
+	c.dock_module(0, uid, s.now(), s.flags["ring_turn"]); check(h.find(uid)["state"] == "gebaut" and h.manual == 1 and absf(angle_difference(h.angle_at(s.now()), r.lie)) < 0.001, "Der Ring springt beim Andocken")
+	check(h.troubles == [] and h.spin() == Hotel.RING_SPIN, "Die Welt ändert sich schon im Flug"); var rows: Array = r.result(s, a[3]); print("  ", rows)
+	check(h.troubles == ["grob", "gebremst"] and h.spin() == Hotel.SLOW_SPIN and rows.size() == 3, "Folgen: %s %s" % [h.troubles, rows]); check(r.result(s, a[3]).size() == 1, "Ärger zählt zweimal")
+	for i in 60 * 30: s._step(D)
+	check(s.outcome == "" and s.target_relative("hotel")[4] > 40.0 and r.flight == null, "Treibt in den Ring: %s" % [s.target_relative("hotel")])
+	var e := Campaign.new(1); e.from_dict(JSON.parse_string(JSON.stringify(c.to_dict()))); check(e.team.projects["hotel"].troubles == ["grob", "gebremst"] and e.team.projects["hotel"].spin() == Hotel.SLOW_SPIN, "Nach dem Laden vergessen")
+	# In dieser Woche dreht er für alle langsam, schneller geht nicht und mehr Ärger auch nicht
+	j = Joint.new(); a = near(e, GAST, 0.5, j); j.accept(1); j.take(0.0, 1.0, false, false); for i in 120: a[0]._step(D)
+	check(a[1].rate == Hotel.SLOW_SPIN, "Schneller als erlaubt: %s" % a[1].rate); j.take(0.0, -1.0, false, false); for i in 400: a[0]._step(D)
+	check(a[1].rate == 0.0 and not a[0].flags.has("ring_slow"), "Zweimal Ärger: %s" % a[1].rate); j.leave(); j.alone(); for i in 600: a[0]._step(D)
+	check(absf(a[1].rate - Hotel.SLOW_SPIN) < 0.001 and j.state == "", "Allein läuft der Ring nicht wieder an: %s" % a[1].rate)
+	# Jemand verbaut den Weg
+	c = Campaign.new(1); h = hotel(c, RUND); uid = ready_module(h); a = near(c, ["kapsel", uid, "tank_m", "luna"], 2.0); var at: Dictionary = h.find(uid)
+	h.modules.append({"uid": "x", "type": "garten", "x": at["x"], "y": 3, "name": "", "color": 0, "state": "gebaut", "by": 0, "side": -1, "again": false}); a[0].events.clear(); for i in 60: a[0]._step(D)
+	check(a[1].flight == null and a[0].busy == null and a[0].events == ["ring_no_way"] and a[0].has_payload("modul"), "Zugebaut: %s" % [a[0].events])
+	# Rammen, prallen, abtreiben. Durch Nabe, Gänge und Module kommt niemand
+	c = Campaign.new(1); hotel(c, RUND)
+	for k in [[9.0, "crash"], [1.5, ""]]:
+		for i in 12:
+			a = near(c, GAST, i * TAU / 12.0); var f = a[1].flight; var way: Vector2 = Vector2(-f.x, -f.y).normalized() * k[0]; f.vx = way.x; f.vy = way.y; var inner := INF
+			for n in 60 * 100: if a[0].outcome == "" and a[1].flight != null and not f.berthed: a[0]._step(D); inner = minf(inner, f.tip().length())
+			check(a[0].outcome == k[1] or f.berthed, "Mit %s m/s aus %d: %s" % [k[0], i, a[0].outcome]); check(inner > 9.5, "Durch die Wand bis %.1f m" % inner)
+	check(near(c, GAST, 0.0)[1].loss(a[0]) == [], "Verlust ohne Unfall")
+	verdict("RING FOLGEN")
+
+## Vom Boden bis ans Dock und wieder weg, mit der Bahn des Hotels als Ziel. Zu zweit, und die Gäste vertragen den Start.
+func t_ring_flug() -> void:
+	var c := Campaign.new(1); hotel(c, RUND); order(c); var a := near(c, ["kapsel", "schirm", "tank_m", "luna", "trenner", "tank_l", "merkur"], 0.0); var v: Haelfte = a[3]; var s = Ship.new(["kapsel", "schirm", "tank_m", "luna", "trenner", "tank_l", "merkur"], {"computer": 3}); s.epoch = 5000.0
+	for h in s.challenges.values(): h.begin(s, v)
+	var m = v.mission; s.on_step = func(dt: float) -> void: m.step(s, dt)
+	s.target = "hotel"; orbit(s, 27000.0, 13000.0); print("  ", skip(s, "Startfenster"), ", stärkste Belastung %.1f g" % s.max_g)
+	while s.delta_v() > 0 and s.orbit()[0] <= Ship.TARGETS["hotel"]["r"] - 92000.0:
+		if s.orbit()[0] > Ship.TARGETS["hotel"]["r"] - 100500.0 and pred(s) < 1500.0: break
+		burn(s, atan2(s.vy, s.vx))
+	off(s); skip(s, "Ann"); s.sas = 4; var r = s.challenges["ring"]; var g := 0
+	while r.flight == null and g < 60 * 400 and s.outcome == "":
+		g += 1; var rel = s.target_relative("hotel"); var closing: float = (rel[0] * rel[2] + rel[1] * rel[3]) / rel[4]
+		if rel[4] > 2500.0 and closing < 10.0: s.sas = 5; s.throttle = 0.3
+		elif rel[4] < 6000.0 or closing <= 0: s.sas = 4; s.throttle = 1.0 if rel[5] > 12.0 and rel[4] < 200.0 + rel[5] * rel[5] / 4.0 + 1800.0 else 0.0
+		else: s.throttle = 0.0
+		s._step(D)
+	check(r.flight != null, "Kommt nicht am Hotel an: %s" % [s.target_relative("hotel")]); var out := fly([s, r, m, v], Hand.new()); check(out[0] and m.done == ["g1"], "Gäste nicht abgeliefert: %s %s" % [out, m.done])
+	print("  angelegt nach %d s Flug, die letzten Meter %d s, noch %d m/s Δv" % [s.t, out[1], s.delta_v()]); s.on_step = Callable(); verdict("RING FLUG")
