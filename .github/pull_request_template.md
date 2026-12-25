@@ -1,3 +1,5 @@
+Closes #
+
 ## Was ändert sich?
 
 ## Warum?
@@ -7,7 +9,10 @@
 - [ ] `tests/ci.sh logik`
 - [ ] Bei Änderungen an der Oberfläche: `tests/ci.sh oberflaeche` und Bilder angesehen
 - [ ] Bei Änderungen an Kosten, Lohn oder Teilen: `wirtschaft.gd` vorher und nachher verglichen
-- [ ] `PLAYTEST.md` und `CLAUDE.md` angepasst, falls Regeln, Steuerung oder Aufbau sich ändern
 - [ ] Alte Spielstände laden noch
 
-## Überschneidungen mit anderen offenen Pull Requests
+## Worauf soll die Durchsicht achten?
+
+## Was sollten andere wissen?
+
+Neue Funktionen und Namen, Fallen, Lücken in anderen Dateien.
