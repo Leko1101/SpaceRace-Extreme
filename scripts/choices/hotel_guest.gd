@@ -26,17 +26,14 @@ func weeks() -> int:
 
 ## Was das Hotel nach dieser Antwort je Woche einbringt, so wie es heute steht und mit den Leuten, die dort arbeiten. "" = wie bisher.
 func income(answer: String) -> int:
-	var h = project.get_script().new()
-	h.from_dict(project.to_dict())
-	h.dilemma_state = answer
-	return h.measure(h.built(), h.here(camp.team.crew.staff(camp.week)), camp.team.crew)["geld"]
+	return project.income(camp, answer)
 
 
 ## Die Rechnung zu einer Antwort: sofort, pause (Wochen ohne Einnahmen), woche (€ je Woche danach) und summe bis zum Ende der Runde.
 func bill(answer: String) -> Dictionary:
 	var out := {"sofort": 0, "pause": 0, "woche": income(answer)}
 	if answer == "ganz":
-		out["sofort"] = project.RENT
+		out["sofort"] = project.rent(camp)
 		out["pause"] = mini(project.RENT_WEEKS, weeks())
 	out["summe"] = out["sofort"] + out["woche"] * (weeks() - out["pause"])
 	return out

@@ -46,13 +46,13 @@ func test() -> void:
 		C.pad = pad; C.setup(); var how := "mit Controller" if pad == 0 else "mit Ersatztasten"
 		# einig
 		for answer in ["ganz", "stamm"]:
-			await asking(0); readable(how); var money: int = main.camp.team.money
+			await asking(0); readable(how); var money: int = main.camp.team.money; var due: int = hotel().rent(main.camp)
 			if pad == 0 and answer == "ganz": await frames(20); await shot("star_1")
 			if pad == -1 and answer == "ganz": await shot("star_2_ersatztasten")
 			for p in 2:
 				if answer == "stamm": await press(p, "right")
 				await press(p, "ok"); if p == 0: check(hotel().dilemma_state == "wartet" and main.camp.plan["votes"] == [answer, ""], "Eine Stimme reicht schon, " + how)
-			check(hotel().dilemma_state == answer and main.camp.team.money - money == (hotel().RENT if answer == "ganz" else 0) and hotel().closed == (hotel().RENT_WEEKS if answer == "ganz" else 0) and main.camp.plan["stage"] == "planung", "Einig für %s, %s: %s" % [answer, how, hotel().dilemma_state])
+			check(hotel().dilemma_state == answer and main.camp.team.money - money == (due if answer == "ganz" else 0) and hotel().closed == (hotel().RENT_WEEKS if answer == "ganz" else 0) and main.camp.plan["stage"] == "planung", "Einig für %s, %s: %s" % [answer, how, hotel().dilemma_state])
 			check(main.camp.taken().is_empty(), "Der letzte Druck wirkt noch auf die Aufträge, " + how)
 		# uneinig: Es gilt, wer leitet. Mitten in der Frage gespeichert, die Stimme bleibt
 		for boss in 2:
