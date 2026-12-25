@@ -47,7 +47,7 @@ func _keys(pad: int) -> void:
 	var st = main.camp.team.station; var y := yards(); var before := str(st.measure(st.modules)); var money: int = main.camp.team.money
 	y[0].at = Vector2i(2, 1); y[1].at = Vector2i(3, 3); var m = [st.at(y[0].at), st.at(y[1].at)]
 	for p in 2:
-		await press(p, "ok"); await button(p, "Farbe"); check(y[p].mode == "schmuck", "Person %d schmückt nicht" % (p + 1))
+		await press(p, "ok"); await button(p, "Aussehen"); check(y[p].mode == "schmuck", "Person %d schmückt nicht" % (p + 1))
 		await press(p, "right"); await press(p, "down"); await press(p, "left"); await press(p, "down")
 		for i in p + 2: await press(p, "right")
 		await press(p, "down"); await press(p, "right"); await press(p, "right")
@@ -63,7 +63,7 @@ func _keys(pad: int) -> void:
 	main.camp.remove_module(0, "m9"); await frames(2); check(st.at(Vector2i(3, 3)).is_empty() and y[1].mode == "raster", "Schmücken ohne Modul: %s" % y[1].mode)
 
 func _mouse() -> void:
-	await grown(); var h = main.views[0].hangar; var y = h.yard; y.at = Vector2i(5, 2); await press(0, "ok"); await button(0, "Farbe"); await frames(3)
+	await grown(); var h = main.views[0].hangar; var y = h.yard; y.at = Vector2i(5, 2); await press(0, "ok"); await button(0, "Aussehen"); await frames(3)
 	var tiles: Array = h.hits.filter(func(b: Array) -> bool: return b[0].size.x == 34.0); check(tiles.size() == 23, "Klickflächen: %d" % tiles.size())
 	for b in tiles: check(b[0].end.x < h.size.x - 12.0 and b[0].end.y <= h._bottom() and b[0].size.y >= 20.0, "Fläche passt nicht: %s" % b[0])
 	await click(h, tiles[6 + 3][0].get_center()); check(Decor.pick(main.camp.team.station.at(y.at), "fahne") == "stern" and y.trim == 1, "Maus wählt keine Fahne")
@@ -115,7 +115,7 @@ func _pictures() -> void:
 	var b = main.camp.team.base; b.found("ebene", "industrie", 1, main.camp.week); b.find("l0")["state"] = "gebaut"
 	for l in [["solar", 3, 2], ["mine", 2, 3], ["werk", 1, 3], ["wohnen", 2, 2], ["bergwerk", 0, 3], ["atelier", 4, 4]]: check(b.add(l[0], Vector2i(l[1], l[2])) != "", "Geht nicht: %s" % [l])
 	dress(b.modules); await press(1, "remove")
-	for p in 2: await press(p, "slot_next"); await press(p, "ok"); await button(p, "Farbe")
+	for p in 2: await press(p, "slot_next"); await press(p, "ok"); await button(p, "Aussehen")
 	await frames(3); await shot("deko_5_mondbasis")
 	var h = main.views[0].hangar
 	for t in h.hits.filter(func(q: Array) -> bool: return q[0].size.x == 34.0): check(t[0].end.y <= h._bottom() and t[0].size.y >= 20.0, "Zu eng auf dem Mond: %s" % t[0])

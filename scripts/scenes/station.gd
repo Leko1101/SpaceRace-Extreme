@@ -5,6 +5,7 @@ const Station = preload("res://scripts/projects/station.gd")
 const Controls = preload("res://scripts/controls.gd")
 const Messages = preload("res://scripts/messages.gd")
 const Craft = preload("res://scripts/craft.gd")
+const Decor = preload("res://scripts/decor.gd")
 const Art = preload("res://scripts/art.gd")
 const W = preload("res://scripts/widgets.gd")
 
@@ -20,7 +21,9 @@ func draw_target(target: String, pos: Vector2, k: float) -> bool:
 		return false
 	var st: Station = view.camp.team.station
 	var up: float = view.ship.up_angle()
-	Craft.station(flight, st.built(), pos, k, -turn() + up - PI / 2.0, st.measure(st.built())["dark"])
+	var dark: Array = st.measure(st.built())["dark"]
+	Craft.station(flight, st.built(), pos, k, -turn() + up - PI / 2.0, dark)
+	Decor.station(flight, st.built(), pos, k, -turn() + up - PI / 2.0, dark)
 	return true
 
 
@@ -147,6 +150,7 @@ func draw_ship(ship: Ship, cam: Array) -> void:
 		flight.draw_set_transform(on.call(mid + nose * (d.length - Station.CELL) * 0.5), tilt, Vector2.ONE * s)
 		Craft.module(flight, m["type"], Craft.PAINT[m["color"]])
 		flight.draw_set_transform(Vector2.ZERO)
+		Decor.draw(flight, Decor.field(on.call(mid + nose * (d.length - Station.CELL) * 0.5), s), m, tilt)
 	var tip: Vector2 = on.call(d.tip())
 	flight.draw_circle(tip, 4.0, Style.BACK)
 	flight.draw_circle(tip, 2.8, tone)

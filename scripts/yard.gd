@@ -164,7 +164,7 @@ func actions() -> Array:
 		letter = 0
 		mode = "name"
 		hangar.view.sound("click")])
-	out.append(["Farbe", func() -> void:
+	out.append(["Aussehen", func() -> void:
 		trim = 0
 		mode = "schmuck"
 		hangar.view.sound("click")])
@@ -231,7 +231,7 @@ func help(l: Dictionary) -> Array:
 
 
 func hint() -> String:
-	if mode == "schmuck" or mode == "menue" and actions()[mini(button, actions().size() - 1)][0] == "Farbe":
+	if mode == "schmuck" or mode == "menue" and actions()[mini(button, actions().size() - 1)][0] == "Aussehen":
 		return "Farbe, Fahne, Fenster und Licht kosten nichts und ändern keine Zahl. Im Flug sieht das Modul genauso aus."
 	return look.hint(self)
 
