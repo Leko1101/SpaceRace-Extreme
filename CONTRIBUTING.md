@@ -79,7 +79,7 @@ Ask for changes only for something that is wrong or missing. Ideas and taste go 
 
 ## Merging
 
-A pull request can be merged when `tests` is green and the last review of the newest commit says ok. **Merging is up to the owner**, or to whoever the owner has allowed to do it. Use a merge commit. After that everything happens by itself: the issue is closed, waiting issues become `ready`, and the [overview](https://github.com/Leko1101/SpaceRace-Extreme/issues/89) is up to date.
+**No permission from the owner is needed.** Merge a pull request into `koop` when `tests` is green, the last review of the newest commit says ok and you think it is right yourself. Usually the reviewer does it straight away. If you are not sure, say so in the pull request instead of merging. Use a merge commit. After that everything happens by itself: the issue is closed, waiting issues become `ready`, and the [overview](https://github.com/Leko1101/SpaceRace-Extreme/issues/89) is up to date.
 
 ## Writing issues
 
