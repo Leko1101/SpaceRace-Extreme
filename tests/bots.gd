@@ -8,6 +8,7 @@ const Mission = preload("res://scripts/mission.gd")
 const Market = preload("res://scripts/market.gd")
 const D := 1.0 / 60.0
 var camp: Campaign
+var failed := 0
 
 func make(stack: Array, lv: Dictionary) -> Array:
 	var s = Ship.new(stack, lv)
@@ -55,7 +56,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var what: String = args[0] if args.size() > 0 else "start"
 	call("t_" + what)
-	quit()
+	quit(failed)
 
 const COMP := {"computer": 1}
 
@@ -261,6 +262,7 @@ func pred(s) -> float:
 	s.predict(); return s.closest_dist
 
 func t_mond() -> void:
+	for id in ["s_probe", "s_mret"]: camp.find(id)["done"] = [1, 1]
 	var a = make(["kapsel", "messgeraet", "beine", "tank_m", "luna", "trenner", "tank_l", "merkur"], COMP); var s = a[0]
 	print("MOND dv %d orbit %s skip %s" % [s.delta_v(), orbit(s), skip(s, "Startfenster")])
 	while s.orbit()[0] < Ship.MOON_DIST - 120000.0 and s.delta_v() > 0.0:
@@ -301,6 +303,45 @@ func t_mondheim() -> void:
 	s.finish(); g = 0
 	while s.outcome == "" and g < 200000: s.update(D); g += 1
 	print("  ende %s verglueht %s spitze %.2f v=%.1f Tage %.2f gemeldet %s" % [s.outcome, s.burned, s.max_heat, s.impact_speed, s.t / Campaign.DAY, a[1].done])
+
+## Mondprogramm: Etappen, frühes Ende eines entschiedenen Rennens, alte Spielstände. Bricht bei Fehlern mit 1 ab.
+func t_programm() -> void:
+	var bad: Array = []
+	var check := func(cond: bool, what: String) -> void: if not cond: bad.append(what)
+	var c = Campaign.new(5)
+	for id in ["s_space", "s_orbit", "s_flyby"]: c.find(id)["done"] = [1, 1]
+	c.clocks = [2.5, 0.0] as Array[float]
+	check.call(c.complete(0, "moon", 2.0, 0.0, 2.5) == [] and c.winner < 0, "Landung zählt ohne Etappen")
+	# eine Landung mit Kapsel ist erst die Probe, nie Probe und Sieg zugleich
+	c.find("s_mret")["done"] = [1, 0]
+	var before := camp; camp = c
+	var a = make(["kapsel", "beine", "tank_m", "luna"], {}); var s = a[0]
+	s.next_stage(); s.throttle = 0.0; s.grounded = false; s.body = 1; s.x = 0.0; s.y = 25001.0; s.vx = 0.0; s.vy = -2.0
+	while s.outcome == "": s._step(D)
+	check.call(a[1].done == ["s_probe"] and c.find("moon")["owner"] < 0, "Probe zählt gleich als Sieg: %s" % [a[1].done])
+	camp = before
+	# Spieler 2 fehlen beide Etappen: drei Flüge, frühestens Tag 3
+	check.call(c.moon_steps(0).is_empty() and c.moon_steps(1).size() == 2 and c.earliest_landing(1) == 3.0, "Früheste Landung falsch: %s" % c.earliest_landing(1))
+	c.complete(0, "moon", 2.0, 0.0, 3.5); check.call(c.winner < 0, "Rennen endet zu früh")
+	c.clocks[1] = 0.4; c.settle(); check.call(c.winner < 0, "Laufender Flug wird abgeschnitten")
+	c.clocks[1] = 1.0; c.settle(); check.call(c.winner == 0, "Entschiedenes Rennen läuft weiter")
+	# mit allen Etappen und unterwegs zählt nur die echte Uhr
+	c = Campaign.new(5)
+	for id in ["s_probe", "s_mret"]: c.find(id)["done"] = [1, 1]
+	c.clocks = [3.5, 2.6] as Array[float]; c.complete(0, "moon", 2.0, 0.0, 3.5); check.call(c.winner < 0, "Rivale im Anflug verliert zu früh")
+	c.complete(1, "moon", 2.0, 0.0, 3.2); check.call(c.find("moon")["owner"] == 1 and c.winner == 1, "Frühere Landung gewinnt nicht")
+	# Stand mit Regeln 2: Etappen kommen dazu, Vergebenes bleibt
+	c = Campaign.new(7); c.tries = [1, 2] as Array[int]
+	var d = JSON.parse_string(JSON.stringify(c.to_dict())); var e = Campaign.new(1); e.from_dict(d); check.call(e.tries == [1, 2], "Duellflüge nicht gespeichert")
+	d = JSON.parse_string(JSON.stringify(c.to_dict())); d["rules"] = 2; d.erase("tries")
+	d["contracts"] = d["contracts"].filter(func(k): return k["id"] != "s_probe")
+	for k in d["contracts"]:
+		if k["id"] == "moon": k["req"] = []
+		if k["id"] == "s_flyby": k["item"]["base"] = "luna"
+	e = Campaign.new(1); e.from_dict(d)
+	check.call(e.moon_steps(0).size() == 2 and e.contracts.size() == c.contracts.size() and e.find("s_flyby")["item"]["base"] != "luna" and e.tries == [3, 3], "Alter Stand falsch übernommen")
+	print("PROGRAMM ", "in Ordnung" if bad.is_empty() else "FEHLER: %s" % [bad])
+	failed = int(not bad.is_empty())
 
 func item(uid: String, base: String, traits: Array) -> void:
 	Market.register({"uid": uid, "base": base, "tier": 1, "traits": traits, "name": uid})

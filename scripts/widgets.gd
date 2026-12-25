@@ -100,6 +100,8 @@ static func player_sign(ci: CanvasItem, pos: Vector2, r: float, player: int, fil
 		else:
 			ci.draw_arc(pos, r, 0, TAU, 32, col, 2.0)
 		return
+	if maxf(absf(pos.x), absf(pos.y)) > 10000.0:
+		return      # weit außerhalb, dort fallen die Ecken durch Rundung zusammen
 	var pts := PackedVector2Array()
 	for k in 3:
 		pts.append(pos + Vector2(0, r * 0.2) + Vector2.from_angle(TAU * k / 3.0 - PI / 2.0) * r * 1.25)

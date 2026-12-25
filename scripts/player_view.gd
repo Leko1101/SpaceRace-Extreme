@@ -33,6 +33,8 @@ var mode := "hangar"                # hangar, flug, ergebnis
 var ship: Ship = null
 var mission: Mission = null
 var simulation := false             # Übungsflug: zählt nicht
+var duel_flight := false            # Übungsflug nach dem letzten Kalendertag, der fürs Duell zählt
+var closing := 0.0                  # so viele Sekunden bleibt die Woche noch offen, um im Duell zu antworten (setzt main)
 var used_items: Array = []
 var result_lines: Array = []
 var flown: Array = []               # Bauplan beim Start, für das Bild in der Abrechnung
@@ -100,6 +102,8 @@ func reset() -> void:
 	ship = null
 	mission = null
 	simulation = false
+	duel_flight = false
+	closing = 0.0
 	messages.list.clear()
 	hangar.reset()
 	set_mode("hangar")
@@ -133,6 +137,9 @@ func in_real_flight() -> bool:
 
 func launch() -> void:
 	simulation = camp.is_waiting(player)
+	duel_flight = simulation and camp.tries[player] > 0
+	if duel_flight:
+		camp.tries[player] -= 1
 	prog.levels["montag"] = int(camp.is_monday(player))
 	ship = Ship.new(prog.stack, prog.levels)
 	mission = Mission.new(camp, player)
@@ -148,6 +155,8 @@ func launch() -> void:
 	before = [prog.money, prog.wissen, prog.zones.size()]
 	flight.begin()
 	flight_real_time = 0.0
+	if not simulation and not camp.moon_steps(player).is_empty() and ship.crewed() and ship.has_legs():
+		toast("Für den Sieg fehlt vorher noch: " + " und ".join(camp.moon_steps(player)), 8.0)
 	var stats := Parts.stage_stats(prog.stack, prog.levels)
 	var dv := 0.0
 	for st in stats:
@@ -167,6 +176,8 @@ func finish_flight() -> void:
 		result_lines = prog.settle_flight(ship.max_alt, ship.flags)
 		for id in mission.done:
 			result_lines.append([camp.find(id)["name"], ("+%d €" % mission.pays[id][0] + ("  +%d Wissen" % mission.pays[id][1] if mission.pays[id][1] > 0 else "")) if id != "moon" else "vorläufig"])
+		if not ship.flags.has("orbit") and ship.orbit_gap < INF and camp.find("s_orbit")["done"][player] == 0:
+			result_lines.append(["Zum ersten Orbit fehlten", "%d m/s" % maxi(1, int(ship.orbit_gap))])
 		var score := camp.enter_duel(player, ship)
 		if score >= 0.0:
 			result_lines.append(["Duell: " + Campaign.DUELS[camp.duel["kind"]]["name"], Campaign.duel_score(camp.duel, score)])
@@ -192,7 +203,13 @@ func finish_flight() -> void:
 			day_line = "Zusatzstart: Es ist noch %s, du darfst heute nochmal starten." % Campaign.day_name(camp.clocks[player])
 		else:
 			day_line = "%s vergangen. Jetzt ist %s, noch %d Start%s diese Woche." % ["Ein Tag ist" if days == 1 else "%d Tage sind" % days, Campaign.day_name(camp.clocks[player]), camp.starts_left(player), "" if camp.starts_left(player) == 1 else "s"]
-	Telemetry.note("flight_end", player, {"sim": simulation, "outcome": ship.outcome, "alt": int(ship.max_alt), "speed": snappedf(ship.impact_speed, 0.1), "flight_secs": int(ship.t), "real_secs": snappedf(flight_real_time, 0.1), "dv_left": int(ship.delta_v()), "flags": ship.flags.keys(), "contracts": mission.done, "skips": flight.skips, "heat": snappedf(ship.max_heat, 0.01), "burned": ship.burned, "money": prog.money, "wissen": prog.wissen, "body": ship.body})
+	elif duel_flight:
+		var score := camp.enter_duel(player, ship)
+		result_lines.append(["Duell: " + Campaign.DUELS[camp.duel["kind"]]["name"], Campaign.duel_score(camp.duel, score) if score >= 0.0 else "ungültig"])
+		if score >= 0.0:
+			result_lines.append(["Dein bestes Ergebnis", Campaign.duel_score(camp.duel, camp.duel["scores"][player])])
+		day_line = "Noch %d Duellfl%s diese Woche." % [camp.tries[player], "ug" if camp.tries[player] == 1 else "üge"]
+	Telemetry.note("flight_end", player, {"sim": simulation, "duel": duel_flight, "outcome": ship.outcome, "alt": int(ship.max_alt), "speed": snappedf(ship.impact_speed, 0.1), "flight_secs": int(ship.t), "real_secs": snappedf(flight_real_time, 0.1), "dv_left": int(ship.delta_v()), "flags": ship.flags.keys(), "contracts": mission.done, "skips": flight.skips, "heat": snappedf(ship.max_heat, 0.01), "burned": ship.burned, "money": prog.money, "wissen": prog.wissen, "body": ship.body})
 	saved_state.emit()
 	set_mode("ergebnis")
 

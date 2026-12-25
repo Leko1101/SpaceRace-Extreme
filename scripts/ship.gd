@@ -70,6 +70,7 @@ var throttle_input := 0.0
 
 var max_alt := 0.0
 var flags := {}
+var orbit_gap := INF                # so viel m/s fehlten höchstens noch zum Erdorbit, INF = nie im All
 var outcome := ""                   # "", "crash", "recovered", "moon", "abort"
 var impact_speed := 0.0
 var thrust_now := 0.0
@@ -216,6 +217,10 @@ func local_gravity() -> float:
 
 func crewed() -> bool:
 	return Parts.base_of(segs[0]["cap_id"]) in ["kapsel", "kapsel_l"]
+
+
+func has_legs() -> bool:
+	return segs.any(func(seg: Dictionary) -> bool: return seg["legs"])
 
 
 func free_seats() -> int:
@@ -963,6 +968,11 @@ func _check_flags() -> void:
 	var o := orbit()
 	if body == 0 and o[1] > ATMO and o[0] < MOON_DIST:
 		flags["orbit"] = true
+	elif body == 0 and o[0] > ATMO and o[0] < MOON_DIST:
+		# am höchsten Punkt so viel schneller, und der tiefste läge über der Luft
+		var ra: float = o[0] + RADIUS[0]
+		var rp := RADIUS[0] + ATMO
+		orbit_gap = minf(orbit_gap, sqrt(2.0 * MU[0] * rp / (ra * (ra + rp))) - absf(x * vy - y * vx) / ra)
 	elif body == 1 and o[1] > 0.0 and o[0] < MOON_SOI - RADIUS[1]:
 		flags["morbit"] = true
 

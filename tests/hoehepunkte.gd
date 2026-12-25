@@ -24,7 +24,8 @@ func run() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await wait(0.5)
-	for part in ["summen", "viele", "verfliegen", "funken", "gebote", "haelften", "eingaben", "zufall"]:
+	var parts: Array = Array(OS.get_cmdline_user_args())      # einzelne Teile laufen auch nebeneinander
+	for part in (parts if not parts.is_empty() else ["summen", "viele", "verfliegen", "funken", "gebote", "haelften", "eingaben", "duell", "zufall"]):
 		await call(part); print(part, " geprüft, bisher ", checks, " Prüfungen, ", errors, " Fehler")
 	quit(1 if errors > 0 else 0)
 
@@ -197,6 +198,7 @@ func eingaben() -> void:
 	# Zweites Leben: Schub und Lenken gehen weiter
 	await fresh(3)
 	var life := {"uid": "x9", "base": "tank_s", "tier": 2, "name": "Tank S „Katze“", "traits": [{"id": "life", "value": 1.0}]}
+	load("res://scripts/market.gd").register(life)
 	for i in 2: main.camp.progs[i].items["x9"] = life
 	var s = await launch(["kapsel", "x9", "funke"], ["kapsel", "x9", "funke"])
 	for i in 2: put(s[i], 0, 0.0, 109000.0, 1150.0, -150.0, PI); s[i].heat = 0.99
@@ -213,6 +215,7 @@ func eingaben() -> void:
 	# Sieg: Landung bleibt kurz stehen, ein Druck holt das Siegbild, der nächste startet neu
 	for i in 2:
 		await fresh(3); main.camp.clocks[1] = 21.0
+		for id in ["s_probe", "s_mret"]: main.camp.find(id)["done"] = [2, 2]
 		rich(main.camp.progs[0]); main.camp.progs[0].stack = LANDER.duplicate(); main.views[0].launch(); await wait(0.2)
 		put(main.views[0].ship, 1, 0.0, 25001.0, 0.0, -3.0)
 		while main.state != "sieg": await process_frame
@@ -220,6 +223,36 @@ func eingaben() -> void:
 		await wait(0.7); await tap("p%d_ok" % i); ok(main.state == "sieg" and main.victory.covers(), "Druck holt das Siegbild nicht")
 		await tap("p%d_ok" % i); ok(main.state == "sieg", "Neues Spiel startet zu früh")
 		await wait(2.7); await tap("p%d_ok" % i); ok(main.state == "auswahl", "Neues Spiel startet nicht")
+
+## Duellflüge nach dem letzten Kalendertag: drei je Spieler, kosten nichts, und wer hinten liegt, darf noch antworten.
+func duell() -> void:
+	await fresh(3); var camp = main.camp
+	camp.duel = {"kind": "spot", "limit": 2.0, "money": 500, "wissen": 12, "scores": [-1.0, -1.0], "pos": 3000.0}
+	for i in 2: rich(camp.progs[i]); camp.progs[i].stack = LANDER.duplicate()
+	var money: Array = camp.progs.map(func(p): return p.money)
+	camp.skip_week(0); await wait(0.1)
+	main.views[0].launch(); await wait(0.1)
+	ok(main.views[0].duel_flight and main.views[0].simulation and camp.tries == [2, 3], "Kein Duellflug: %s" % [camp.tries])
+	put(main.views[0].ship, 0, 0.0, 100001.0, 0.0, -2.0); main.views[0].ship.max_alt = 500.0
+	camp.skip_week(1)
+	while main.views[0].mode == "flug": ok(main.state == "spiel", "Der Wochenbericht bricht den Duellflug ab"); await process_frame
+	ok(absf(camp.duel["scores"][0] - 3000.0) < 5.0, "Duellflug zählt nicht: %s" % [camp.duel["scores"]])
+	ok(camp.progs[0].money == money[0] and main.views[0].earned == [0, 0] and camp.progs[0].flights == 0, "Duellflug kostet oder bringt etwas")
+	await shot("d1_duell_ergebnis_und_antwort")
+	ok(main.state == "spiel" and main.views[1].closing > 5.0 and main.views[0].closing == 0.0, "Der Zweite kann nicht antworten")
+	main.views[1].launch(); await wait(0.1)
+	put(main.views[1].ship, 0, 100000.0 * sin(0.03), 100000.0 * cos(0.03) + 1.0, 0.0, -2.0, PI / 2 - 0.03); main.views[1].ship.max_alt = 500.0
+	while main.views[1].mode == "flug": await process_frame
+	await wait(0.1); ok(main.views[0].closing > 5.0 and main.views[1].closing == 0.0, "Der Erste darf nicht zurückschlagen: %s" % [camp.duel["scores"]])
+	await shot("d2_duell_gekontert")
+	await tap("p0_ok"); await wait(0.1); await shot("d3_duell_hangar")
+	main.closing = 0.2; await wait(0.5); ok(main.state == "bericht" and main.report["duel"]["winner"] == 1, "Nach der Frist kommt kein Bericht")
+	ok(camp.tries == [3, 3], "Neue Woche ohne neue Duellflüge")
+	# Wer hinten liegt, kann verzichten
+	await fresh(3); main.camp.duel["scores"] = [-1.0, 5.0]; main.camp.skip_week(0); main.camp.skip_week(1); await wait(0.2)
+	ok(main.state == "spiel", "Keine Frist im offenen Duell"); await hold("p0_abort", 1.5); await wait(0.2); ok(main.state == "bericht", "Verzichten beendet die Woche nicht")
+	# Ohne offenes Duell wartet niemand
+	await fresh(3); main.camp.skip_week(0); main.camp.skip_week(1); await wait(0.1); ok(main.state == "bericht", "Wochenende wartet ohne Grund")
 
 ## Effekte dürfen den gemeinsamen Zufall nicht anfassen, sonst fallen Fundstücke und zickige Triebwerke anders aus.
 func zufall() -> void:

@@ -132,7 +132,8 @@ func hangar() -> void:
 	await hold("p0_abort", 1.5); print("woche beendet: ", camp.clocks, " wartet ", camp.is_waiting(0))
 	await tap("p0_start"); await tap("p0_start"); await wait(0.1); print("simulator: ", main.views[0].mode, " sim ", main.views[0].simulation)
 	await hold("p0_abort", 1.4); print("abgebrochen: ", main.views[0].mode)
-	await tap("p0_ok"); await hold("p1_abort", 1.5); await wait(2.8)
+	await tap("p0_ok"); await hold("p1_abort", 1.5); await wait(0.3)
+	print("Duell offen, Woche wartet: ", main.state, " Frist ", snappedf(main.views[1].closing, 0.1)); main.closing = 0.1; await wait(2.5)
 	print("bericht: ", main.state, " woche ", camp.week); await shot("h4_bericht")
 	if not main.report_view.done(): await tap("p0_ok"); await wait(0.5)
 	await tap("p0_ok"); await wait(0.1); print("weiter: ", main.state); await deal(); print("nach Vergabe: ", main.state)
@@ -179,6 +180,7 @@ func flug() -> void:
 	while not main.views[0].ship.hands_off() and w < 20.0: await wait(0.2); w += 0.2
 	await tap("p0_skip"); await wait(2.5); await shot("f7_ergebnis"); print("p1 ", main.views[0].mode, " ", main.views[0].result_lines)
 	# Mondlandung
+	for id in ["s_probe", "s_mret"]: camp.find(id)["done"] = [1, 1]
 	s.segs[0]["cap_id"] = "kapsel"
 	s.body = 1; s.x = 0.0; s.y = 25045.0; s.vx = 0.0; s.vy = -3.0; s.ang = PI / 2; s.sas = 0; main.views[1].flight.zoom = 1.0; s.t = 6000.0
 	await wait(0.5); await shot("f8_mond")

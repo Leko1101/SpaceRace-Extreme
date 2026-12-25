@@ -48,6 +48,11 @@ func has_part(id: String) -> bool:
 	return items.has(id) or id in Parts.START_PARTS or level(id) > 0
 
 
+## Hat das Teil in irgendeiner Form, auch nur als Spezialteil.
+func owns(base: String) -> bool:
+	return has_part(base) or items.values().any(func(i: Dictionary) -> bool: return i["base"] == base)
+
+
 func add_money(amount: int) -> void:
 	money += amount
 	earned += amount

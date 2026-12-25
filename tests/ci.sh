@@ -1,7 +1,7 @@
 #!/bin/bash
 # Führt die automatischen Tests aus, lokal und auf GitHub. Endet mit 1 bei Fehlern.
 # Aufruf im Projektordner: tests/ci.sh logik|oberflaeche|hangar|hoehepunkte|menues
-# "oberflaeche" startet die drei letzten nebeneinander. Sie brauchen Xvfb und öffnen keine Fenster.
+# "oberflaeche" startet die drei letzten zusammen. Sie brauchen Xvfb und öffnen keine Fenster.
 # Spielstände bleiben unberührt.
 teil=${1:?logik, oberflaeche, hangar, hoehepunkte oder menues}
 tmp=$(mktemp -d)
@@ -26,13 +26,26 @@ lauf() {
 export -f lauf
 
 # Eigener unsichtbarer Bildschirm je Test, Xvfb sucht sich eine freie Nummer.
+# Aufruf: bild TEST [TEIL], wenige Zeichenfäden, damit mehrere Tests nebeneinander Platz haben.
 bild() {
-	Xvfb -displayfd 3 -screen 0 1280x720x24 3> "$tmp/$1.display" 2> /dev/null &
+	id=$1${2:+_$2}
+	Xvfb -displayfd 3 -screen 0 1280x720x24 3> "$tmp/$id.display" 2> /dev/null &
 	server=$!
-	for _ in $(seq 50); do [ -s "$tmp/$1.display" ] && break; sleep 0.1; done
-	DISPLAY=:$(cat "$tmp/$1.display") WAYLAND_DISPLAY='' ZEIT=900 lauf "$1" godot --display-driver x11 --audio-driver Dummy --path . -s "tests/$1.gd"
+	for _ in $(seq 50); do [ -s "$tmp/$id.display" ] && break; sleep 0.1; done
+	DISPLAY=:$(cat "$tmp/$id.display") WAYLAND_DISPLAY='' LP_NUM_THREADS=2 ZEIT=900 lauf "$id" godot --display-driver x11 --audio-driver Dummy --path . -s "tests/$1.gd" -- $2
 	kill $server
 }
+export -f bild
+
+# Die Teile eines Tests sind unabhängig, je zwei Kerne läuft einer.
+teile() {
+	case $1 in
+	hangar) printf 'hangar %s\n' klicks0 klicks1 klicks2 wege wild texte ;;
+	hoehepunkte) printf 'hoehepunkte %s\n' summen viele verfliegen funken gebote haelften eingaben duell zufall ;;
+	menues) echo menues ;;
+	esac
+}
+nebeneinander() { xargs -P "$(( ($(nproc) + 1) / 2 ))" -I{} bash -c 'bild {}'; }
 
 godot --headless --path . --import > "$tmp/import.log" 2>&1 || { cat "$tmp/import.log"; exit 1; }
 
@@ -48,11 +61,8 @@ logik)
 		done
 	} | xargs -P "$(nproc)" -I{} bash -c 'lauf {}'
 	;;
-oberflaeche)
-	for t in hangar hoehepunkte menues; do bild $t & done
-	wait
-	;;
-hangar | hoehepunkte | menues) bild "$teil" ;;
+oberflaeche) for t in hangar hoehepunkte menues; do teile $t; done | nebeneinander ;;
+hangar | hoehepunkte | menues) teile "$teil" | nebeneinander ;;
 *) echo "Unbekannt: $teil"; exit 1 ;;
 esac
 [ ! -e "$tmp/fehler" ]
