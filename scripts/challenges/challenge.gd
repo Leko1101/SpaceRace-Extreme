@@ -53,6 +53,11 @@ func check(_s, _dt: float) -> void:
 	pass
 
 
+## Nach jedem Schritt, solange die andere Person mithilft. hand sind ihre Eingaben. Wie man sie ruft, steht in scripts/joint.gd.
+func assist(_s, _hand: Dictionary, _dt: float) -> void:
+	pass
+
+
 # --- Boden und Ziele ---------------------------------------------------------
 
 ## Höhe des Bodens unter dem Schiff gegenüber dem glatten Himmelskörper, in Metern.

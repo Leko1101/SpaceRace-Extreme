@@ -405,7 +405,7 @@ func _draw_desk() -> void:
 	var foot: float = size.y - layout[-1] * 28.0 - 16.0
 	var top := flight.hud.STRIP + 2.0
 	var area := Rect2(0, top, size.x, foot - 40.0 - top)
-	if not flight.scenes.any(func(sc) -> bool: return sc.has_method("draw_role") and sc.draw_role(joint.role["id"], joint.ship, desk, area)):
+	if not flight.scenes.any(func(sc) -> bool: return sc.draw_role(joint.role["id"], joint.ship, desk, area)):
 		Widgets.para(desk, Vector2(40, area.get_center().y - 20.0), size.x - 80.0, joint.role["text"], TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	desk.draw_rect(Rect2(0, 0, size.x, top), Style.BACK)
 	desk.draw_rect(Rect2(0, top - 2.0, size.x, 2), color)
