@@ -75,10 +75,12 @@ jobs:
           hdiutil attach bau/SpaceRace-Koop.dmg -mountpoint "$RUNNER_TEMP/abbild" -nobrowse
           programm=$(ls -d "$RUNNER_TEMP"/abbild/*.app/Contents/MacOS/*)
           "$programm" --headless --quit-after 300 2>&1 | tee start.txt
-          "$programm" --audio-driver Dummy --quit-after 600 2>&1 | tee -a start.txt &
+          "$programm" --audio-driver Dummy --quit-after 600 >> start.txt 2>&1 &   # ohne Pipe, sonst wartet "wait" auf tee
           sleep 8
           screencapture -x bau/start.png || true
-          wait $!
+          code=0; wait $! || code=$?
+          cat start.txt
+          [ $code = 0 ]
           hdiutil detach "$RUNNER_TEMP/abbild"
           [ "$(grep -c '^Godot Engine v' start.txt)" = 2 ]
           if grep -E "SCRIPT ERROR|Parse Error|Failed loading" start.txt; then exit 1; fi
