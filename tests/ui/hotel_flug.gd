@@ -131,7 +131,7 @@ func keyboard() -> void:
 func pad() -> void:
 	fresh(); await begin(); C.pad = 0; C.setup(); var h = hotel(SCHIEF); order(); var v = await arrive(1, GAST, 0.5); var s = v.ship; var r = s.challenges["ring"]; var a = main.views[0]
 	check(r.flight != null and v.labels()["thr"] == "RT/LT", "Anflug mit Controller: %s" % v.labels()["thr"]); await press(0, "payload"); check(a.mode == "hilfe", "Person 1 nimmt nicht an")
-	set_key(0, "thr_down", 1.0); await wait(10.4); check(r.rate == 0.0 and s.flags.has("ring_slow") and h.spin() == Hotel.RING_SPIN, "Anhalten: %s" % r.rate); await shot("hotel_steht"); set_key(0, "thr_down", 0.0)
+	set_key(0, "thr_down", 1.0); await wait(10.4); check(r.rate == 0.0 and s.flags.has("ring_slow") and h.spin() == Hotel.RING_SPIN, "Anhalten: %s" % r.rate); check(r.wobble > Hotel.STEADY and Place._shake(r) == 0.0, "Der stehende Ring taumelt"); await shot("hotel_steht"); set_key(0, "thr_down", 0.0)
 	set_key(1, "thr_up", 1.0); await frames(5); check(s.throttle_input == 1.0, "RT schiebt nicht: %s" % s.throttle_input); set_key(1, "thr_up", 0.0)
 	check(await dock(1, hand(2)), "Controller dockt nicht an"); await wait(2.2); check(v.flight.hud._hint(s, v.labels())[0] == "LT", "Ablegen mit Controller: %s" % [v.flight.hud._hint(s, v.labels())]); await shot("hotel_pad")
 	set_key(1, "thr_down", 1.0); await frames(8); set_key(1, "thr_down", 0.0); check(r.flight == null, "LT legt nicht ab")

@@ -152,7 +152,7 @@ func _hub(ci: CanvasItem, r: Ring, home: Hotel, pos: Vector2, k: float, turn: fl
 		var d := Vector2.from_angle(i * TAU / 6.0)
 		ci.draw_line(d * 1.5, d * (Hotel.HUB - 2.8), Color(Craft.HULL, 0.75), 0.4)
 	# Der Mast
-	var degrees: float = r.wobble if r.known else _facts(home)["taumeln"]
+	var degrees: float = _shake(r) if r.known else _facts(home)["taumeln"]
 	var tilt := deg_to_rad(degrees) * sin(TAU * fmod(now, Hotel.TILT_TIME) / Hotel.TILT_TIME)
 	var tip := Vector2.RIGHT * MAST * sin(tilt)
 	var warn := degrees > Hotel.STEADY
@@ -161,6 +161,11 @@ func _hub(ci: CanvasItem, r: Ring, home: Hotel, pos: Vector2, k: float, turn: fl
 	ci.draw_circle(tip, 1.25, Style.BAD if warn else Style.GOOD)
 	ci.draw_circle(tip, 0.7, Craft.HULL)
 	ci.draw_set_transform(Vector2.ZERO)
+
+
+## Taumeln in Grad während eines Anflugs. Wie in den Regeln: Je langsamer der Ring dreht, desto weniger.
+static func _shake(r: Ring) -> float:
+	return r.wobble * r.rate / Hotel.RING_SPIN
 
 
 ## Ein gläserner Gang von einer Spalte zur nächsten. a ist der Winkel der ersten auf dem Schirm, die nächste liegt gegen den Uhrzeigersinn.
@@ -510,7 +515,7 @@ func strip(ship: Ship, x0: float, col: float) -> bool:
 	W.text(hud.ci, Vector2(x0, 67), "%s %s m/s" % ["näher mit" if near > -0.05 else "weg mit", number(absf(near))], Style.SMALL, Style.DIM)
 	hud._value(x0 + col, "Tempo zum Dock", number(r["speed"]) + " m/s", Style.GOOD if r["speed"] <= Ring.Flight.SPEED else (Style.BAD if r["speed"] > Ring.Flight.CRASH else Style.TEXT))
 	var ring := ring_of(ship)
-	var shaky := ring.wobble > Hotel.STEADY
+	var shaky := _shake(ring) > Hotel.STEADY
 	W.text(hud.ci, Vector2(x0 + col, 67), ("Ring %s°/s, taumelt" if shaky else "Ring dreht %s°/s") % number(ring.rate), Style.SMALL, Style.BAD if shaky else Style.DIM)
 	var gas := d.gas / Ring.Flight.GAS
 	hud._value(x0 + 2.0 * col, "Schubgas", "%d %%" % ceili(gas * 100.0) if gas > 0.0 else "Reserve", Style.TEXT if gas > 0.2 else Style.BAD)
