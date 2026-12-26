@@ -83,8 +83,9 @@ var progs: Array[Progress] = [Progress.new(team), Progress.new(team)]
 var week := 1
 var used: Array[int] = [0, 0]       # Starts dieser Woche je Spieler
 var ready: Array[bool] = [false, false]   # will die Woche beenden, obwohl noch Starts übrig sind
+var last_flown := false             # der letzte Flug der Runde ist vorbei, siehe keeps_last()
 var time := 0.0                     # Weltzeit in Sekunden
-var aloft: Array = [{}, {}]         # laufender Flug je Spieler: {"day", "start", "items", "claims"}
+var aloft: Array = [{}, {}]         # laufender Flug je Spieler: {"day", "start", "items", "claims"}, dazu "last" beim letzten Flug der Runde
 var plan := {}                      # Besprechung am Montag: stage (leute, eine Frage der Bauprojekte aus projects/, planung, fertig), ready, turns (wer noch jemanden aussucht), votes
 var over := false                   # die zwölf Wochen sind vorbei
 var contracts: Array = []
@@ -165,12 +166,36 @@ func weeks_left() -> int:
 
 
 func starts_left(player: int) -> int:
-	return 0 if ready[player] else STARTS - used[player]
+	if ready[player] or last_flown or aloft.any(func(f: Dictionary) -> bool: return f.has("last")):
+		return 0
+	var own := STARTS - used[player]
+	return clampi(2 * STARTS - 1 - used[0] - used[1], 0, own) if keeps_last() else own
 
 
 ## Hat diese Woche nichts mehr vor. Weitere Flüge sind Übung.
 func is_waiting(player: int) -> bool:
 	return starts_left(player) <= 0 and aloft[player].is_empty()
+
+
+## Hebt diese Woche den letzten der sechs Starts für ein Projekt auf, das am Ende der Runde selbst fliegt? Es sagt das mit
+## wants_last_flight(). Solange keines diese Funktion hat, gehören alle Starts euch. Ist er geflogen, gibt es keine Starts mehr.
+func keeps_last() -> bool:
+	return week >= WEEKS and not over and not last_flown and team.projects.values().any(func(p: Project) -> bool: return p.has_method("wants_last_flight") and p.call("wants_last_flight", self))
+
+
+## Darf der letzte Flug jetzt beginnen? Erst wenn beide nichts mehr vorhaben. Fliegen darf ihn jeder von beiden.
+func last_ready() -> bool:
+	return keeps_last() and is_waiting(0) and is_waiting(1)
+
+
+## Beginnt den letzten Flug der Runde. Er zählt nicht zu den drei Starts dieser Person. Wird das Spiel dabei beendet, ist er wieder offen.
+func launch_last(player: int) -> bool:
+	if not last_ready():
+		return false
+	var today := day()
+	time = maxf(time, today * DAY)
+	aloft[player] = {"day": today, "start": time, "items": [], "claims": [], "last": true}
+	return true
 
 
 ## Ein Start beginnt zur Weltzeit, frühestens am Morgen des heutigen Tages.
@@ -212,6 +237,7 @@ func land(player: int, seconds: float) -> void:
 	if aloft[player].is_empty():
 		return
 	time = maxf(time, aloft[player]["start"] + seconds)
+	last_flown = last_flown or aloft[player].has("last")
 	aloft[player] = {}
 
 
@@ -221,7 +247,7 @@ func set_ready(player: int, on: bool) -> void:
 
 
 func week_finished() -> bool:
-	return is_waiting(0) and is_waiting(1)
+	return is_waiting(0) and is_waiting(1) and not last_ready()
 
 
 func grant() -> int:
@@ -1125,7 +1151,8 @@ func to_dict() -> Dictionary:
 	var shared := team.to_dict()
 	shared["base"]["goods"] = Goods.moon_pile(self)
 	return {"rules": RULES, "week": week, "over": over, "time": time, "seed": seed_value, "ready": ready, "plan": plan,
-		"used": range(2).map(func(i: int) -> int: return used[i] - int(not aloft[i].is_empty())),
+		"used": range(2).map(func(i: int) -> int: return used[i] - int(not aloft[i].is_empty() and not aloft[i].has("last"))),
+		"last_flown": last_flown,
 		"contracts": contracts, "events": events, "offers": offers, "lost": lost_uniques, "week_log": week_log, "chronicle": chronicle,
 		"team": shared, "players": [progs[0].to_dict(), progs[1].to_dict()]}
 
@@ -1133,6 +1160,7 @@ func to_dict() -> Dictionary:
 func from_dict(d: Dictionary) -> void:
 	week = int(d["week"])
 	over = d["over"]
+	last_flown = d.get("last_flown", false)
 	time = float(d["time"])
 	seed_value = int(d["seed"])
 	plan = d["plan"]
