@@ -130,9 +130,12 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: SpaceRace-Koop
-      - run: >
-          gh release create "$GITHUB_REF_NAME" SpaceRace-Koop.zip
-          --title "SpaceRace Koop ${GITHUB_REF_NAME#koop-v}" --notes-file docs/spielhilfe/mac.md
-          --verify-tag --latest=false
+      # Wer den Tag auf der Seite "Releases" anlegt, hat die Veröffentlichung schon. Dann kommt nur das Programm dazu.
+      - run: |
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --title "SpaceRace Koop ${GITHUB_REF_NAME#koop-v}" \
+              --notes-file docs/spielhilfe/mac.md --verify-tag --latest=false
+          fi
+          gh release upload "$GITHUB_REF_NAME" SpaceRace-Koop.zip --clobber
         env:
           GH_TOKEN: ${{ github.token }}

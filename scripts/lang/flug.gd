@@ -204,7 +204,7 @@ const TEXTS := {
 	"Lage %s. Danach auf der Karte nachbessern.": ["Attitude %s. Then fine-tune on the map.", "Modo %s. Luego corrige en el mapa."],
 	"%s in %d:%02d": ["%s in %d:%02d", "%s en %d:%02d"],
 	"Abstieg zur Mondbasis": ["Descent to the Moon base", "Descenso a la base lunar"],
-	"Zum Vorbeifliegen kurz Schub in Lage Senkrecht geben.": ["To fly past, give a short burst in attitude Vertical.", "Para pasar de largo, da un poco de empuje en orientación Vertical."],
+	"Zum Vorbeifliegen kurz Schub in Lage Senkrecht geben.": ["To fly past, give a short burst in attitude Vertical.", "Para pasar de largo, da un poco de empuje en modo Vertical."],
 	"JETZT gegen die Flugrichtung bremsen": ["Brake against the flight path NOW", "Frena YA contra el sentido del vuelo"],
 	"Mondorbit: am tiefsten Punkt %d m/s bremsen": ["Moon orbit: brake %d m/s at the lowest point", "Órbita lunar: frena %d m/s en el punto más bajo"],
 	"Lage Retrograd, bis die Bahn auf der Karte geschlossen ist.": ["Attitude Retrograde until the path on the map is closed.", "Modo Retrógrado hasta que la órbita se cierre en el mapa."],
