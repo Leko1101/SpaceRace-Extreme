@@ -148,6 +148,7 @@ func draw(_top: float, _bottom: float) -> void:
 				if r["costs"].size() > 1:
 					x += Widgets.pips(ci, Vector2(x, y - 10.0), view.prog.level(r["id"]), r["costs"].size(), TEXT if can else DIM) + 5.0
 				Widgets.cost(ci, rect.end.x - 6.0, y, price, Style.SMALL, TEXT if can else DIM, can)
+				hangar.mark(r["id"], rect)
 
 	if Parts.RESEARCH.all(func(e: Dictionary) -> bool: return camp.price(e).is_empty()):
 		Widgets.text(ci, Vector2(0, TOP + 190), "Alles erforscht", Style.LARGE, TEXT, HORIZONTAL_ALIGNMENT_CENTER, ci.size.x)

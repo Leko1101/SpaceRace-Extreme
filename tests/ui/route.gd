@@ -34,6 +34,7 @@ func picked() -> Array: return Projects.future.filter(func(k): return main.camp.
 
 func test() -> void:
 	var before: Dictionary = Parts.playable.duplicate(); var had: int = C.pad
+	Parts.playable["starship"] = false      # sonst fragt die Besprechung ab Woche 9 auch danach
 	for pad in [0, -1]:
 		C.pad = pad; C.setup(); await inputs("mit Controller" if pad == 0 else "mit Ersatztasten")
 	C.pad = had; C.setup()
