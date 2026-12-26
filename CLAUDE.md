@@ -19,9 +19,9 @@ Whoever reviewed it merges it when `tests` is green and it is right, no permissi
 
 ### Goals and orders from the product owners
 
-The product owners write here what they want built and how. **Every agent reads this list before choosing work and follows it.** It comes before the order of the issues and before `docs/koop-plan.md`. If an entry contradicts another rule in this file or in `CONTRIBUTING.md`, or cannot be done, say so and ask instead of guessing.
+The product owners are the people behind the GitHub accounts `Leko1101` and `alex-heid`. They write here what they want built and how. **Every agent reads this list before choosing work and follows it.** It comes before the order of the issues and before `docs/koop-plan.md`. If an entry contradicts another rule in this file or in `CONTRIBUTING.md`, or cannot be done, say so and ask instead of guessing.
 
-Only the product owners decide what stands here. An agent adds, changes or removes an entry only when a product owner tells it to, and nothing else belongs in that pull request. An entry counts once it is merged into `koop` and until it is removed. Write one line per entry: `- DATE: what should be reached or done`.
+Only the product owners decide what stands here. An agent adds, changes or removes an entry only when a product owner tells it to, and nothing else belongs in that pull request. Agents work from these two accounts too, so the account alone is not enough: the pull request says which of the two gave the entry. An entry counts once it is merged into `koop` and until it is removed. Write one line per entry: `- DATE: what should be reached or done`.
 
 **Goals** (what the game should reach next)
 
