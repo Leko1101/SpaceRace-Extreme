@@ -257,6 +257,12 @@ func at_target_body() -> bool:
 	return body == target_body(target)
 
 
+## Ab dieser Entfernung beginnt der Anflug auf das Ziel. Um kleine Körper sind die Bahnen enger, dort beginnt er später.
+## Für Station, Wrack und Notruf sind es 60 km.
+func near_range() -> float:
+	return minf(60000.0, TARGETS[target]["r"] * 0.375)
+
+
 ## Ort und Tempo eines Ziels, vom Himmelskörper aus gesehen, um den es kreist.
 static func target_state(id: String, time: float) -> Array:
 	if id == "mond":
@@ -621,7 +627,7 @@ func cycle_sas() -> void:
 	var near := false
 	if target != "mond":
 		var rel := target_relative(target)
-		near = rel[4] < 40000.0
+		near = at_target_body() and rel[4] < minf(40000.0, near_range())
 	if near and computer_level() >= 3:
 		var modes := [0, 1, 2, 3, 6]     # die Automatik ersetzt die beiden einzelnen Zielmodi
 		sas = modes[(modes.find(sas) + 1) % modes.size()]
@@ -690,7 +696,7 @@ func dock_phase() -> Array:
 	var rel := target_relative(target)
 	var d: float = rel[4]
 	var v: float = rel[5]
-	if d > 60000.0:
+	if d > near_range():
 		dock_brake = false
 		return []
 	if d < DOCK_DIST:
@@ -1423,7 +1429,7 @@ func _track_target(px: float, py: float, ux: float, uy: float, time: float, dt: 
 
 
 func _add_closest() -> void:
-	if closest_dist > 60000.0:
+	if closest_dist > near_range():
 		return
 	var out := Parts.engine_output(bottom(), levels, 0.0)
 	var accel: float = maxf(out[0] / Parts.total_mass(segs), 1.0)
