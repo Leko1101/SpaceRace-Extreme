@@ -20,6 +20,9 @@ func t_tabellen() -> void:
 			"MOTTEN": t.dilemma = table
 		var found := project_problems("leuchtturm.gd", t, true); check(found.size() == 1 and k[1] in found[0] and k[2] in found[0], "Lücke %s nicht erkannt: %s" % [k, found])
 	check(project_problems("leuchtturm.gd", Turm.new(), true).is_empty(), "Das vollständige Beispiel gilt als lückenhaft: %s" % [project_problems("leuchtturm.gd", Turm.new(), true)])
+	for l in [[Bodies.MOND, 0], [Bodies.LIST.size(), 1], [-1, 1], ["Mond", 1], [1.0, 1]]:
+		var found := goal_problems("ring.gd", {"ring": {"name": "Hotel", "r": 60000.0, "start": 0.9, "around": l[0]}})
+		check(found.size() == l[1] and (found.is_empty() or "ring" in found[0] and "around" in found[0]), "Ziel um Himmelskörper %s: %s" % [l[0], found])
 	verdict("TABELLEN")
 
 ## Fehlt einem Eintrag etwas? keys: Name -> Typ.
@@ -101,6 +104,15 @@ func goods_problems() -> Array:
 			if not s.get_script_method_list().any(func(m): return m["name"] == n): out.append("production/%s: Die Funktion %s() fehlt" % [s.resource_path.get_file(), n])
 	return out
 
+## „around“ darf fehlen, dann kreist das Ziel um die Erde.
+func goal_problems(file: String, goals: Dictionary) -> Array:
+	var out: Array = []
+	for g in goals:
+		var where := "challenges/%s: Ziel „%s“" % [file, g]; var around = goals[g].get("around", Bodies.ERDE)
+		out += lacks(where, goals[g], {"name": TYPE_STRING, "r": TYPE_FLOAT, "start": TYPE_FLOAT})
+		if not around is int or around < 0 or around >= Bodies.LIST.size(): out.append("%s: „around“ nennt den Himmelskörper %s, den es in bodies.gd nicht gibt" % [where, around])
+	return out
+
 ## In der Liste der Funktionen stehen geerbte einmal, überschriebene zweimal.
 func challenge_problems() -> Array:
 	var out: Array = []; var files: Array = Challenges.scripts.values().map(func(s): return s.resource_path.get_file()); var known: Array = load("res://scripts/challenges/challenge.gd").get_script_method_list().map(func(m): return m["name"])
@@ -109,8 +121,7 @@ func challenge_problems() -> Array:
 	for k in Challenges.scripts:
 		var s: GDScript = Challenges.scripts[k]; var file := s.resource_path.get_file()
 		if file != k + ".gd": out.append("challenges/index.gd: „%s“ zeigt auf %s" % [k, file])
-		var goals: Dictionary = s.get_script_constant_map().get("GOALS", {})
-		for g in goals: out += lacks("challenges/%s: Ziel „%s“" % [file, g], goals[g], {"name": TYPE_STRING, "r": TYPE_FLOAT, "start": TYPE_FLOAT})
+		out += goal_problems(file, s.get_script_constant_map().get("GOALS", {}))
 		if not s.get_script_constant_map().has("READY"): out.append("challenges/%s: const READY fehlt" % file)
 		if s.get_base_script() == null: out.append("challenges/%s: erbt nicht von challenge.gd" % file)
 		elif s.get_script_constant_map().get("READY", false) and not known.any(func(n): return s.get_script_method_list().filter(func(m): return m["name"] == n).size() > 1): out.append("challenges/%s: READY steht auf true, aber keine Funktion aus challenge.gd ist gefüllt" % file)
