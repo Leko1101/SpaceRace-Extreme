@@ -13,6 +13,7 @@ const Messages = preload("res://scripts/messages.gd")
 const Craft = preload("res://scripts/craft.gd")
 const Decor = preload("res://scripts/decor.gd")
 const Art = preload("res://scripts/art.gd")
+const Parts = preload("res://scripts/parts.gd")
 const W = preload("res://scripts/widgets.gd")
 
 const CELL: float = Hotel.CELL
@@ -21,6 +22,7 @@ const HELP := {
 	"angelegt": [["thr", "zurück: ablegen"], ["zoom", "Zoom"]],
 }
 const REACH := 37.0                 # halbe Größe des vollen Rings samt Rand, in Metern
+const SIGHT := Vector2(260.0, 160.0)  # von hier an rückt das Hotel ohne Anflug mit ins Bild, und bis hier ist es ganz drin, in Metern
 const FAR := 88.0                   # so weit draußen sieht die helfende Person das Schiff noch, in Metern
 const LANE := 30.0                  # so lang ist die Einflugschneise, in Metern
 const AHEAD := 10                   # so viele Sekunden zeigt der Bogen vor dem Dock voraus
@@ -212,12 +214,31 @@ func center(ship: Ship) -> Array:
 func aim(ship: Ship) -> Array:
 	var d := dock_of(ship)
 	if d == null:
-		return []
+		return _aim_near(ship)
 	var gap := (Vector2(d.x, d.y) - d.port_now()).rotated(PI / 2.0 - ship.up_angle()).abs() * 0.5 + Vector2.ONE * (d.length * 0.5 + 4.0)
 	var low := maxf(hud.bottom_y - 8.0, flight.FREE_TOP + 160.0)
 	var high := clampf(hud.toast_y + 8.0, flight.FREE_TOP, low - 160.0)
 	flight.framed = true
 	return [minf(11.0 if d.berthed else 20.0, minf((flight.size.x * 0.5 - 14.0) / gap.x, (low - high) * 0.5 / gap.y)) * flight.landing_zoom, (high + low) * 0.5]
+
+
+## Nach dem Ablegen und beim Vorbeiflug: Der Ring ist so groß, dass er früher ins Bild muss als andere Ziele, sonst ragt er am Rand heraus.
+func _aim_near(ship: Ship) -> Array:
+	if ship.target != "hotel" or not ship.targets.has("hotel"):
+		return []
+	var gap: Vector2 = flight._dock_gap(ship)
+	if gap.length() >= SIGHT.x:
+		return []
+	if not flight.framed:
+		flight.framed = true
+		flight.landing_zoom = 1.0
+	var long := Parts.total_height(ship.segs)
+	var free: float = flight.close_scale(long)
+	var y: float = flight.size.y * 0.5 + 30.0
+	var above := y - clampf(hud.toast_y + 8.0, flight.FREE_TOP, y - 120.0)
+	var tall := minf((hud.bottom_y - y - 8.0) / maxf(gap.y + REACH, long * 0.5), above / maxf(REACH - gap.y, long * 0.5))
+	var whole := minf(free, minf((flight.size.x * 0.5 - 16.0) / (absf(gap.x) + REACH), tall))
+	return [exp(lerpf(log(free), log(whole), smoothstep(SIGHT.x, SIGHT.y, gap.length()))) * flight.landing_zoom, y]
 
 
 func draw_ship(ship: Ship, cam: Array) -> void:
@@ -227,13 +248,13 @@ func draw_ship(ship: Ship, cam: Array) -> void:
 	var k: float = cam[4]
 	var r := d.reading()
 	var tone := _tone(r)
+	if ship.outcome == "crash":
+		return
 	if not d.berthed:
 		_draw_path(d, on, tone)
 		_draw_lane(d, on, k, tone, ship.now())
 		if (ship.computer_level() >= 3 or view.pilot == "bo") and ship.outcome == "":
 			_draw_guide(d, on)
-	if ship.outcome == "crash":
-		return
 	_draw_body(ship, on, k)
 	if d.berthed:
 		return
@@ -360,7 +381,7 @@ func draw_role(id: String, ship: Ship, ci: CanvasItem, area: Rect2) -> bool:
 	var frame := Rect2(-REACH, -REACH, 2.0 * REACH, 2.0 * REACH)
 	if d != null:
 		var ship_at := put(Vector2(d.x, d.y).limit_length(FAR), Vector2.ZERO, 1.0, up)
-		frame = frame.merge(Rect2(ship_at, Vector2.ZERO).grow(d.length * 0.5 + 4.0))
+		frame = frame.merge(Rect2(ship_at, Vector2.ZERO).grow(d.length * 0.5 + 8.0))     # samt Zeichen der Person
 	var k := minf(room.size.x / frame.size.x, room.size.y / frame.size.y)
 	var c := room.get_center() - frame.get_center() * k
 	draw_ring(ci, ship, c, k, up)
@@ -488,7 +509,9 @@ func strip(ship: Ship, x0: float, col: float) -> bool:
 	var near := _nearing(d)
 	W.text(hud.ci, Vector2(x0, 67), "%s %s m/s" % ["näher mit" if near > -0.05 else "weg mit", number(absf(near))], Style.SMALL, Style.DIM)
 	hud._value(x0 + col, "Tempo zum Dock", number(r["speed"]) + " m/s", Style.GOOD if r["speed"] <= Ring.Flight.SPEED else (Style.BAD if r["speed"] > Ring.Flight.CRASH else Style.TEXT))
-	W.text(hud.ci, Vector2(x0 + col, 67), "Ring dreht %s°/s" % number(ring_of(ship).rate), Style.SMALL, Style.DIM)
+	var ring := ring_of(ship)
+	var shaky := ring.wobble > Hotel.STEADY
+	W.text(hud.ci, Vector2(x0 + col, 67), ("Ring %s°/s, taumelt" if shaky else "Ring dreht %s°/s") % number(ring.rate), Style.SMALL, Style.BAD if shaky else Style.DIM)
 	var gas := d.gas / Ring.Flight.GAS
 	hud._value(x0 + 2.0 * col, "Schubgas", "%d %%" % ceili(gas * 100.0) if gas > 0.0 else "Reserve", Style.TEXT if gas > 0.2 else Style.BAD)
 	W.bar(hud.ci, Rect2(x0 + 2.0 * col, 58, col, 10), gas, Style.GOOD if gas > 0.2 else Style.BAD)

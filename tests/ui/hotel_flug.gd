@@ -87,6 +87,11 @@ func nothing() -> void:
 	fresh(); await begin(); var v = main.views[0]; v.prog.stack = GAST; v.launch(); await frames(5)
 	check(not v.ship.targets.has("hotel") and v.flight.stage() == null and v.flight.scenes.all(func(sc) -> bool: return sc.rows(v.ship).is_empty()), "Das Hotel zeigt sich vor dem Bau"); v.finish_flight()
 
+## Ist der ganze Ring neben dem Schiff im Bild? Gerechnet wie flight.gd, vom Schiff in der Mitte aus.
+func whole(v, what: String) -> void:
+	var gap: Vector2 = v.flight._dock_gap(v.ship); var k: float = v.flight.cam_scale; var mid := Vector2(v.flight.size.x * 0.5, v.flight.cam_y) + gap * k
+	var ring := Rect2(mid - Vector2.ONE * Place.REACH * k, Vector2.ONE * 2.0 * Place.REACH * k); check(Rect2(Vector2.ZERO, v.flight.size).encloses(ring) and k * Place.REACH > 40.0, "%s: Der Ring ragt aus dem Bild oder ist winzig, %s" % [what, ring])
+
 ## Person 1 fliegt mit der Tastatur, Person 2 bremst mit Ersatztasten.
 func keyboard() -> void:
 	fresh(); await begin(); var h = hotel(VOLL); order("hotel", 3.0); var v = await arrive(0, GAST, 2.0, false, 6000.0); var s = v.ship; var r = s.challenges["ring"]; var b = main.views[1]
@@ -116,7 +121,10 @@ func keyboard() -> void:
 	check(r.can_leave() and v.flight.hud._hint(s, v.labels())[0] == "S", "Taste zum Ablegen: %s" % [v.flight.hud._hint(s, v.labels())]); await shot("hotel_ablegen")
 	set_key(0, "thr_down", 1.0); await frames(10); set_key(0, "thr_down", 0.0); check(r.flight == null and s.busy == null, "Ablegen mit S geht nicht"); await wait(4.0); await shot("hotel_abgelegt")
 	# Von weiter weg, ohne dass ein Anflug läuft
-	at = Ship.target_state("hotel", s.now()); var side := Vector2(at[2], at[3]).normalized() * 80.0; s.x = at[0] - side.x; s.y = at[1] - side.y; s.vx = at[2]; s.vy = at[3]; await frames(90); check(r.flight == null, "Neuer Anflug gleich nach dem Ablegen"); await shot("hotel_vorbei")
+	at = Ship.target_state("hotel", s.now()); var side := Vector2(at[2], at[3]).normalized() * 80.0; s.x = at[0] - side.x; s.y = at[1] - side.y; s.vx = at[2]; s.vy = at[3]; await frames(90); check(r.flight == null, "Neuer Anflug gleich nach dem Ablegen"); whole(v, "hotel_vorbei"); await shot("hotel_vorbei")
+	# Auf halbem Weg weg: Der Ring ist noch ganz da, und auf der Karte steht das Hotel an seinem Ort
+	at = Ship.target_state("hotel", s.now()); s.x = at[0] - side.x * 1.9; s.y = at[1] - side.y * 1.9; s.vx = at[2]; s.vy = at[3]; await frames(90); whole(v, "hotel_weiter_weg"); await shot("hotel_weiter_weg")
+	at = Ship.target_state("hotel", s.now()); s.x = -at[1]; s.y = at[0]; s.vx = -at[3]; s.vy = at[2]; s.predict(); await press(0, "map"); await frames(60); check(s.targets.has("hotel") and v.flight.show_map, "Hotel nicht auf der Karte"); await shot("hotel_karte_fern"); await press(0, "map")
 	s.outcome = "recovered"; v.finish_flight(); await frames(20); check(is_equal_approx(h.comfort, 1.0) and v.result_lines.any(func(l: Array) -> bool: return l == ["Komfort eurer Gäste", "100 %"]), "Abrechnung: %s" % [v.result_lines]); await shot("hotel_abrechnung")
 
 ## Person 2 fliegt mit dem Controller, Person 1 hilft mit der Tastatur und hält den Ring an.
