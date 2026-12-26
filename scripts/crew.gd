@@ -5,6 +5,7 @@ extends RefCounted
 ## Wer in dieser Woche geflogen ist, zählt erst ab der nächsten im Modul.
 
 const Parts = preload("res://scripts/parts.gd")
+const Bodies = preload("res://scripts/bodies.gd")
 
 const PEOPLE := {
 	"juno": {"name": "Juno Albrecht", "role": "Pilotin", "good": "Landungen dürfen 3 m/s härter und schräger sein", "bad": "Ungeduldig am Boden: im Modul nur 70 %"},
@@ -36,6 +37,7 @@ var members: Array = []
 var jobs := {}                      # Name -> Aufgabe
 var flown := {}                     # Name -> Woche des letzten Fluges
 var rest := {}                      # Name -> fällt bis einschließlich dieser Woche aus
+var stranded := {}                  # Name -> sitzt im All fest: {"body", "r", "start", "player", "week"}, siehe challenges/rescue.gd
 var xp := {}                        # Name -> {"flug", "modul"}
 var picks := {}                     # Name -> {"flug": [...], "modul": [...]}
 var hires := 0                      # so viele dürft ihr bei der nächsten Besprechung noch dazuholen
@@ -63,8 +65,14 @@ static func first_name(id: String) -> String:
 	return PEOPLE[id]["name"].get_slice(" ", 0)
 
 
+static func orbit_name(body: int) -> String:
+	return "Erdorbit" if Bodies.is_home(body) else "Mondorbit"
+
+
 ## Warum jemand diese Woche ausfällt, "" wenn alles gut ist.
 func away(id: String, week: int) -> String:
+	if stranded.has(id):
+		return "wartet im %s" % orbit_name(stranded[id]["body"])
 	if rest.get(id, 0) >= week:
 		return "fällt aus bis Woche %d" % rest[id] if rest[id] > week else "fällt diese Woche aus"
 	if id == "kaya" and week % 3 == 0:
@@ -223,7 +231,7 @@ func week_end(week: int) -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"members": members, "jobs": jobs, "flown": flown, "rest": rest, "xp": xp, "picks": picks, "hires": hires}
+	return {"members": members, "jobs": jobs, "flown": flown, "rest": rest, "stranded": stranded, "xp": xp, "picks": picks, "hires": hires}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -231,6 +239,10 @@ func from_dict(d: Dictionary) -> void:
 	jobs = d.get("jobs", {})
 	flown = _ints(d.get("flown", {}))
 	rest = _ints(d.get("rest", {}))
+	stranded = d.get("stranded", {})
+	for o in stranded.values():
+		for k in ["body", "player", "week"]:
+			o[k] = int(o[k])
 	xp = {}
 	for id in d.get("xp", {}):
 		xp[id] = _ints(d["xp"][id])
