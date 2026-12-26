@@ -466,11 +466,12 @@ func _draw_close() -> void:
 		var pos := _to_screen(d["x"] + cos(d["ang"]) * h, d["y"] + sin(d["ang"]) * h, camx, camy, ux, uy, s, c)
 		Art.rocket(self, pos, -angle_difference(up, d["ang"]), s, [d["seg"]], 0.0, 0.0, view.color)
 
-	if Bodies.is_home(ship.body):
-		for id in ship.targets.slice(1):
-			var rel := ship.target_relative(id)
-			if rel[4] * s < size.y and (id != "notruf" or view.camp.claimed_by("notruf") < 0):
-				_draw_target_craft(id, _to_screen(ship.x + rel[0], ship.y + rel[1], camx, camy, ux, uy, s, c), s)
+	for id in ship.targets.slice(1):
+		if Ship.target_body(id) != ship.body:
+			continue
+		var rel := ship.target_relative(id)
+		if rel[4] * s < size.y and (id != "notruf" or view.camp.claimed_by("notruf") < 0):
+			_draw_target_craft(id, _to_screen(ship.x + rel[0], ship.y + rel[1], camx, camy, ux, uy, s, c), s)
 
 	for o in view.prog.sat_orbits:
 		if int(o[0]) == ship.body:
@@ -516,7 +517,7 @@ func _draw_close() -> void:
 		return
 	if ship.outcome == "" and ship.speed() > 2.0:
 		_arrow(c, -angle_difference(up, atan2(ship.vy, ship.vx)) - PI / 2.0, 150.0, GOOD, "")
-	if ship.outcome == "" and ship.target != "mond" and Bodies.is_home(ship.body):
+	if ship.outcome == "" and ship.target != "mond" and ship.at_target_body():
 		var rel := ship.target_relative(ship.target)
 		if framed:
 			# Ziel im Bild: Abstand direkt darunter statt Pfeil
@@ -607,11 +608,10 @@ func _draw_map() -> void:
 	var reach: float = Bodies.radius(ship.body) * 1.4
 	for p in (ship.path_earth if Bodies.is_home(ship.body) else ship.path_moon):
 		reach = maxf(reach, p.length())
-	if Bodies.is_home(ship.body):
-		if ship.target != "mond":
-			reach = maxf(reach, Ship.TARGETS[ship.target]["r"] * 1.05)
-		elif reach > Bodies.dist(Bodies.MOND) * 0.4:
-			reach = maxf(reach, Bodies.dist(Bodies.MOND) * 1.05)
+	if ship.target != "mond" and ship.at_target_body():
+		reach = maxf(reach, Ship.TARGETS[ship.target]["r"] * 1.05)
+	elif Bodies.is_home(ship.body) and reach > Bodies.dist(Bodies.MOND) * 0.4:
+		reach = maxf(reach, Bodies.dist(Bodies.MOND) * 1.05)      # auch für Ziele, die um den Mond kreisen
 	reach = minf(reach, Bodies.dist(Bodies.MOND) * 1.3)
 	var room := map_low - map_top
 	var want := minf(size.x, room) * 0.46 / reach * map_zoom
@@ -633,29 +633,9 @@ func _draw_map() -> void:
 		_ring(mp, Bodies.soi(Bodies.MOND) * s, Color(1, 1, 1, 0.2))
 		_draw_contract_rings(c, s)
 		_draw_sats(c, s)
-		for id in ship.targets.slice(1):
-			var st := Ship.target_state(id, ship.now())
-			var chosen: bool = ship.target == id
-			var name: String = Ship.TARGETS[id]["name"]
-			var holder: int = view.camp.claimed_by(id)
-			if holder >= 0:
-				name += ", an Bord bei Spieler %d" % (holder + 1)
-			_ring(c, Ship.TARGETS[id]["r"] * s, Color(TARGET, 0.45 if chosen else 0.12), chosen)
-			var tp := c + Vector2(st[0], -st[1]) * s
-			draw_rect(Rect2(tp - Vector2(6, 6), Vector2(12, 12)), CONTOUR)
-			draw_rect(Rect2(tp - Vector2(4, 4), Vector2(8, 8)), Color(TARGET, 1.0 if chosen else 0.5))
-			if chosen or map_zoom > 1.5:
-				Widgets.plate(self, tp + Vector2(10, -11), name, TARGET)
+		_draw_targets(c, s)
 		_path(ship.path_earth, c, s, view.color, true)
-		var window := ship.window_time() if ship.computer_level() >= 2 else INF
-		if window < INF:
-			var o := ship.orbit()
-			var r1: float = (o[0] + o[1]) * 0.5 + Bodies.radius(Bodies.ERDE)
-			var a := atan2(ship.y, ship.x) - sqrt(Bodies.mu(Bodies.ERDE) / (r1 * r1 * r1)) * window
-			var bp := c + Vector2(cos(a), -sin(a)) * r1 * s
-			draw_arc(bp, 7.0, 0, TAU, 24, CONTOUR, 6.5)
-			draw_arc(bp, 7.0, 0, TAU, 24, TEXT, 2.5)
-			Widgets.plate(self, bp + Vector2(12, -11), "hier zünden")
+		_draw_window(c, s)
 		if not ship.encounter.is_empty():
 			var ep := c + Vector2(ship.encounter[0], -ship.encounter[1]) * s
 			_circle(ep, maxf(Bodies.radius(Bodies.MOND) * s, 3.0), Color(1, 1, 1, 0.35))
@@ -665,13 +645,54 @@ func _draw_map() -> void:
 		world.disc(c, Bodies.radius(Bodies.MOND) * s, Tex.moon())
 		_draw_contract_rings(c, s)
 		_draw_sats(c, s)
+		_draw_targets(c, s)
 		_path(ship.path_moon, c, s, view.color, true)
+		_draw_window(c, s)
 
 	var pos := c + Vector2(ship.x, -ship.y) * s
 	var dir := Vector2(cos(ship.ang), -sin(ship.ang))
 	draw_line(pos, pos + dir * 22.0, CONTOUR, 6.5)
 	draw_line(pos, pos + dir * 20.0, TEXT, 2.5)
 	Widgets.player_sign(self, pos, 8.0, view.player, true, TEXT)
+
+
+## Anflugziele mit ihrer Bahn, jedes um seinen Himmelskörper. c ist der Körper in der Mitte der Karte, dazu zählen auch die,
+## die um ihn kreisen: Von der Erde aus sieht man die Ziele am Mond, am Mond nur seine eigenen.
+func _draw_targets(c: Vector2, s: float) -> void:
+	var ship: Ship = view.ship
+	for id in ship.targets.slice(1):
+		var around := Ship.target_body(id)
+		if around != ship.body and Bodies.LIST[around]["parent"] != ship.body:
+			continue
+		var off := Ship.body_offset(around, ship.body, ship.now())
+		var mid := c + Vector2(off[0], -off[1]) * s
+		var st := Ship.target_state(id, ship.now())
+		var chosen: bool = ship.target == id
+		var name: String = Ship.TARGETS[id]["name"]
+		var holder: int = view.camp.claimed_by(id)
+		if holder >= 0:
+			name += ", an Bord bei Spieler %d" % (holder + 1)
+		_ring(mid, Ship.TARGETS[id]["r"] * s, Color(TARGET, 0.45 if chosen else 0.12), chosen)
+		var tp := mid + Vector2(st[0], -st[1]) * s
+		draw_rect(Rect2(tp - Vector2(6, 6), Vector2(12, 12)), CONTOUR)
+		draw_rect(Rect2(tp - Vector2(4, 4), Vector2(8, 8)), Color(TARGET, 1.0 if chosen else 0.5))
+		if chosen or map_zoom > 1.5:
+			Widgets.plate(self, tp + Vector2(10, -11), name, TARGET)
+
+
+## Wo der Transfer zum Ziel beginnt, wenn der Bordcomputer ein Startfenster kennt.
+func _draw_window(c: Vector2, s: float) -> void:
+	var ship: Ship = view.ship
+	var window := ship.window_time() if ship.computer_level() >= 2 else INF
+	if window == INF:
+		return
+	var o := ship.orbit()
+	var r1: float = (o[0] + o[1]) * 0.5 + Bodies.radius(ship.body)
+	var a := atan2(ship.y, ship.x) - sqrt(Bodies.mu(ship.body) / (r1 * r1 * r1)) * window
+	var bp := c + Vector2(cos(a), -sin(a)) * r1 * s
+	draw_arc(bp, 7.0, 0, TAU, 24, CONTOUR, 6.5)
+	draw_arc(bp, 7.0, 0, TAU, 24, TEXT, 2.5)
+	Widgets.plate(self, bp + Vector2(12, -11), "hier zünden")
 
 
 ## Satelliten des Teams, jeder an seinem Ort zur Weltzeit dieses Fluges und in der Farbe dessen, der ihn ausgesetzt hat.

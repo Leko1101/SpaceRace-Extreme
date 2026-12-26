@@ -77,10 +77,10 @@ func _phase(ship: Ship) -> String:
 	for sc in flight.scenes:
 		if sc.phase(ship) != "":
 			return sc.phase(ship)
-	if not Bodies.is_home(ship.body):
-		return "mond"
 	if docking(ship):
 		return "docken"
+	if not Bodies.is_home(ship.body):
+		return "mond"
 	if not ship.in_atmosphere():
 		return "all"
 	return "aufstieg" if ship.vertical_speed() >= 0.0 or ship.thrust_now > 0.0 else "abstieg"
@@ -94,11 +94,11 @@ func help_of(name: String) -> Array:
 	return HELP[name]
 
 
-## Nah genug an Station, Wrack oder Notruf, dass die Mitte ganz frei bleiben soll.
+## Nah genug an Station, Wrack, Notruf oder einem Ziel am Mond, dass die Mitte ganz frei bleiben soll.
 func docking(ship: Ship) -> bool:
 	if flight.stage() != null:
 		return true
-	if not Bodies.is_home(ship.body) or ship.target == "mond" or ship.in_atmosphere():
+	if not ship.at_target_body() or ship.target == "mond" or ship.in_atmosphere():
 		return false
 	return ship.target_relative(ship.target)[4] < 20000.0
 
@@ -242,7 +242,7 @@ func _draw_orbit(ship: Ship) -> void:
 		rows.append(["Periapsis", view.dist(o[1]), Style.GOOD if o[1] > Bodies.atmo(ship.body) else Style.TEXT])
 	if ship.has_computer():
 		rows.append(["Lage", Ship.SAS_NAMES[ship.sas], Style.TEXT])
-	if flight.show_map or (space and Bodies.is_home(ship.body) and ship.target != "mond"):
+	if flight.show_map or (space and ship.at_target_body() and ship.target != "mond"):
 		rows.append(["Ziel", Ship.TARGETS[ship.target]["name"], Style.TARGET])
 	var gas := 0.0
 	var gas_max := 0.0

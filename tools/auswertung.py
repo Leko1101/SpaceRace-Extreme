@@ -16,7 +16,10 @@ ROOT = Path(__file__).resolve().parent.parent
 # Der Name bestimmt den Speicherordner. Eine override.cfg nur auf diesem Rechner geht vor, wie im Spiel selbst.
 NAME = next(m[1] for f in ("override.cfg", "project.godot") if (ROOT / f).exists()
             for m in [re.search(r'^config/name="(.*)"$', (ROOT / f).read_text(encoding="utf-8"), re.M)] if m)
-FOLDER = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "godot/app_userdata" / NAME / "playtest"
+# Auf dem Mac beachtet Godot XDG_DATA_HOME nicht und schreibt seinen Ordner groß.
+DATA = Path.home() / "Library/Application Support/Godot" if sys.platform == "darwin" \
+    else Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "godot"
+FOLDER = DATA / "app_userdata" / NAME / "playtest"
 
 
 def load(paths):

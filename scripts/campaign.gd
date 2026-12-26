@@ -18,6 +18,7 @@ const Goods = preload("res://scripts/goods.gd")
 const Production = preload("res://scripts/production/index.gd")
 const Directions = preload("res://scripts/directions.gd")
 const Crew = preload("res://scripts/crew.gd")
+const Rescue = preload("res://scripts/challenges/rescue.gd")
 
 const WEEKS := 12                   # so lange dauert eine Runde
 const STARTS := 3                   # Starts je Person und Woche
@@ -986,8 +987,9 @@ func set_lines(player: int, by: int, home: Project = team.station) -> String:
 	return ""
 
 
-## Ines kauft jede Woche Unsinn.
+## Ines kauft jede Woche Unsinn, und wer lange im All festsaß, wird abgeholt.
 func _crew_week(lines: Array) -> void:
+	Rescue.week_end(self, lines)
 	if "ines" in team.crew.members:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([seed_value, "unsinn", week])

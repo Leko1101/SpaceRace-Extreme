@@ -2,7 +2,7 @@
 
 **Worum es geht:** Ihr seid ein Team mit einem Konto. Eine Runde dauert zwölf Wochen, jeder hat drei Starts je Woche. Wie weit kommt ihr zusammen? Geplant ist ein Abend von etwa drei Stunden, ihr könnt jederzeit aufhören und später weiterspielen.
 
-**Starten:** `./playtest.sh` in diesem Ordner.
+**Starten:** `./playtest.sh` in diesem Ordner. Auf einem Mac geht es auch ohne diesen Ordner, der Befehl im Terminal holt Godot und das Spiel und startet es: `curl -fsSL https://raw.githubusercontent.com/Leko1101/SpaceRace-Extreme/koop/tools/playtest_mac.sh | bash`
 
 **Menü:** Dort könnt ihr pausieren, speichern, laden, Lautstärke und Vollbild einstellen, die Steuerung ansehen und beenden. Das Spiel speichert auch von selbst, nur ein laufender Flug geht beim Beenden verloren. **Neues Spiel** fragt vorher nach: Euer jetziger Stand wird dann zu „Stand davor“ und lässt sich noch laden, der bisherige „Stand davor“ ist weg. Die drei Speicherplätze bleiben.
 
