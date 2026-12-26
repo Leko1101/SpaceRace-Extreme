@@ -16,6 +16,7 @@ const W = preload("res://scripts/widgets.gd")
 const FLAT := 22.0                  # halbe Breite des ebenen Landeplatzes
 const FAR := 2500.0                 # dahinter ist der Boden glatt, wie in den Regeln
 const CAVE := 88.0                  # so weit nach links reicht die Höhle neben dem Schacht
+const JOB_LAMP := Vector2(0, 2.95)  # Lampe, wo jemand arbeitet: unten in der Mitte, zwischen den Lampen aus decor.gd und unter den Fenstern
 const NEAR := 30000.0               # unter dieser Höhe zählen die Instrumente für den Landeplatz
 const HELP := {"basis": [["payload", "Waren laden, tanken"], ["thr", "wieder starten"], ["abort", "halten: hierbleiben"], ["zoom", "Zoom"]]}
 
@@ -260,8 +261,9 @@ func _draw_base(cam: Array) -> void:
 		look.module(flight, m["type"], Craft.PAINT[m["color"]], lit)
 		flight.draw_set_transform(Vector2.ZERO)
 		Decor.draw(flight, Decor.field(spot.call(m), s), m, 0.0, lit)
-		if busy.has(m["uid"]) and lit:
-			_lamp(spot.call(m) + Vector2(2.4, 2.4) * s, s, Craft.LAMP)
+	for m in list:
+		if busy.has(m["uid"]) and not m["uid"] in dark:
+			_lamp(spot.call(m) + JOB_LAMP * s, s, Craft.LAMP)
 
 
 ## Pfeil zum Landeplatz, solange er nicht im Bild ist.
