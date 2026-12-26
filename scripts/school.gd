@@ -160,6 +160,7 @@ func _done() -> bool:
 		"abrechnung": return view.mode == "hangar"
 		"labor": return hangar.front() == hangar.tabs["lab"]
 		"forschen":
+			view.camp.team.money = maxi(view.camp.team.money, MONEY)     # wer das Übungsgeld schon ausgegeben hat, soll hier nicht festsitzen
 			var now: Dictionary = view.prog.levels.duplicate()
 			now.erase("montag")
 			return now != levels
