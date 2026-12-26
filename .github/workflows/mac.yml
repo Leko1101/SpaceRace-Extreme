@@ -16,6 +16,11 @@ concurrency:
   group: mac-${{ github.ref }}
   cancel-in-progress: true
 
+# Mit "bash" statt der Voreinstellung gilt pipefail: Ein Absturz vor "| tee" bricht den Lauf ab.
+defaults:
+  run:
+    shell: bash
+
 env:
   GODOT: 4.7.2-stable
   GODOT_SHA512: 38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
@@ -65,6 +70,7 @@ jobs:
           hdiutil create -volname "SpaceRace Koop" -srcfolder bau/inhalt -format UDZO -ov bau/SpaceRace-Koop.dmg
       # Aus dem Abbild heraus, so wie es die Spieler bekommen: erst ohne Fenster, dann mit.
       - name: Programm starten
+        timeout-minutes: 5
         run: |
           hdiutil attach bau/SpaceRace-Koop.dmg -mountpoint "$RUNNER_TEMP/abbild" -nobrowse
           programm=$(ls -d "$RUNNER_TEMP"/abbild/*.app/Contents/MacOS/*)
@@ -74,6 +80,7 @@ jobs:
           screencapture -x bau/start.png || true
           wait $!
           hdiutil detach "$RUNNER_TEMP/abbild"
+          [ "$(grep -c '^Godot Engine v' start.txt)" = 2 ]
           if grep -E "SCRIPT ERROR|Parse Error|Failed loading" start.txt; then exit 1; fi
       - uses: actions/upload-artifact@v7
         with:
