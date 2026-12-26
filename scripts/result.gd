@@ -233,7 +233,7 @@ func _draw_toasts(r: Rect2, column: bool) -> float:
 	var shown: Array = []
 	var used := 0.0
 	for m in view.messages.ordered():
-		var h := ThemeDB.fallback_font.get_multiline_string_size(Messages.label(m).replace(" €", char(0xa0) + "€"), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0, Style.SMALL).y + 14.0
+		var h := ThemeDB.fallback_font.get_multiline_string_size(W.Lang.t(Messages.label(m)).replace(" €", char(0xa0) + "€"), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0, Style.SMALL).y + 14.0
 		m["visible"] = shown.is_empty() or used + h <= r.size.y - (150.0 if column else 0.0)
 		if m["visible"]:
 			used += h

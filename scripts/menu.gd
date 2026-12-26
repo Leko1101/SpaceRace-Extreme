@@ -9,13 +9,14 @@ const Parts = preload("res://scripts/parts.gd")
 const Art = preload("res://scripts/art.gd")
 const Tex = preload("res://scripts/textures.gd")
 const Widgets = preload("res://scripts/widgets.gd")
+const Lang = preload("res://scripts/lang.gd")
 
 const TEXT := Style.TEXT
 const DIM := Style.DIM
 const GOLD := Style.GOLD
 const GOOD := Style.GOOD
 const ROW := 52.0
-const TITLE_ROW := 44.0             # auf dem Titelbild stehen mehr Punkte
+const TITLE_TALL := 396.0           # so hoch sind alle Punkte auf dem Titelbild zusammen, mehr Punkte rücken enger
 const NUDGE := 8.0                  # so weit muss die Maus wandern, bevor sie den gewählten Punkt verstellt
 const GAP := 16.0                   # Abstand um den riskanten Punkt in der Pause
 const LEFT := 80.0                  # linker Rand auf dem Titelbild
@@ -39,7 +40,7 @@ const CONTROLS := [
 ]
 
 var main                            # main.gd (ohne Typ wegen gegenseitigem Laden)
-var page := ""                      # "" = geschlossen, titel, pause, speichern, laden, neu, ersetzen, steuerung
+var page := ""                      # "" = geschlossen, titel, pause, speichern, laden, neu, ersetzen, steuerung, sprache
 var home := "titel"                 # Seite, zu der „Zurück“ führt
 var items: Array = []               # [Text, Callable, Zusatz, Callable für links/rechts]
 var cursor := 0
@@ -86,6 +87,7 @@ func _build() -> void:
 			items.append(["Steuerung", open.bind("steuerung")])
 			items.append(["Lautstärke", _volume.bind(1), "‹ %d %% ›" % main.volume, _volume])
 			items.append(["Vollbild", _fullscreen, "an" if _is_full() else "aus"])
+			items.append(_language_row())
 			items.append(["Beenden", main.quit_game])
 		"pause":
 			items.append(["Weiterspielen", main.resume])
@@ -95,6 +97,7 @@ func _build() -> void:
 			items.append(["Steuerung", open.bind("steuerung")])
 			items.append(["Lautstärke", _volume.bind(1), "‹ %d %% ›" % main.volume, _volume])
 			items.append(["Vollbild", _fullscreen, "an" if _is_full() else "aus"])
+			items.append(_language_row())
 			if main.school:
 				items.append(["Flugschule beenden", main.leave_school])
 			else:
@@ -124,6 +127,10 @@ func _build() -> void:
 			items.append(["Abbrechen", _back])
 			items.append(["Ja, ersetzen", after])
 		"steuerung":
+			items.append(["Zurück", _back])
+		"sprache":
+			for id: String in Lang.LANGS:
+				items.append([Lang.LANGS[id], _speak.bind(id), "ausgewählt" if id == Lang.now else ""])
 			items.append(["Zurück", _back])
 	cursor = clampi(cursor, 0, maxi(0, items.size() - 1))
 
@@ -169,6 +176,21 @@ func _load(path: String) -> void:
 		_ask("Bisheriger „Stand davor“", main.BACKUP_PATH, main.load_slot.bind(path))
 	elif not main.load_slot(path):
 		message = "Dieser Spielstand lässt sich nicht laden"
+
+
+## Steht auf Deutsch auch englisch da, damit man die Seite findet, ohne Deutsch zu können.
+func _language_row() -> Array:
+	return ["Sprache / Language" if Lang.now == "de" else "Sprache", _languages, Lang.LANGS[Lang.now]]
+
+
+func _languages() -> void:
+	open("sprache")
+	cursor = Lang.LANGS.keys().find(Lang.now)
+
+
+func _speak(id: String) -> void:
+	main.set_language(id)
+	_build()
 
 
 func _volume(dir: int) -> void:
@@ -224,7 +246,8 @@ func risky(i: int) -> bool:
 
 func _row_rect(i: int) -> Rect2:
 	if page == "titel":
-		return Rect2(LEFT, 176.0 + i * TITLE_ROW, 560.0, TITLE_ROW - 6.0)
+		var row := minf(ROW, TITLE_TALL / items.size())
+		return Rect2(LEFT, 176.0 + i * row, 560.0, row - 8.0)
 	var w := 740.0
 	var x := (size.x - w) * 0.5
 	var top := 190.0
@@ -315,7 +338,7 @@ func _draw_page() -> void:
 	var box := Rect2(size.x * 0.5 - 430.0, 28.0, 860.0, low - 28.0)
 	draw_rect(box, Style.BACK)
 	draw_rect(box.grow(-0.5), Style.DIVIDER, false, 1.0)
-	var title: String = {"pause": "PAUSE", "speichern": "SPEICHERN", "laden": "SPIELSTAND LADEN", "neu": "NEUES SPIEL?", "ersetzen": "STAND ERSETZEN?"}[page]
+	var title: String = {"pause": "PAUSE", "speichern": "SPEICHERN", "laden": "SPIELSTAND LADEN", "neu": "NEUES SPIEL?", "ersetzen": "STAND ERSETZEN?", "sprache": "SPRACHE"}[page]
 	_text(Vector2(0, 84), title, 44, TEXT, center, size.x)
 	var line: String = {
 		"pause": "In der Flugschule wird nichts gespeichert, eure Runde bleibt unverändert" if main.school else "Das Spiel speichert auch automatisch: nach jedem Flug, Kauf und Tag und beim Beenden",
@@ -323,6 +346,7 @@ func _draw_page() -> void:
 		"laden": "Der jetzige Stand bleibt als „Stand davor“ erhalten",
 		"neu": "Damit fangt ihr beide wieder in Woche 1 an.",
 		"ersetzen": "Dieser Stand stammt aus einer anderen Version des Spiels.",
+		"sprache": "Gilt sofort und für beide",
 	}[page]
 	_text(Vector2(0, 122), line, Style.MEDIUM, DIM, center, size.x)
 	if message != "":
@@ -372,7 +396,7 @@ func _draw_title() -> void:
 	var pad := "kein Controller gefunden, Ersatztasten rechts auf der Tastatur"
 	if Controls.has_pad():
 		pad = "Controller" + (" (%s)" % Controls.pad_name() if Controls.pad_name() != "" else "")
-	var y := 176.0 + 9.0 * TITLE_ROW + 18.0
+	var y := 176.0 + TITLE_TALL + 14.0
 	for i in 2:
 		Widgets.player_sign(self, Vector2(LEFT + 12.0, y + i * 32.0), 9.0, i)
 		_text(Vector2(LEFT + 34.0, y + 7.0 + i * 32.0), Widgets.fit("Spieler %d: %s" % [i + 1, "Tastatur und Maus" if i == 0 else pad], Style.MEDIUM, 640.0), Style.MEDIUM, main.COLORS[i])
