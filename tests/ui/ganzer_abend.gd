@@ -4,6 +4,9 @@ extends "res://tests/ui/helfer.gd"
 ## ohne jeden Erfolg den Rand des Sonnensystems, mit Station und Mondbasis den nächsten Stern, mit einem Zukunftsprojekt die Galaxis.
 ## Bilder: SHOTS=/ordner setzen und die Datei allein starten, siehe beispiel.gd.
 const Goods = preload("res://scripts/goods.gd")
+const Lang = preload("res://scripts/lang.gd")
+const W = preload("res://scripts/widgets.gd")
+const Style = preload("res://scripts/style.gd")
 const Schiff = preload("res://scripts/projects/starship.gd")
 ## Ein Grundriss, bei dem alles arbeitet. Das besondere Modul kommt auf (1, 1).
 const PLAN := [["rumpf", 2, 2], ["rumpf", 4, 2], ["wohnen", 3, 1], ["wohnen", 3, 3], ["antrieb", 1, 2], ["antrieb", 5, 2], ["solar", 3, 0], ["solar", 3, 4]]
@@ -19,7 +22,7 @@ func test() -> void:
 	C.pad = 0; C.setup(); await evening("ohne Erfolg", "menschen", 1)
 	C.pad = -1; C.setup(); await evening("mit Mondbasis", "forschung", 2)
 	Parts.playable["hotel"] = true; C.pad = 0; C.setup(); await evening("mit Zukunftsprojekt", "industrie", 3); Parts.playable["hotel"] = false
-	await hidden_meeting(); await old_save()
+	await hidden_meeting(); await old_save(); narrow()
 	C.pad = had; C.setup(); Parts.playable = before
 
 func say(cond: bool, what: String) -> void: check(cond, "%s, Woche %d: %s" % [run, main.camp.week, what])
@@ -169,3 +172,12 @@ func old_save() -> void:
 	main.save_game(); var data: Dictionary = main._read(main.SAVE_PATH); data["campaign"]["team"]["projects"].erase("starship")
 	main._use(data); main.state = "titel"; main.continue_game(); await until(func() -> bool: return main.state == "spiel" and main.views[0].active); await frames(4); say(ship().kind == "", "Der alte Stand hat schon eine Richtung")
 	await week_end(); say(main.state == "ende" and ship().departed["stage"] == 1, "Kein Ende: %s" % main.state)
+
+## Im letzten Bild ist es eng, in jeder Sprache: „ihr beide“ steht vor dem ersten Gesicht, Name, Kästchen und Zahl stehen in einer Zeile.
+func narrow() -> void:
+	var before := Lang.now
+	for lang: String in Lang.LANGS:
+		Lang.choose(lang); check(W.text_width("ihr beide", Style.SMALL) <= 70.0, lang + ": „ihr beide“ ragt in das nächste Gesicht")
+		var names: Array = Schiff.PARTS.map(func(p: String) -> String: return Schiff.PART_INFO[p]["name"]) + Goods.KEYS.map(func(g: String) -> String: return Goods.LIST[g]["name"])
+		for n: String in names: check(W.text_width(n, Style.SMALL) <= 90.0, "%s: %s ist zu breit" % [lang, n])
+	Lang.choose(before)

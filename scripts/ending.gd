@@ -583,10 +583,11 @@ func _draw_next(ci: Control, r: Rect2) -> void:
 		_para(ci, Rect2(at + Vector2(0, 16), Vector2(inner, 100)), "Euer nächstes Schiff kommt vielleicht noch weiter.")
 		return
 	var w := inner * 0.5
+	var label := maxf(80.0, list.map(func(l: Array) -> float: return W.text_width(l[0], Style.SMALL)).max() + 8.0)     # „Combustible“ ist breiter als „Treibstoff“
 	for k in list.size():
 		var spot := at + Vector2((k % 2) * w, 30.0 + (k / 2) * 24.0)
 		W.text(ci, spot, list[k][0], Style.SMALL)
-		W.pips(ci, spot + Vector2(80, -10), list[k][1], list[k][2], Style.GOLD)
+		W.pips(ci, spot + Vector2(label, -10), list[k][1], list[k][2], Style.GOLD)
 		W.text(ci, spot, "%d von %d" % [list[k][1], list[k][2]], Style.SMALL, Style.DIM, HORIZONTAL_ALIGNMENT_RIGHT, w - 22.0)
 		boxes.append(Rect2(spot - Vector2(0, 15), Vector2(w - 22.0, 20)))
 	W.text(ci, r.position + Vector2(18, r.size.y - 14.0), "Ein anderer Weg bringt andere Teile mit.", Style.SMALL, Style.DIM)
