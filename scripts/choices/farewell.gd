@@ -9,16 +9,16 @@ extends "res://scripts/choices/choice.gd"
 const Crew = preload("res://scripts/crew.gd")
 const Roster = preload("res://scripts/roster.gd")
 
-## Was jeder zum Abschied sagt, höchstens drei Zeilen auf der schmalsten Karte.
+## Was jeder zum Abschied sagt: ein Satz, höchstens drei Zeilen auf der schmalsten Karte.
 const SAYS := {
-	"juno": "Sitze ich schon? Ich sitze schon. Warum fliegen wir noch nicht?",
-	"emeka": "Ich komme gern mit. Packt aber Ohrstöpsel ein, denn ich schnarche bis zu den Sternen.",
-	"bo": "Endlich genug Zeit, euch alles zu erzählen! Also, angefangen hat es so …",
-	"sanna": "Unendliche Weite und fast keine Kollegen? Das klingt nach meinem Traumlabor.",
-	"kaya": "Neue Steine, sehr gern! Aber jede dritte Woche habe ich frei, auch da draußen.",
-	"theo": "Ich habe Suppe für die ganze Reise gekocht. Startet bitte sanft, sie ist noch heiß.",
-	"rosa": "Fliegen? Ich? Na gut, wenn jemand meine Hand hält. Und zwar die ganze Reise.",
-	"ines": "Ich habe schon Andenken gekauft, von Sternen, auf denen noch niemand war.",
+	"juno": "Ich bin längst angeschnallt, warum fliegen wir noch nicht?",
+	"emeka": "Nehmt mich ruhig mit, aber packt Ohrstöpsel ein, denn ich schnarche bis zu den Sternen.",
+	"bo": "Endlich genug Zeit, euch alles zu erzählen, also, angefangen hat es so …",
+	"sanna": "Unendliche Weite und fast keine Kollegen, das klingt nach meinem Traumlabor!",
+	"kaya": "Neue Steine sehr gern, aber jede dritte Woche habe ich frei, auch da draußen.",
+	"theo": "Ich habe Suppe für die ganze Reise gekocht, also startet bitte sanft.",
+	"rosa": "Ich und fliegen? Nur, wenn jemand die ganze Reise lang meine Hand hält.",
+	"ines": "Ich habe schon Andenken von Sternen gekauft, auf denen noch niemand war.",
 }
 const GO := "los"                   # die Antwort, mit der starship.gd die Frage beendet
 const WITH := "mit"
