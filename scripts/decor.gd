@@ -55,9 +55,15 @@ static func names(kind: String) -> Array:
 	return PAINTS if kind == "farbe" else CHOICES[kind].values()
 
 
+## Der gespeicherte Schmuck, {} ohne und bei allem, was kein Wörterbuch ist: In einem beschädigten Stand steht dort vielleicht null oder ein Text.
+static func of(m: Dictionary) -> Dictionary:
+	var all = m.get("decor")
+	return all if all is Dictionary else {}
+
+
 ## Gewählte Kennung, "" ohne Schmuck und bei allem, was dieses Spiel nicht kennt.
 static func pick(m: Dictionary, kind: String) -> String:
-	var id := str(m.get("decor", {}).get(kind, ""))
+	var id := str(of(m).get(kind, ""))
 	return id if CHOICES[kind].has(id) else ""
 
 
@@ -70,7 +76,7 @@ static func choose(m: Dictionary, kind: String, i: int) -> void:
 	if kind == "farbe":
 		m["color"] = i
 		return
-	var all: Dictionary = m.get("decor", {}).duplicate()
+	var all: Dictionary = of(m).duplicate()
 	all[kind] = CHOICES[kind].keys()[i]
 	if i == 0:
 		all.erase(kind)
@@ -88,7 +94,7 @@ static func field(pos: Vector2, k: float) -> Rect2:
 
 ## Schmuck über einem schon gezeichneten Modul. r ist sein ganzes Feld auf dem Schirm, ungedreht um die Mitte, turn dreht es im Uhrzeigersinn.
 static func draw(ci: CanvasItem, r: Rect2, m: Dictionary, turn := 0.0, lit := true) -> void:
-	if m.get("decor", {}).is_empty():
+	if of(m).is_empty():
 		return
 	var k := r.size.x / Project.CELL
 	var show := smoothstep(GONE.x, GONE.y, k)
