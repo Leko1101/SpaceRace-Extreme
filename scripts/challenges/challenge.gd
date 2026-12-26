@@ -7,8 +7,9 @@ extends RefCounted
 ## Zwei Regeln für alle: Den schweren Teil fliegen immer die Spieler, nie der Rechner. Er darf ansagen, mehr nicht.
 ## Und gerechnet wird nur in step(), push() und check(), die auch beim Vorspulen laufen, nie in _process().
 ##
-## Eigene Anflugziele auf einer Kreisbahn um die Erde stehen in der eigenen Datei als
+## Eigene Anflugziele auf einer Kreisbahn stehen in der eigenen Datei als
 ## const GOALS := {"ring": {"name": "Hotel", "r": 175000.0, "start": 0.9}}, r = Bahnradius in m, start = Winkel zur Weltzeit 0.
+## Sie kreisen um die Erde. Für einen anderen Himmelskörper kommt "around" dazu, seine Nummer aus bodies.gd: "around": Bodies.MOND.
 ## Anwählbar wird eines erst, wenn begin() es mit s.targets.append("ring") freigibt, etwa sobald das Projekt gebaut ist.
 ## Ändert sich die Bahn im Spiel, schreibt begin() die Werte nach s.TARGETS["ring"]. Die Liste gilt für beide Schiffe.
 
