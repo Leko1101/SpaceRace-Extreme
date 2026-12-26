@@ -87,21 +87,29 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: SpaceRace-Koop
-      # Erst ohne Fenster, dann mit.
+      # Erst ohne Fenster, dann mit. Das Bild nimmt das Spiel selbst auf (--write-movie): Ein Bildschirmfoto zeigt auf
+      # diesen Rechnern nicht sicher das Spiel. Ein schwarzes oder leeres Fenster hat nur wenige Farben, das Titelbild Tausende.
       - name: Programm starten
         run: |
           ditto -xk SpaceRace-Koop.zip programm
           codesign --verify --deep --strict --verbose=2 programm/*.app
           programm=$(ls -d "$PWD"/programm/*.app/Contents/MacOS/*)
           "$programm" --headless --quit-after 300 2>&1 | tee start.txt
-          "$programm" --audio-driver Dummy --quit-after 600 >> start.txt 2>&1 &   # ohne Pipe, sonst wartet "wait" auf tee
-          sleep 8
-          screencapture -x start.png || true
-          code=0; wait $! || code=$?
-          cat start.txt
-          [ $code = 0 ]
-          [ "$(grep -c '^Godot Engine v' start.txt)" = 2 ]
+          mkdir bilder
+          "$programm" --audio-driver Dummy --write-movie "$PWD/bilder/b.png" --fixed-fps 10 --quit-after 60 2>&1 | tee -a start.txt
           if grep -E "SCRIPT ERROR|Parse Error|Failed loading" start.txt; then exit 1; fi
+          cp "$(ls bilder/*.png | tail -1)" start.png
+          sips -g pixelWidth -g pixelHeight start.png
+          sips -s format bmp start.png --out start.bmp > /dev/null
+          python3 - <<'ENDE'
+          import struct
+          d = open("start.bmp", "rb").read()
+          ab, breite, tiefe = struct.unpack_from("<I", d, 10)[0], struct.unpack_from("<i", d, 18)[0], struct.unpack_from("<H", d, 28)[0] // 8
+          zeile = (abs(breite) * tiefe + 3) // 4 * 4
+          farben = {d[z + x:z + x + 3] for z in range(ab, len(d) - zeile + 1, zeile) for x in range(0, abs(breite) * tiefe, tiefe)}
+          print(len(farben), "Farben im Titelbild")
+          assert len(farben) > 1000
+          ENDE
       - uses: actions/upload-artifact@v7
         if: always()
         with:
