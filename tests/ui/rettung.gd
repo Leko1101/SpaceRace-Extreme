@@ -1,12 +1,14 @@
 extends "res://tests/ui/helfer.gd"
 ## Notruf im Orbit mit echten Tasten, für beide Personen: Hinweis, halten, Abrechnung, und die wartende Kapsel auf der Karte der anderen.
 const Ship = preload("res://scripts/ship.gd")
+const Rescue = preload("res://scripts/challenges/rescue.gd")
 const W = preload("res://scripts/widgets.gd")
 
 ## Startet mit der echten Taste und setzt das Schiff mit leerem Tank auf eine Kreisbahn.
 func strand(p: int, extra: Array, angle: float) -> void:
 	var v = main.views[p]; v.prog.stack = ["kapsel"] + extra + ["tank_m", "merkur"]; await press(p, "start"); await frames(2)
 	check(v.mode == "flug" and not v.simulation, "Person %d fliegt nicht: %s" % [p + 1, main.camp.launch_problem(p)])
+	v.ship.challenges["rescue"] = Rescue.new(); v.ship.challenges["rescue"].begin(v.ship, v)      # im Spiel noch aus, siehe READY
 	var s = v.ship; s.next_stage(); s.throttle = 0.0; s.grounded = false; s.bottom()["fuel"] = 0.0; var r := 160000.0; var speed := sqrt(Ship.MU[0] / r)
 	s.x = r * cos(angle); s.y = r * sin(angle); s.vx = sin(angle) * speed; s.vy = -cos(angle) * speed; s.max_alt = 60000.0; await frames(20)
 

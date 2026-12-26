@@ -10,8 +10,7 @@ func _start(c: Campaign, p: int, stack: Array, sim := false) -> Dictionary:
 	if not sim: c.launch(p, [])
 	var s := Ship.new(stack, c.team.levels.duplicate()); s.epoch = c.time if sim else c.aloft[p]["start"]
 	var m := Mission.new(c, p); s.on_step = func(dt: float) -> void: m.step(s, dt)
-	for h in s.challenges.values():
-		if h == s.challenges["rescue"]: h.begin(s, v)
+	s.challenges["rescue"] = Rescue.new(); s.challenges["rescue"].begin(s, v)      # im Spiel noch aus, siehe READY
 	v["ship"] = s; v["mission"] = m
 	return v
 

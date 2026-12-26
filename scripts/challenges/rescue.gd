@@ -6,7 +6,7 @@ extends "res://scripts/challenges/challenge.gd"
 const Bodies = preload("res://scripts/bodies.gd")
 const Crew = preload("res://scripts/crew.gd")
 
-const READY := true
+const READY := false                # an, sobald es den Rettungsflug gibt (Issue 119): Bis dahin hätte ein Notruf nur Nachteile
 ## Vorlage für jede wartende Kapsel. Name, Bahn und Himmelskörper (around) trägt _show() ein, je Person ein Ziel "kapsel_NAME".
 const GOALS := {"kapsel": {"name": "Kapsel", "r": 160000.0, "start": 0.0, "around": Bodies.ERDE}}
 const CALLED := "gestrandet"        # so endet der Flug nach dem Notruf
