@@ -32,8 +32,9 @@ const CHUTE_G := 3.0                # so stark bremst der Schirm beim Entfalten,
 const SAS_NAMES: Array[String] = ["Halten", "Prograd", "Retrograd", "Senkrecht", "Ziel bremsen", "Zum Ziel", "Docken"]
 const SKIP_SECONDS := 4.0           # so lange dauert jedes Vorspulen in echter Zeit
 
-## Ziele auf Kreisbahnen um die Erde, im Uhrzeigersinn. r = Bahnradius. Neue Ziele stehen in der Datei ihrer Herausforderung
-## unter GOALS, von dort kommen sie hier dazu.
+## Ziele auf Kreisbahnen, im Uhrzeigersinn. r = Bahnradius, start = Winkel zur Weltzeit 0, around = Nummer des Himmelskörpers,
+## um den sie kreisen, ohne Angabe die Erde. Neue Ziele stehen in der Datei ihrer Herausforderung unter GOALS, von dort kommen
+## sie hier dazu.
 static var TARGETS := Challenges.with_goals({
 	"mond": {"name": "Mond", "r": MOON_DIST, "start": MOON_START},
 	"station": {"name": "Raumstation", "r": 160000.0, "start": 0.4},
@@ -216,10 +217,21 @@ func at_home() -> bool:
 	return Bodies.is_home(body)
 
 
+## Um diesen Himmelskörper kreist das Ziel.
+static func target_body(id: String) -> int:
+	return TARGETS[id].get("around", ERDE)
+
+
+## Ist das Schiff im Bereich des Himmelskörpers, um den sein Ziel kreist? Nur dort gelten Startfenster und Dockrechner.
+func at_target_body() -> bool:
+	return body == target_body(target)
+
+
+## Ort und Tempo eines Ziels, vom Himmelskörper aus gesehen, um den es kreist.
 static func target_state(id: String, time: float) -> Array:
 	if id == "mond":
 		return moon_state(time)
-	return circle_state(ERDE, TARGETS[id]["r"], TARGETS[id]["start"], time)
+	return circle_state(target_body(id), TARGETS[id]["r"], TARGETS[id]["start"], time)
 
 
 ## Ort und Tempo auf einer Kreisbahn im Uhrzeigersinn, start ist der Winkel zur Weltzeit 0.
@@ -229,11 +241,27 @@ static func circle_state(around: int, r: float, start: float, time: float) -> Ar
 	return [r * cos(a), r * sin(a), -r * w * sin(a), r * w * cos(a)]
 
 
-## Relativ zum Ziel: [dx, dy, dvx, dvy, Abstand, Tempo]. Leer, wenn nicht im Erdbereich.
+## Ort und Tempo des Himmelskörpers which, vom Himmelskörper from aus gesehen. Beide Wege führen hinauf bis zur Sonne.
+static func body_offset(which: int, from: int, time: float) -> Array:
+	var out := [0.0, 0.0, 0.0, 0.0]
+	for way in [[which, 1.0], [from, -1.0]]:
+		var b: int = way[0]
+		while Bodies.LIST[b]["parent"] >= 0:
+			var m := body_state(b, time)
+			for i in 4:
+				out[i] += way[1] * m[i]
+			b = Bodies.LIST[b]["parent"]
+	return out
+
+
+## Relativ zum Ziel: [dx, dy, dvx, dvy, Abstand, Tempo]. Gilt auch, wenn das Ziel um einen anderen Himmelskörper kreist.
 func target_relative(id: String) -> Array:
-	if not at_home():
-		return []
 	var s := target_state(id, now())
+	var around := target_body(id)
+	if around != body:
+		var m := body_offset(around, body, now())
+		for i in 4:
+			s[i] += m[i]
 	var dx: float = s[0] - x
 	var dy: float = s[1] - y
 	var dvx: float = vx - s[2]
@@ -559,7 +587,7 @@ func cycle_sas() -> void:
 	var near := false
 	if target != "mond":
 		var rel := target_relative(target)
-		near = not rel.is_empty() and rel[4] < 40000.0
+		near = rel[4] < 40000.0
 	if near and computer_level() >= 3:
 		var modes := [0, 1, 2, 3, 6]     # die Automatik ersetzt die beiden einzelnen Zielmodi
 		sas = modes[(modes.find(sas) + 1) % modes.size()]
@@ -579,12 +607,12 @@ func _full_accel() -> float:
 ## Wie viele m/s in Flugrichtung noch fehlen, bis die Bahn das Ziel erreicht. Negativ heißt bremsen.
 func transfer_dv() -> float:
 	var r := radius()
-	return sqrt(2.0 * MU[ERDE] * (1.0 / r - 1.0 / (r + TARGETS[target]["r"]))) - speed()
+	return sqrt(2.0 * MU[target_body(target)] * (1.0 / r - 1.0 / (r + TARGETS[target]["r"]))) - speed()
 
 
 ## Merkt sich, dass der Transfer begonnen hat: Danach zeigt window_time schon auf das nächste Fenster.
 func _track_transfer() -> void:
-	if computer_level() < 2 or not at_home() or in_atmosphere():
+	if computer_level() < 2 or not at_target_body() or in_atmosphere():
 		nav_burn = false
 		return
 	if nav_burn:
@@ -607,7 +635,7 @@ func nav_plan() -> Array:
 		var told: Array = c.plan(self)
 		if not told.is_empty():
 			return told
-	if not at_home() or in_atmosphere():
+	if not at_target_body() or in_atmosphere():
 		return []
 	var dv := transfer_dv()
 	var way := "in Flugrichtung" if dv > 0.0 else "gegen die Flugrichtung"
@@ -623,7 +651,7 @@ func nav_plan() -> Array:
 ## Was beim Docken gerade zu tun ist: [Phase, Sekunden bis zum Bremsen]. Leer, wenn das Ziel weit weg ist.
 ## Phasen: fertig, bremsen, warten, hin
 func dock_phase() -> Array:
-	if busy != null or computer_level() < 3 or target == "mond" or not at_home() or in_atmosphere():
+	if busy != null or computer_level() < 3 or target == "mond" or not at_target_body() or in_atmosphere():
 		return []
 	var rel := target_relative(target)
 	var d: float = rel[4]
@@ -754,19 +782,19 @@ func skip_to_event() -> bool:
 
 ## Zeit bis zum Zündpunkt für einen Hohmann-Transfer zum Ziel, INF wenn nicht sinnvoll.
 func window_time() -> float:
-	if not at_home() or in_atmosphere():
+	if not at_target_body() or in_atmosphere():
 		return INF
 	var o := orbit()
-	if o[2] > 0.15 or x * vy - y * vx > 0.0 or o[1] < ATMO:
+	if o[2] > 0.15 or x * vy - y * vx > 0.0 or o[1] < Bodies.atmo(body):
 		return INF
-	var r1: float = (o[0] + o[1]) * 0.5 + RADIUS[ERDE]
+	var r1: float = (o[0] + o[1]) * 0.5 + RADIUS[body]
 	var r2: float = TARGETS[target]["r"]
 	if absf(r2 - r1) < 6000.0:
 		return INF
-	var n1 := sqrt(MU[ERDE] / (r1 * r1 * r1))
-	var n2 := sqrt(MU[ERDE] / (r2 * r2 * r2))
+	var n1 := sqrt(MU[body] / (r1 * r1 * r1))
+	var n2 := sqrt(MU[body] / (r2 * r2 * r2))
 	var semi := (r1 + r2) * 0.5
-	var need := PI - n2 * PI * sqrt(semi * semi * semi / MU[ERDE])
+	var need := PI - n2 * PI * sqrt(semi * semi * semi / MU[body])
 	var s := target_state(target, now())
 	var lead: float = up_angle() - atan2(s[1], s[0])
 	var rate := n1 - n2
@@ -944,7 +972,7 @@ func _rcs(dt: float) -> void:
 		return
 	var seg := _find_rcs()
 	var rel := target_relative(target)
-	if seg.is_empty() or rel.is_empty() or rel[4] > RCS_RANGE:
+	if seg.is_empty() or rel[4] > RCS_RANGE:
 		return
 	var closing := clampf(rel[4] / 60.0, 2.0, 18.0 if rel[4] > 3000.0 else 11.0) if sas == 5 else 0.0
 	var ex: float = rel[0] / rel[4] * closing - rel[2]
@@ -974,7 +1002,7 @@ func _rotate(dt: float) -> void:
 		aim = atan2(-vy + y / r * 3.0, -vx + x / r * 3.0)
 	elif sas == 3:
 		aim = up_angle()
-	elif sas >= 4 and target != "mond" and at_home():
+	elif sas >= 4 and target != "mond" and at_target_body():
 		var rel := target_relative(target)
 		var phase := dock_phase() if sas == 6 else []
 		if (sas == 4 or sas == 6 and (phase.is_empty() or phase[0] != "hin")) and rel[5] > 0.2:
@@ -1141,13 +1169,12 @@ func _dock(id: String) -> void:
 func _check_flags() -> void:
 	if grounded or thrust_now > 0.0 or outcome != "":
 		return
-	if at_home():
-		for id in targets:
-			if id == "mond" or not _wants(id):
-				continue
-			var rel := target_relative(id)
-			if rel[4] < DOCK_DIST and rel[5] < DOCK_SPEED:
-				_dock(id)
+	for id in targets:
+		if id == "mond" or body != target_body(id) or not _wants(id):
+			continue
+		var rel := target_relative(id)
+		if rel[4] < DOCK_DIST and rel[5] < DOCK_SPEED:
+			_dock(id)
 	var o := orbit()
 	if at_home() and o[1] > ATMO and o[0] < MOON_DIST:
 		flags["orbit"] = true
@@ -1228,7 +1255,7 @@ func predict() -> void:
 		if w < INF:
 			var half := absf(transfer_dv()) / maxf(_full_accel(), 0.5) * 0.5 if computer_level() >= 2 else 0.0
 			event_list.append(["Startfenster " + TARGETS[target]["name"], t + w - half - 4.0])
-	var track := target != "mond"
+	var track := target_body(target) if target != "mond" else -1      # nur im Bereich dieses Himmelskörpers zählt die Annäherung
 	var was_high := not in_atmosphere()
 	var landing_marked := not at_home() and altitude() < 15000.0
 	var b := body
@@ -1271,11 +1298,11 @@ func predict() -> void:
 				if heat_forecast == 0.0:
 					heat_forecast = _fall(b, px, py, ux, uy, 0.0)[1]
 			was_high = high
-			if track:
-				_track_target(px, py, ux, uy, time, dt)
 		elif not landing_marked and r < RADIUS[b] + 15000.0:
 			landing_marked = true
 			event_list.append(["Landeanflug", time])
+		if b == track:
+			_track_target(px, py, ux, uy, time, dt)
 		if not Bodies.is_home(b):
 			path_moon.append(Vector2(px, py))
 			path_moon_pe = minf(path_moon_pe, r - RADIUS[b])
@@ -1307,7 +1334,6 @@ func predict() -> void:
 			var m := body_state(next, epoch + time)
 			encounter = [m[0], m[1]]
 			event_list.append([Bodies.LIST[next]["name"] + "bereich", time + 2.0])
-			track = false
 			b = next
 			px -= m[0]
 			py -= m[1]
