@@ -15,7 +15,7 @@ extends "res://scripts/projects/project.gd"
 
 const Goods = preload("res://scripts/goods.gd")
 
-const PLAYABLE := false
+const PLAYABLE := true
 
 const OPENS := 9                    # ab dieser Woche fragt die Besprechung nach der Richtung
 const PARTS: Array[String] = ["rumpf", "antrieb", "energie", "passagiere"]
@@ -148,7 +148,9 @@ func place_problem(uid: String, c: Vector2i) -> String:
 func build_problem(uid: String) -> String:
 	if not departed.is_empty():
 		return "Das Sternenschiff ist schon unterwegs"
-	return "Erst muss der Nachbar fertig sein" if approach(uid) < 0 else ""
+	if approach(uid) >= 0:
+		return ""
+	return "Kein Weg hinein: Lasst neben dem Feld eine Seite frei" if DIRS.any(func(d: Vector2i) -> bool: return not find_at(built(), cell(find(uid)) + d).is_empty()) else "Erst muss der Nachbar fertig sein"
 
 
 ## Schiffsteile sind keine Fracht: Was ihr bezahlt, setzt die Werft gleich ein.
