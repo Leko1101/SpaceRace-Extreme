@@ -460,7 +460,7 @@ func depart(c, player := -1) -> Dictionary:
 		var now := status(c)
 		departed = {"stage": now["stage"], "week": c.week, "kind": now["kind"], "status": now}
 		var text := ending(now)
-		c.chronicle.append([c.week, maxi(player, 0), text])
+		c.chronicle.append([c.week, maxi(player, 0), now["name"]])      # der ganze Satz passt dort nicht
 		c.news.append([-1, text])
 		c.log_events.append(["ship_start", player, {"stage": now["stage"], "kind": now["kind"], "week": c.week}])
 	return departed

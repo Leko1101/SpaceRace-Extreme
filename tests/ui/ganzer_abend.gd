@@ -53,7 +53,7 @@ func meeting(want: Dictionary) -> void:
 	while c.asking() and guard < 20:
 		guard += 1; var stage: String = c.plan["stage"]; asked.append([c.week, stage])
 		if stage == "leute": await press(c.plan["turns"][0], "ok"); await frames(4); continue
-		if stage == "abschied": await farewell(); continue
+		if stage == "abschied": await farewell(); c = main.camp; continue
 		var i: int = c.choices().find(want.get(stage, c.choices()[0])); say(i >= 0, "%s kennt die Antwort nicht: %s" % [stage, c.choices()])
 		for p in 2:
 			for k in 6: if main.draft.cursors[p] != i: await press(p, "right")
