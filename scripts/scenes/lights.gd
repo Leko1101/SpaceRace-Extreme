@@ -183,8 +183,8 @@ func _bright(l: Lights, d: float) -> float:
 	var out := 0.24 + 0.56 * (1.0 - smoothstep(22.0, 67.0, absf(d)))
 	out = maxf(out, 0.24 + 0.5 * (1.0 - smoothstep(4.0, 26.0, absf(d + 46.0))))
 	var ahead := (d - l.d) * l.face
-	if ahead > -3.0:
-		out = maxf(out, 0.24 + 0.66 * (1.0 - smoothstep(10.0, 38.0, ahead)))
+	# Hinter dem Rover läuft der Schein weich aus, sonst steht dort eine harte Kante im Boden
+	out = maxf(out, 0.24 + 0.66 * smoothstep(-9.0, 1.0, ahead) * (1.0 - smoothstep(10.0, 38.0, ahead)))
 	return maxf(out, _glow(l, d))
 
 
