@@ -30,7 +30,7 @@ func test() -> void:
 	print("fertig nach %d s Spielzeit" % (n / 60))
 	check(main.state == "titel" and main.menu.page == "titel", "Nach der Schule nicht auf dem Titelbild")
 	check(files() == before, "Die Schule hat einen Spielstand verändert")
-	check(JSON.stringify(main.camp.to_dict()) == JSON.stringify(JSON.parse_string(camp)) or main.camp.team.money == 777 and main.camp.week == 3, "Die Runde von vorher ist nicht zurück")
+	check(main.camp.team.money == 777 and main.camp.week == 3 and JSON.parse_string(JSON.stringify(main.camp.to_dict())) == JSON.parse_string(camp), "Die Runde von vorher ist nicht zurück")
 	await frames(20); await press(0, "ok"); await frames(20)
 	check(main.state in ["spiel", "auswahl"] and main.camp.week == 3 and main.views[0].school == null, "Weiterspielen geht nach der Schule nicht")
 
@@ -100,6 +100,7 @@ func act(p: int) -> void:
 	if not seen[p].has(s.id()):
 		seen[p][s.id()] = true
 		if OS.has_environment("SHOTS"): later_shot("schule_p%d_%s_%d" % [p + 1, s.id(), s.lesson() + 1])
+	if s.id() == "labor": main.camp.team.money = 0          # Übungsgeld schon ausgegeben: Forschen muss trotzdem gehen
 	var want: Array = s.keys.map(func(k: Array) -> String: return k[0])
 	# Lenken und Schub laufen durchgehend, ein bisschen ungenau wie von Hand
 	var off := 0.0 if is_nan(s.aim) or v.mode != "flug" else s.aim - s.tilt() as float
