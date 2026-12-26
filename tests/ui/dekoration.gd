@@ -1,11 +1,15 @@
 extends "res://tests/ui/helfer.gd"
-## Module schmücken: Auswahl mit Tastatur, Controller, Ersatztasten und Maus, Speichern und Laden, alte Stände, gleiche Zahlen.
+## Module schmücken: Auswahl mit Tastatur, Controller, Ersatztasten und Maus, Speichern und Laden, alte und beschädigte Stände, gleiche Zahlen.
+## Dazu, dass Raster, Station, Andocken und Mondbasis den Schmuck wirklich zeichnen: Das stehende Bild muss sich mit ihm ändern.
 ## lauf: takt bild
 const Decor = preload("res://scripts/decor.gd")
 const Craft = preload("res://scripts/craft.gd")
 const Views = preload("res://scripts/views/index.gd")
 const Style = preload("res://scripts/style.gd")
 const W = preload("res://scripts/widgets.gd")
+const Ship = preload("res://scripts/ship.gd")
+const Base = preload("res://scripts/projects/moonbase.gd")
+const Scene = preload("res://scripts/scenes/scene.gd")
 
 func yards() -> Array: return [main.views[0].hangar.yard, main.views[1].hangar.yard]
 
@@ -39,7 +43,12 @@ func test() -> void:
 	C.pad = had; C.setup()
 	await _mouse()
 	await _saving()
+	await _leaving()
+	await _broken()
 	await _pictures()
+	await _drawn_grid()
+	await _drawn_station()
+	await _drawn_base()
 	Parts.moon = false
 
 ## Beide schmücken zugleich ein eigenes Modul, eines davon liegt in der Werkstatt.
@@ -123,3 +132,116 @@ func _pictures() -> void:
 		if page is Turned: page.list = st.built()
 		var layer := CanvasLayer.new(); layer.layer = 100; root.add_child(layer); page.size = Vector2(1280, 720); layer.add_child(page); await frames(2)
 		await shot("deko_6_blatt" if page is Sheet else "deko_7_drehend"); layer.queue_free()
+
+## Schmuck jedes Moduls im gespeicherten Stand auf der Platte.
+func saved(project: String) -> Array:
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(main.SAVE_PATH))
+	return d["campaign"]["team"][project]["modules"].map(func(m: Dictionary) -> Array: return [int(m["color"]), m.get("decor", {})])
+
+## Wer beim Schmücken den Reiter oder den Bauplatz wechselt, hat seine Wahl trotzdem gespeichert.
+func _leaving() -> void:
+	for way in ["tab_next", "start", "leiste"]:
+		await grown(); var y = yards()[0]; var st = main.camp.team.station; y.at = Vector2i(2, 1); var i: int = st.modules.find(st.at(y.at))
+		if way == "leiste": main.camp.team.base.found("ebene", "industrie", 1, main.camp.week); await frames(3)
+		await press(0, "ok"); await button(0, "Aussehen"); main.save_game()
+		await press(0, "right"); await press(0, "down"); await press(0, "right")
+		check(saved("station")[i] == [0, {}], "%s: schon vor dem Wechsel gespeichert, der Test prüft nichts" % way)
+		if way == "leiste": main.views[0].hangar.front().choose("moonbase"); await frames(2)
+		else: await press(0, way)
+		check(y.mode == "raster" and saved("station")[i] == [1, {"fahne": "wimpel"}], "%s: Wahl fehlt im Stand: %s" % [way, saved("station")[i]])
+
+## Steht im Stand statt des Schmucks irgendetwas, gilt das Modul als ungeschmückt, und die Werkstatt ist vollständig.
+func _broken() -> void:
+	await grown(); var h = main.views[0].hangar; var plain: int = h.hits.size(); main.save_game(); var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(main.SAVE_PATH))
+	var junk := [null, "rot", [1, 2], 3.0, true, {"fahne": null, "licht": ["rot"]}]
+	for i in junk.size(): d["campaign"]["team"]["station"]["modules"][i]["decor"] = junk[i]
+	var f := FileAccess.open(main.SAVE_PATH, FileAccess.WRITE); f.store_string(JSON.stringify(d)); f.close()
+	check(main.load_slot(main.SAVE_PATH), "Beschädigter Schmuck: Stand lädt nicht"); await frames(20)
+	for v in main.views: v.hangar.set_tab(5)
+	await frames(4); await shot("deko_8_beschaedigt"); var st = main.camp.team.station
+	check(h.hits.size() == plain, "Werkstatt unvollständig: %d statt %d Klickflächen" % [h.hits.size(), plain])
+	for i in junk.size(): for k in ["fahne", "fenster", "licht"]: check(Decor.index(st.modules[i], k) == 0, "%s gilt als Schmuck" % [junk[i]])
+	yards()[0].at = Vector2i(st.modules[1]["x"], st.modules[1]["y"]); await press(0, "ok"); await button(0, "Aussehen"); await press(0, "down"); await press(0, "right")
+	check(st.modules[1]["decor"] == {"fahne": "wimpel"}, "Lässt sich nicht mehr schmücken: %s" % [st.modules[1]["decor"]])
+
+## Das Bild, wenn alles stillsteht. Nur dann kommt jeder Unterschied vom Schmuck.
+func still(c: Control) -> Image:
+	c.queue_redraw(); await frames(2); await RenderingServer.frame_post_draw
+	return root.get_texture().get_image()
+
+## Bildpunkte, die sich in einem Feld um at (in den Koordinaten von c) unterscheiden.
+func differing(a: Image, b: Image, c: Control, at: Vector2, half: float) -> int:
+	var t := root.get_final_transform() * c.get_global_transform(); var r := Rect2i(Rect2(t * (at - Vector2.ONE * half), t.basis_xform(Vector2.ONE * half * 2.0))).intersection(Rect2i(Vector2i.ZERO, a.get_size())); var n := 0
+	for x in range(r.position.x, r.end.x): for y in range(r.position.y, r.end.y): n += int(a.get_pixel(x, y) != b.get_pixel(x, y))
+	return n
+
+## Zeichnet c mit und ohne Schmuck der Module in list. spots nennt zu jedem seine Mitte und die halbe Breite, in der sich etwas ändern muss.
+func compare(where: String, c: Control, list: Array, spots: Array) -> void:
+	main.process_mode = Node.PROCESS_MODE_DISABLED
+	var full := await still(c); var again := await still(c); var kept := list.map(func(m: Dictionary): return m["decor"])
+	for m in list: m.erase("decor")
+	var bare := await still(c)
+	for i in list.size(): list[i]["decor"] = kept[i]
+	main.process_mode = Node.PROCESS_MODE_INHERIT
+	check(not list.is_empty() and list.size() == spots.size(), "%s: nichts zu vergleichen" % where)
+	for i in spots.size():
+		check(differing(full, again, c, spots[i][0], spots[i][1]) == 0, "%s: Das Bild steht nicht still" % where)
+		check(differing(full, bare, c, spots[i][0], spots[i][1]) > 20, "%s: Schmuck fehlt an %s" % [where, list[i]["type"]])
+
+func _drawn_grid() -> void:
+	await grown(); var st = main.camp.team.station; dress(st.modules); var h = main.views[0].hangar; h.yard.at = Vector2i(0, 0); await frames(3)
+	var boxes: Array = h.hits.filter(func(q: Array) -> bool: return q[0].size == Vector2(52, 52)).map(func(q: Array) -> Rect2: return q[0])
+	await compare("Raster", h, st.modules, st.modules.map(func(m: Dictionary) -> Array: return [boxes[m["x"] * st.rows + m["y"]].get_center(), 24.0]))
+
+## Kamera des Fluges, wie flight.gd sie den Orten gibt.
+func camera(p: int) -> Array:
+	var f = main.views[p].flight; var s = main.views[p].ship; var h := Parts.total_height(s.segs) * 0.5; var up: float = s.up_angle(); var own = f.stage()
+	var mid: Array = own.center(s) if own != null else [s.x + cos(s.ang) * h, s.y + sin(s.ang) * h]
+	return [mid[0], mid[1], cos(up), sin(up), f.cam_scale, Vector2(f.size.x * 0.5, f.cam_y)]
+
+## Links fliegt jemand an der Station vorbei, rechts dockt jemand mit einem geschmückten Modul auf der Nase an.
+func _drawn_station() -> void:
+	await grown(); var c = main.camp; var st = c.team.station; dress(st.modules); c.used = [0, 0] as Array[int]
+	for p in 2: main.views[p].prog.stack = ["kapsel", "schirm"] + ([] if p == 0 else ["m9"]) + ["tank_m", "luna"]; main.views[p].launch()
+	await frames(3); check(main.views.all(func(v) -> bool: return v.mode == "flug"), "Fliegen nicht")
+	for p in 2:
+		var s = main.views[p].ship; s.target = "station"; var o = Ship.target_state("station", s.now()); var away: float = [40.0, 100.0][p]
+		s.grounded = false; s.ignited = true; s.body = 0; s.max_alt = 60000.0; s.throttle = 0.0; s.x = o[0] + away; s.y = o[1]; s.vx = o[2] - p * 2.0; s.vy = o[3]
+	var right = main.views[1].ship
+	for i in 600: if right.docking == null: await frames(1)
+	check(right.docking != null and main.views[0].ship.docking == null, "Anflug beginnt nicht"); if right.docking == null: return
+	await frames(60); await shot("deko_9_flug_station")
+	for p in 2:
+		var f = main.views[p].flight; var cam := camera(p); var o = Ship.target_state("station", main.views[p].ship.now()); var turn: float = -f.scenes[0].turn() + main.views[p].ship.up_angle() - PI / 2.0
+		var on := func(m: Dictionary) -> Vector2: return Scene.at(cam, o[0], o[1]) + (Craft.place(m) * cam[4]).rotated(turn)
+		var seen: Array = st.built().filter(func(m: Dictionary) -> bool: return Rect2(Vector2.ZERO, f.size).grow(-20.0).has_point(on.call(m)) and on.call(m).y > 200.0 and on.call(m).y < f.size.y - 200.0)
+		await compare("Station im Flug, Hälfte %d, %.1f Pixel je Meter" % [p + 1, cam[4]], f, seen, seen.map(func(m: Dictionary) -> Array: return [on.call(m), 3.0 * cam[4]]))
+	var d = right.docking; var cam := camera(1); var o = Ship.target_state("station", right.now()); var at: Vector2 = Vector2(d.x, d.y) + Vector2.from_angle(d.ang) * (d.length - Base.CELL) * 0.5
+	await compare("Modul auf der Nase", main.views[1].flight, [st.find("m9")], [[Scene.at(cam, o[0] + at.x, o[1] + at.y), 3.0 * cam[4]]])
+	for v in main.views: v.ship.outcome = "abort"; v.finish_flight()
+	await frames(5)
+
+## Ein Schiff steht neben der Basis, in jedem Modul arbeitet jemand. Der Schmuck ist da, und keine Lampe verdeckt eine andere.
+func _drawn_base() -> void:
+	await grown(); var c = main.camp; var b = c.team.base; b.found("ebene", "industrie", 1, c.week); b.find("l0")["state"] = "gebaut"; c.team.items.erase("l0"); c.used = [0, 0] as Array[int]
+	for l in [["solar", 3, 2], ["mine", 2, 3], ["werk", 1, 3], ["wohnen", 2, 2]]: check(b.add(l[0], Vector2i(l[1], l[2])) != "", "Geht nicht: %s" % [l])
+	for m in b.modules: m["state"] = "gebaut"; m["decor"] = {"fahne": "stern", "fenster": "rund", "licht": "violett"}
+	var crew = c.team.crew; var at_work: Array = b.modules.filter(func(m: Dictionary) -> bool: return m["type"] in ["mine", "werk"])
+	for i in at_work.size(): check(crew.assign(crew.members[i], at_work[i]["uid"], b) == "", "Lässt sich nicht einteilen: %s" % at_work[i]["type"])
+	var v = main.views[0]; v.prog.stack = ["sonde", "beine", "tank_m", "luna"]; v.launch(); await frames(3); v.flight.zoom = 0.22; var s = v.ship; var r: float = Base.MOON + Base.height("ebene", -50.0) + 0.5; var a: float = Base.SITES["ebene"]["angle"] + 50.0 / Base.MOON
+	s.body = 1; s.grounded = false; s.ignited = true; s.max_alt = 1.2e6; s.x = cos(a) * r; s.y = sin(a) * r; s.ang = a; s.om = 0.0; s.throttle = 0.0; s.vx = -cos(a) * 0.5; s.vy = -sin(a) * 0.5; s.predict()
+	await frames(90); check(s.grounded, "Steht nicht auf dem Mond: %s" % s.outcome); await shot("deko_10_flug_mond")
+	var f = v.flight; var cam := camera(0); var sc = f.scenes[1]
+	var on := func(m: Dictionary) -> Vector2: return sc._spot(cam, (m["x"] - 3) * Base.CELL - Base.PAD, (b.core().y - m["y"] + 0.5) * Base.CELL)
+	var seen: Array = b.built().filter(func(m: Dictionary) -> bool: return on.call(m).x > 3.0 * cam[4] and on.call(m).x < f.size.x - 3.0 * cam[4])
+	await compare("Mondbasis im Flug, %.1f Pixel je Meter" % cam[4], f, seen, seen.map(func(m: Dictionary) -> Array: return [on.call(m), 3.0 * cam[4]]))
+	check(at_work.all(func(m: Dictionary) -> bool: return m in seen and b.here(crew.staff(c.week)).has(m["uid"])), "Es arbeitet niemand im Bild")
+	main.process_mode = Node.PROCESS_MODE_DISABLED; var img := await still(f); main.process_mode = Node.PROCESS_MODE_INHERIT; var t: Transform2D = root.get_final_transform() * f.get_global_transform()
+	for m in at_work:
+		var lamps: Vector2 = Decor._place(m["type"], "lamps")
+		for x in [-lamps.x, lamps.x]:
+			# Ein Bildpunkt Spielraum, weil die Lampe hier nur fünf breit ist
+			var mid := Vector2i(t * (on.call(m) + Vector2(x, lamps.y) * cam[4])); var want: Color = Decor.LIGHTS["violett"]; var off := INF
+			for i in 9: var got := img.get_pixelv(mid + Vector2i(i % 3 - 1, i / 3 - 1)); off = minf(off, absf(got.r - want.r) + absf(got.g - want.g) + absf(got.b - want.b))
+			check(off < 0.05, "%s: Lampe bei %.1f verdeckt, Abstand zur Farbe %.2f" % [m["type"], x, off])
+	s.outcome = "abort"; v.finish_flight(); await frames(5)
