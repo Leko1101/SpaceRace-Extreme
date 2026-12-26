@@ -15,6 +15,7 @@ const Tab = preload("res://scripts/tabs/tab.gd")
 const Tabs = preload("res://scripts/tabs/index.gd")
 const Yard = preload("res://scripts/yard.gd")
 const Roster = preload("res://scripts/roster.gd")
+const Countdown = preload("res://scripts/countdown.gd")
 
 const PANEL := Style.PANEL
 const TEXT := Style.TEXT
@@ -248,17 +249,48 @@ func _draw_calendar(camp: Campaign) -> void:
 			else:
 				draw_rect(box.grow(-0.5), DIM, false, 1.0)
 		at += 62.0
-	Widgets.text(self, Vector2(at + 4.0, 104), Widgets.fit(_starts_line(camp, p), Style.SMALL, size.x - at - 4.0 - M), Style.SMALL)
+	at += 4.0
+	var starts := _starts_line(camp, p)
+	var room := size.x - M - at
+	var left := countdown_line(camp, room - (Widgets.text_width(starts, Style.SMALL) + 20.0 if starts != "" else 0.0))
+	if left != "":
+		var w2 := Widgets.text_width(left, Style.SMALL)
+		var tone := GOLD if Countdown.near(camp) else TEXT
+		Widgets.text(self, Vector2(size.x - M - w2, 104), left, Style.SMALL, tone)
+		_draw_star(Vector2(size.x - M - w2 - 10.0, 99), 6.0, tone)
+		room -= w2 + 20.0
+	if starts != "":
+		Widgets.text(self, Vector2(at, 104), Widgets.fit(starts, Style.SMALL, room), Style.SMALL)
+
+
+## Der ausführlichste Countdown, der mit seinem Stern in die Breite passt. Leer, solange es kein Sternenschiff gibt.
+func countdown_line(camp: Campaign, width: float) -> String:
+	var all := Countdown.lines(camp, Countdown.state(camp))
+	for s in all:
+		if Widgets.text_width(s, Style.SMALL) <= width - 18.0:
+			return s
+	return all[-1] if not all.is_empty() else ""
+
+
+## Vierzackiger Stern vor dem Countdown.
+func _draw_star(c: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for k in 8:
+		pts.append(c + Vector2.from_angle(TAU * k / 8.0 - PI / 2.0) * (r if k % 2 == 0 else r * 0.35))
+	draw_colored_polygon(pts, col)
 
 
 func _starts_line(camp: Campaign, p: int) -> String:
 	var n := camp.starts_left(p)
+	var ship := Countdown.running(camp)     # dann teilt sich der Satz die Zeile mit dem Countdown
+	if n > 0 and ship:
+		return "" if Countdown.near(camp) else "Jeder Start kostet einen Tag."
 	if n > 0:
 		var s := "Du hast noch %d Start%s, jeder kostet einen Tag." % [n, "" if n == 1 else "s"]
 		return s + (" Letzte Woche!" if camp.weeks_left() == 0 else "")
 	if camp.ready[p] and camp.used[p] < Campaign.STARTS:
-		return "Du bist fertig. %s halten: doch noch fliegen" % view.labels()["abort"]
-	return "Deine Starts sind verbraucht, bis Montag kannst du üben."
+		return ("Fertig. %s halten: weiterfliegen" if ship else "Du bist fertig. %s halten: doch noch fliegen") % view.labels()["abort"]
+	return "Keine Starts mehr, üben geht noch." if ship else "Deine Starts sind verbraucht, bis Montag kannst du üben."
 
 
 ## Ein fester Platz für alles Vorübergehende: Haltebalken vor Meldung vor Hinweis zum Reiter.
@@ -294,7 +326,12 @@ func _draw_strip(camp: Campaign) -> void:
 		Widgets.para(self, r.position + Vector2(44, (r.size.y - h) * 0.5), width, s, Color(TEXT, fade), HORIZONTAL_ALIGNMENT_LEFT, 2)
 	else:
 		var s := front().hint()
-		if s != "":
+		# Ab Woche 9 steht darunter, was am Sternenschiff fehlt, wenn der Hinweis eine Zeile frei lässt
+		var open := Countdown.missing(camp, Countdown.state(camp))
+		if open != "" and (s == "" or Widgets.para_lines(s, r.size.x) == 1):
+			Widgets.text(self, r.position + Vector2(0, 20), s, Style.SMALL, DIM)
+			Widgets.text(self, r.position + Vector2(0, 40 if s != "" else 30), Widgets.fit(open, Style.SMALL, r.size.x), Style.SMALL, TEXT)
+		elif s != "":
 			var h := 20.0 if Widgets.para_lines(s, r.size.x) == 1 else 40.0
 			Widgets.para(self, r.position + Vector2(0, (r.size.y - h) * 0.5), r.size.x, s, DIM, HORIZONTAL_ALIGNMENT_LEFT, 2)
 
