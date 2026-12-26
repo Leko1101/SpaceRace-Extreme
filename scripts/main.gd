@@ -12,6 +12,7 @@ const Style = preload("res://scripts/style.gd")
 const Report = preload("res://scripts/report.gd")
 const Summary = preload("res://scripts/summary.gd")
 const Joint = preload("res://scripts/joint.gd")
+const Lang = preload("res://scripts/lang.gd")
 const School = preload("res://scripts/school.gd")
 
 const SAVE_PATH := "user://kampagne.json"
@@ -77,7 +78,10 @@ func _ready() -> void:
 	menu.main = self
 	add_child(menu)
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) == OK:
+	var stored := cfg.load(SETTINGS_PATH) == OK
+	# SPRACHE=en stellt die Sprache nur für diesen Lauf ein, für Tests und Bilder
+	Lang.choose(OS.get_environment("SPRACHE") if OS.has_environment("SPRACHE") else str(cfg.get_value("text", "sprache", "de")))
+	if stored:
 		set_volume(int(cfg.get_value("ton", "lautstaerke", 100)))
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -283,8 +287,19 @@ func quit_game() -> void:
 func set_volume(v: int) -> void:
 	volume = clampi(v, 0, 100)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume / 100.0, 0.0001)))
+	_keep_setting("ton", "lautstaerke", volume)
+
+
+func set_language(lang: String) -> void:
+	Lang.choose(lang)
+	_keep_setting("text", "sprache", Lang.now)
+
+
+## Ändert eine Einstellung und lässt die anderen stehen.
+func _keep_setting(section: String, key: String, value: Variant) -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("ton", "lautstaerke", volume)
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value(section, key, value)
 	cfg.save(SETTINGS_PATH)
 
 

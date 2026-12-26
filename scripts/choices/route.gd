@@ -141,7 +141,7 @@ func draw_card(r: Rect2, id: String) -> void:
 
 ## Höchstens zwei Zeilen in MEDIUM, pos ist die erste Grundlinie.
 func _draw_big(pos: Vector2, wide: float, s: String, col: Color) -> void:
-	draft.draw_multiline_string(ThemeDB.fallback_font, pos, s, HORIZONTAL_ALIGNMENT_LEFT, wide, Style.MEDIUM, 2, col)
+	draft.draw_multiline_string(ThemeDB.fallback_font, pos, W.Lang.t(s), HORIZONTAL_ALIGNMENT_LEFT, wide, Style.MEDIUM, 2, col)
 
 
 ## Quer über dem Bild: warum es diese Karte nicht zu wählen gibt.

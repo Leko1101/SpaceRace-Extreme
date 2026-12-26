@@ -32,6 +32,7 @@ const Starship = preload("res://scripts/projects/starship.gd")
 const Style = preload("res://scripts/style.gd")
 const Tex = preload("res://scripts/textures.gd")
 const W = preload("res://scripts/widgets.gd")
+const Lang = preload("res://scripts/lang.gd")
 
 const SKIP := 1.0                   # frühestens ab hier überspringt die Taste den Flug
 const READY := 1.5                  # und so lange nach der Ankunft geht es weiter
@@ -592,6 +593,7 @@ func _draw_next(ci: Control, r: Rect2) -> void:
 
 
 func _para(ci: Control, r: Rect2, what: String) -> void:
+	what = Lang.t(what)
 	var font := ThemeDB.fallback_font
 	ci.draw_multiline_string(font, r.position + Vector2(0, font.get_ascent(Style.MEDIUM)), what, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, Style.MEDIUM, -1, Style.TEXT)
 	boxes.append(Rect2(r.position, font.get_multiline_string_size(what, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, Style.MEDIUM)))
