@@ -436,7 +436,8 @@ func draw_keys(ci: CanvasItem, r: Rect2) -> void:
 	ci.draw_rect(r, Style.PANEL)
 	ci.draw_rect(r.grow(-0.5), Style.GOLD, false, 1.0)
 	W.text(ci, r.position + Vector2(12, 31), "Jetzt:", Style.MEDIUM, Style.GOLD)
-	_key_row(ci, r.position + Vector2(72, 14), r.size.x - 80.0)
+	var x := maxf(72.0, 12.0 + W.text_width("Jetzt:", Style.MEDIUM) + 10.0)
+	_key_row(ci, r.position + Vector2(x, 14), r.size.x - x - 8.0)
 
 
 ## Goldener Rahmen um das, worum es gerade geht.
