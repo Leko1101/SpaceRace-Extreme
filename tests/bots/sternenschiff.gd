@@ -122,6 +122,24 @@ func t_schiffbau() -> void:
 		e = copy(c); check(JSON.stringify(ship(e).departed) == JSON.stringify(z.departed) and ship(e).departed["stage"] is int and ship(e).summary() == z.summary(), "%s: Ergebnis nach dem Laden" % kind)
 	verdict("SCHIFFBAU")
 
+## Ein Rat nennt nur Zukunftsprojekte, die eingeschaltet sind. Fällt der letzte Vorschlag weg, bleibt ein ganzer Satz.
+func t_schiffrat() -> void:
+	var before: Dictionary = Parts.playable.duplicate(); Parts.playable["starship"] = true
+	var c := with_ship("menschen"); var z := ship(c)
+	for part in Schiff.PARTS:
+		var key: String = Schiff.PART_INFO[part]["project"]; var hint := "ier hilft %s" % Schiff.PART_INFO[part]["from"]
+		check(key in Projects.future, "%s: Projekt %s gibt es nicht" % [part, key])
+		z.loads[part] = Schiff.LOADS_MAX                   # nichts mehr zu verladen, der Hinweis steht also weit vorn
+		for on in [false, true]:
+			for k in Projects.future: Parts.playable[k] = on == (k == key)     # an ist nur das eine, oder alle außer ihm
+			var layout := z.measure([]); var full := {"schief": 0, "module": Schiff.MODULES_MAX, "besonders": Schiff.SPECIAL, "projekte": 0}
+			var some: String = z._advice(part, [], layout, full.merged({"module": 0}, true), z.loads, z.kind)
+			var last: String = z._advice(part, [], layout, full, z.loads, z.kind)
+			check((hint in some) == on and some.begins_with("Baut ") and some.ends_with(".") and not "oder ." in some, "%s, Projekt an: %s: %s" % [part, on, some])
+			check(last == ("H%s." % hint if on else "Mehr geht hier nicht."), "%s, Projekt an: %s, letzter Vorschlag: %s" % [part, on, last])
+	Parts.playable = before
+	verdict("SCHIFFRAT")
+
 ## Einzelne Regeln: Strom, Lärm, Hitze, Schwerpunkt, Geld der Passagiere, Obergrenzen, Plätze, alte Spielstände, Start ohne Bau.
 func t_schiffregeln() -> void:
 	Parts.playable["starship"] = true
