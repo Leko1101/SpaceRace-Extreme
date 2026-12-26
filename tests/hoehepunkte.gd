@@ -197,11 +197,11 @@ func woche() -> void:
 		await fresh(12); week_over()
 		while main.state != "bericht": await process_frame
 		ok(main.camp.over, "Nach Woche 12 geht es weiter")
-		await wait(1.0); await tap("p%d_ok" % i); ok(main.state == "bilanz", "Keine Bilanz, sondern " + main.state)
+		await wait(1.0); await tap("p%d_ok" % i); await sail("", i); ok(main.state == "bilanz", "Keine Bilanz, sondern " + main.state)
 		await tap("p%d_ok" % i); ok(main.state == "bilanz", "Bilanz verschwindet zu früh")
 		main.save_game(); main._use(main._read(main.SAVE_PATH)); ok(main.camp.over, "Ende nicht gespeichert")
 		await wait(1.8); await tap("p%d_ok" % i); ok(main.state == "titel", "Bilanz lässt sich nicht schließen")
-		await wait(0.4); await tap("p%d_ok" % i); await wait(0.1); ok(main.state == "bilanz", "Fortsetzen zeigt die Bilanz nicht: " + main.state)
+		await wait(0.4); await tap("p%d_ok" % i); await wait(0.1); await sail("", i); ok(main.state == "bilanz", "Fortsetzen zeigt die Bilanz nicht: " + main.state)
 	# Überschrift sagt, was wirklich gelang
 	var S = load("res://scripts/summary.gd"); var c = Campaign.new(3); var seen: Array = [S.verdict(c)[0]]
 	for id in ["s_space", "s_orbit", "s_station", "s_flyby", "s_probe", "moon"]: c.find(id)["done"] = 2; seen.append(S.verdict(c)[0])
@@ -254,7 +254,7 @@ func projekte() -> void:
 	var ship = camp.team.projects["starship"]; ship.kind = "forschung"; ship.project = {"kind": "forschung", "lead": 0, "week": 9}; ship.depart(camp)     # es steht erst nach dem Start in der Bilanz
 	var list: Array = load("res://scripts/summary.gd").projects(camp)
 	ok(list.size() == camp.team.projects.size() and list.all(func(l): return l[1].begins_with("1 Modul, 2 Projekte") or l[0] == "Sternenschiff" and l[1].begins_with("Rumpf")), "Bilanz fragt nicht jedes Projekt: %s" % [list])
-	camp.over = true; main._start(); await wait(2.0); await pic(); await shot("bilanz_alle")
+	camp.over = true; main._start(); await sail(); ok(main.state == "bilanz", "Nach dem Ende kommt " + main.state); await wait(2.0); await pic(); await shot("bilanz_alle")
 	Parts.playable = before
 
 ## Effekte dürfen den gemeinsamen Zufall nicht anfassen, sonst fallen Fundstücke und zickige Triebwerke anders aus.

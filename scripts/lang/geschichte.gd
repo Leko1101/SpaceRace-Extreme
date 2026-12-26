@@ -115,7 +115,7 @@ const TEXTS := {
 	"Woche %d: %s bricht auf": ["Week %d: %s sets off", "Semana %d: %s se pone en marcha"],
 	"Zu Hause winken": ["Waving at home", "Saludan desde casa"],
 	"Niemand aus eurer Besatzung. Der Bordcomputer steuert und meldet sich jeden Tag.": ["Nobody from your crew. The on-board computer steers and reports every day.", "Nadie de vuestra tripulación. El ordenador de a bordo pilota y da noticias cada día."],
-	"ihr beide": ["the two of you", "vosotros dos"],
+	"ihr beide": ["you two", "vosotros"],
 	"Weiter geht es nicht": ["This is as far as it goes", "Más lejos no se puede"],
 	"Das ist das größte Ziel, und ihr habt es zusammen erreicht. Ob es mit einem anderen Weg auch gelingt?": ["This is the greatest goal, and you reached it together. Would it work another way too?", "Es la meta más grande, y la habéis logrado juntos. ¿Saldrá también por otro camino?"],
 	"Für %s hat noch gefehlt": ["What was missing for %s", "Para %s faltaba"],

@@ -15,7 +15,7 @@ extends "res://scripts/projects/project.gd"
 
 const Goods = preload("res://scripts/goods.gd")
 
-const PLAYABLE := false
+const PLAYABLE := true
 
 const OPENS := 9                    # ab dieser Woche fragt die Besprechung nach der Richtung
 const PARTS: Array[String] = ["rumpf", "antrieb", "energie", "passagiere"]
@@ -148,7 +148,9 @@ func place_problem(uid: String, c: Vector2i) -> String:
 func build_problem(uid: String) -> String:
 	if not departed.is_empty():
 		return "Das Sternenschiff ist schon unterwegs"
-	return "Erst muss der Nachbar fertig sein" if approach(uid) < 0 else ""
+	if approach(uid) >= 0:
+		return ""
+	return "Kein Weg hinein: Lasst neben dem Feld eine Seite frei" if DIRS.any(func(d: Vector2i) -> bool: return not find_at(built(), cell(find(uid)) + d).is_empty()) else "Erst muss der Nachbar fertig sein"
 
 
 ## Schiffsteile sind keine Fracht: Was ihr bezahlt, setzt die Werft gleich ein.
@@ -458,7 +460,7 @@ func depart(c, player := -1) -> Dictionary:
 		var now := status(c)
 		departed = {"stage": now["stage"], "week": c.week, "kind": now["kind"], "status": now}
 		var text := ending(now)
-		c.chronicle.append([c.week, maxi(player, 0), text])
+		c.chronicle.append([c.week, maxi(player, 0), now["name"]])      # der ganze Satz passt dort nicht
 		c.news.append([-1, text])
 		c.log_events.append(["ship_start", player, {"stage": now["stage"], "kind": now["kind"], "week": c.week}])
 	return departed

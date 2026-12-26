@@ -118,6 +118,7 @@ const TEXTS := {
 	"Spieler %d hat gebaut: %s": ["Player %d built: %s", "El jugador %d ha construido: %s"],
 	"Das geht nur mit einem eingezeichneten Modul": ["This only works with a module that is drawn in", "Solo se puede con un módulo dibujado en el plano"],
 	"Erst muss der Nachbar fertig sein": ["The neighbour has to be finished first", "Antes debe estar listo el vecino"],
+	"Kein Weg hinein: Lasst neben dem Feld eine Seite frei": ["No way in: leave one side next to the field free", "No hay acceso: dejad libre un lado junto a la casilla"],
 	"Dafür braucht ihr dort %d Bauteile": ["You need %d kits there for this", "Para eso necesitáis allí %d kits"],
 	"Gebaut: %s": ["Built: %s", "Construido: %s"],
 	"Spieler %d hat an Ort und Stelle gebaut: %s": ["Player %d built on the spot: %s", "El jugador %d ha construido allí mismo: %s"],

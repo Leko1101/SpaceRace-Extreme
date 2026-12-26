@@ -64,12 +64,13 @@ func draw() -> void:
 	var wide := minf(1220.0, s.x - 40.0)
 	var x0 := (s.x - wide) * 0.5
 	var built := projects(camp)
-	var many := built.size() > 1
+	# Eine eigene Zeile für mehrere Projekte oder für eines, dessen Zahlen unten nicht in ihr Viertel passen
+	var many := built.size() > 1 or built.size() == 1 and W.text_width(built[0][1], Style.MEDIUM) > wide / 4.0 - 12.0
 	var high := s.y - TOP - 128.0 - (PROJECTS + 8.0 if many else 0.0)
 	for i in 2:
 		_draw_player(ci, camp, i, Rect2(x0 if i == 0 else x0 + wide - SIDE, TOP, SIDE, high))
 	_draw_goals(ci, camp, Rect2(x0 + SIDE + 12.0, TOP, wide - 2.0 * SIDE - 24.0, high))
-	_draw_total(ci, camp, Rect2(x0, TOP + high + 12.0, wide, 52), built)
+	_draw_total(ci, camp, Rect2(x0, TOP + high + 12.0, wide, 52), [] if many else built)
 	if many:
 		_draw_projects(ci, built, Rect2(x0, TOP + high + 72.0, wide, PROJECTS))
 	if time > READY:
@@ -147,7 +148,7 @@ func _draw_total(ci: Control, camp: Campaign, r: Rect2, built: Array) -> void:
 		levels += camp.team.level(q["id"])
 		all += q["costs"].size()
 	var cells := [["Zusammen verdient", "%d €" % camp.team.earned], ["Forschung", "%d von %d" % [levels, all]], ["Satelliten", "%d" % camp.team.sats]]
-	# Ein einzelnes Projekt passt noch mit in diese Zeile, mehrere stehen darunter.
+	# Ein einzelnes kurzes Projekt passt noch mit in diese Zeile, sonst stehen sie darunter.
 	if built.size() == 1:
 		cells.append([built[0][0], built[0][1]])
 	var w := r.size.x / cells.size()

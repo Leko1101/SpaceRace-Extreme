@@ -1,5 +1,5 @@
 extends Node
-## Geteilter Bildschirm, Wochenwechsel, Speichern, Pause und Bilanz.
+## Geteilter Bildschirm, Wochenwechsel, Speichern, Pause, Ende und Bilanz.
 
 const PlayerView = preload("res://scripts/player_view.gd")
 const Campaign = preload("res://scripts/campaign.gd")
@@ -12,6 +12,7 @@ const Style = preload("res://scripts/style.gd")
 const Report = preload("res://scripts/report.gd")
 const Summary = preload("res://scripts/summary.gd")
 const Joint = preload("res://scripts/joint.gd")
+const Ending = preload("res://scripts/ending.gd")
 const Lang = preload("res://scripts/lang.gd")
 const School = preload("res://scripts/school.gd")
 
@@ -30,7 +31,7 @@ var sfx: Node
 var menu: Menu
 var draft: Draft
 var volume := 100
-var state := "titel"                # titel, spiel, bericht, auswahl, bilanz, pause
+var state := "titel"                # titel, spiel, bericht, auswahl, ende, bilanz, pause
 var paused_state := "spiel"         # wohin es nach der Pause zurückgeht
 var wait := 0.0
 var has_save := false
@@ -40,6 +41,7 @@ var snapshot := 0.0
 var report := {}
 var report_view := Report.new()
 var summary := Summary.new()
+var ending := Ending.new()          # das Sternenschiff fliegt los, zwischen dem letzten Bericht und der Bilanz
 var joint := Joint.new()            # das gemeinsame Manöver, wird nie gespeichert
 var school := false                 # die Flugschule läuft: Beide üben in eigenen Runden, nichts davon wird gespeichert
 var before_school := ""             # die Runde von vorher, wie im Spielstand
@@ -70,6 +72,7 @@ func _ready() -> void:
 	overlay.draw.connect(_draw_overlay)
 	report_view.main = self
 	summary.main = self
+	ending.main = self
 	add_child(overlay)
 	draft = Draft.new()
 	draft.main = self
@@ -143,6 +146,10 @@ func _process(delta: float) -> void:
 			draft.step(delta)
 			if state == "auswahl" and _any("menu"):
 				pause_game()
+		"ende":
+			ending.step(delta)
+			if ending.press():
+				_start()
 		"bilanz":
 			summary.step(delta)
 			if _any("ok") and summary.press():
@@ -309,6 +316,11 @@ func _any(action: String) -> bool:
 
 func _start() -> void:
 	if camp.over:
+		draft.visible = false       # sie liegt über dem Ende, wenn der Stand aus einer Besprechung geladen wurde
+		if not state in ["ende", "bilanz"] and Ending.due(camp):
+			_pause("ende")
+			ending.open()
+			return
 		if state != "bilanz":
 			Telemetry.note("end", -1, {"play_time": int(play_time), "flights": [camp.progs[0].flights, camp.progs[1].flights], "earned": camp.team.earned})
 		_pause("bilanz")
@@ -463,4 +475,5 @@ func _draw_overlay() -> void:
 	overlay.draw_rect(Rect2(s.x * 0.5 - 2, 0, 4, s.y), Style.DIVIDER)
 	match state:
 		"bericht": report_view.draw()
+		"ende": ending.draw()
 		"bilanz": summary.draw()
