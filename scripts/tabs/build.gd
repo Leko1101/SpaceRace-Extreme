@@ -281,7 +281,8 @@ func _draw_fuel(r: Rect2) -> void:
 func _draw_launch(r: Rect2) -> void:
 	var l: Dictionary = view.labels()
 	var waiting: bool = view.camp.starts_left(view.player) <= 0
-	var problem: String = view.camp.launch_problem(view.player)
+	var ship: bool = view.may_fly_ship()
+	var problem: String = view.camp.launch_problem(view.player) if not ship else ""
 	var tone := BAD if problem != "" else (GOLD if waiting else GOOD)
 	ci.draw_rect(r, Color(tone, 0.25))
 	ci.draw_rect(r.grow(-1.0), Color.WHITE if on_launch else tone, false, 3.0 if on_launch else 1.5)
@@ -290,7 +291,7 @@ func _draw_launch(r: Rect2) -> void:
 		var h := 20.0 * mini(2, Widgets.para_lines(problem, r.size.x - 48.0))
 		Widgets.para(ci, r.position + Vector2(38, (r.size.y - h) * 0.5), r.size.x - 48.0, problem, TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2)
 	else:
-		var word := "ÜBEN" if waiting else "STARTEN"
+		var word := "ABFLUG" if ship else ("ÜBEN" if waiting else "STARTEN")
 		var label: String = l["ok"] if on_launch else l["start"]
 		var w := Widgets.text_width(word, Style.LARGE)
 		var kw := Widgets.key_width(label) + 10.0 if label != "" else 0.0

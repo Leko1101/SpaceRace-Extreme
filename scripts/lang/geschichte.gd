@@ -121,4 +121,11 @@ const TEXTS := {
 	"Für %s hat noch gefehlt": ["What was missing for %s", "Para %s faltaba"],
 	"Euer nächstes Schiff kommt vielleicht noch weiter.": ["Your next ship may get even further.", "Quizá vuestra próxima nave llegue más lejos."],
 	"Ein anderer Weg bringt andere Teile mit.": ["Another way brings other parts.", "Otro camino trae otras partes."],
+	"Euer Sternenschiff ist startklar!": ["Your starship is ready to go!", "¡Vuestra nave está lista!"],
+	"Der letzte Start ist fürs Schiff.": ["The last launch is for the ship.", "El último es para la nave."],
+	"ABFLUG": ["DEPART", "ZARPAR"],
+	"Jetzt startet ihr euer Sternenschiff. Drückt in der Werkstatt den Startknopf: Wer drückt, lenkt, die andere Person darf helfen.": ["Now you launch your starship. Press the launch button in the workshop: whoever presses steers, the other person may help.", "Ahora lanzáis vuestra nave estelar. Pulsad el botón de lanzar en el taller: quien pulsa dirige, la otra persona puede ayudar."],
+	"Das war der letzte Flug. Gleich seht ihr, wohin er führt.": ["That was the last flight. You will soon see where it leads.", "Ese fue el último vuelo. Enseguida veréis adónde lleva."],
+	"Mit an Bord: das Archiv der Erde, mit Liedern, Bildern und Grüßen aus allen Ländern.": ["Also on board: the archive of Earth, with songs, pictures and greetings from every country.", "También a bordo: el archivo de la Tierra, con canciones, fotos y saludos de todos los países."],
+	"Mit an Bord: eine Postkarte, unterschrieben von der ganzen Erde.": ["Also on board: a postcard, signed by the whole Earth.", "También a bordo: una postal firmada por toda la Tierra."],
 }

@@ -24,6 +24,8 @@ const GOOD := Style.GOOD
 const BAD := Style.BAD
 const GOLD := Style.GOLD
 const LEAVE := 1.0                  # so lange hält man die Taste, um als Helfer auszusteigen
+## Rechnet im Startflug des Sternenschiffs nur im Hintergrund mit, geflogen und gezeichnet wird das Schiff aus challenges/launch.gd.
+const CARRIER := ["kapsel", "tank_m", "luna"]
 
 signal saved_state
 
@@ -39,6 +41,7 @@ var mode := "hangar"                # hangar, flug, ergebnis, hilfe
 var ship: Ship = null
 var mission: Mission = null
 var simulation := false             # Übungsflug: zählt nicht
+var last := false                   # der letzte Flug der Runde, siehe launch_ship()
 var used_items: Array = []
 var pilot := ""                     # wer aus der Besatzung mitfliegt
 var result_lines: Array = []
@@ -134,6 +137,7 @@ func reset() -> void:
 	ship = null
 	mission = null
 	simulation = false
+	last = false
 	messages.list.clear()
 	hangar.reset()
 	set_mode("hangar")
@@ -192,7 +196,44 @@ func in_real_flight() -> bool:
 	return mode == "flug" and not simulation
 
 
+## Haben beide keine Starts mehr, wartet in der letzten Woche das Sternenschiff. Wer dann startet, fliegt es.
+func may_fly_ship() -> bool:
+	return school == null and camp.last_ready()
+
+
+## Darf nach der Abrechnung dieselbe Rakete noch einmal los? Wartet das Sternenschiff, würde statt ihr das Schiff starten.
+func may_repeat() -> bool:
+	return may_launch() and not last and not may_fly_ship()
+
+
+## Der letzte Flug der Runde: euer Sternenschiff statt der Rakete aus der Werkstatt. Er zählt nur für das Schiff, nicht für Aufträge und Rekorde.
+func launch_ship() -> void:
+	if not camp.launch_last(player):
+		return
+	last = true
+	simulation = false
+	used_items = []
+	flown = []
+	pilot = ""
+	ship = Ship.new(CARRIER, prog.levels.duplicate())
+	ship.epoch = camp.aloft[player]["start"]
+	mission = Mission.new(camp, player)
+	for c in ship.challenges.values():
+		c.begin(ship, self)
+	ship.challenges["launch"].start(ship, camp.team.projects["starship"].status(camp))
+	var s := ship
+	ship.on_step = func(dt: float) -> void: joint.step(s, dt)
+	flight.begin()
+	flight_real_time = 0.0
+	Telemetry.note("ship_flight", player, {"day": camp.day()})
+	set_mode("flug")
+
+
 func launch() -> void:
+	if may_fly_ship():
+		launch_ship()
+		return
+	last = false
 	simulation = school != null or camp.starts_left(player) <= 0
 	used_items = prog.stack.filter(func(id: String) -> bool: return prog.items.has(id))
 	if not simulation:
@@ -245,7 +286,9 @@ func finish_flight() -> void:
 	day_line = ""
 	earned = [0, 0]
 	var safe := ship.outcome in ["recovered", "moon"]
-	if not simulation:
+	if last:
+		_settle_ship()
+	elif not simulation:
 		result_lines = prog.settle_flight(ship.max_alt, ship.flags)
 		for id in mission.done:
 			result_lines.append([camp.find(id)["name"], "+%d €" % mission.pays[id][0] + ("  +%d Wissen" % mission.pays[id][1] if mission.pays[id][1] > 0 else "")])
@@ -289,6 +332,15 @@ func finish_flight() -> void:
 	set_mode("ergebnis")
 
 
+## Die Noten aus dem Startflug stehen sofort im Schiff, das Ziel ist danach entschieden. Los geht die Reise nach dem Wochenbericht.
+func _settle_ship() -> void:
+	for c in ship.challenges.values():
+		result_lines.append_array(c.result(ship, self))
+	camp.land(player, ship.t)
+	result_lines.append(["So weit reicht es", camp.team.projects["starship"].status(camp)["name"]])
+	day_line = "Das war der letzte Flug. Gleich seht ihr, wohin er führt."
+
+
 ## Messungen schreiben ihr Wissen schon im Flug gut. Damit die Summe aufgeht, stehen sie auch in der Abrechnung.
 func _add_finds() -> void:
 	var finds := mission.finds
@@ -329,7 +381,7 @@ func _process(delta: float) -> void:
 		if pressed("ok"):
 			ship = null
 			set_mode("hangar")
-		elif pressed("remove") and may_launch() and camp.launch_problem(player) == "":
+		elif pressed("remove") and may_repeat() and camp.launch_problem(player) == "":
 			launch()
 	var power := 0.0
 	if mode == "flug" and active and not waiting and ship and ship.outcome == "" and ship.thrust_now > 0.0:

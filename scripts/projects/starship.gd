@@ -13,6 +13,7 @@ extends "res://scripts/projects/project.gd"
 ## Für Bildschirme und weitere Regeln: status() sagt alles über das Schiff, preview() rechnet eine Entscheidung vorher durch,
 ## equip() verlädt Waren, board() entscheidet, wer mitfliegt, depart() startet, add_bonus() ist für Zwickmühle und Startflug.
 
+const Message = preload("res://scripts/projects/starship_message.gd")
 const Goods = preload("res://scripts/goods.gd")
 
 const PLAYABLE := true
@@ -87,6 +88,8 @@ var departed := {}                  # nach dem Start: {"stage", "week", "kind", 
 
 func _init() -> void:
 	setup("starship", "Sternenschiff", "z", TYPES, ORDER, LOUD, PROJECTS)
+	dilemma = Message.ANSWERS
+	dilemma_news = Message.NEWS
 
 
 # --- Besprechung -----------------------------------------------------------------------
@@ -454,6 +457,17 @@ func board(c, id: String, on: bool) -> String:
 	return ""
 
 
+## Was die Antwort auf die Botschaft der Erde bringt.
+func solve(c, choice: String) -> void:
+	Message.solve(self, c, choice)
+
+
+## Den letzten Start der Runde fliegt ihr selbst, siehe Campaign.keeps_last(). Ein Stand aus der Zeit, bevor das Schiff eine
+## Richtung hatte, endet wie früher: Dann startet es von allein, siehe week().
+func wants_last_flight(_c) -> bool:
+	return Parts.playable.get(key, false) and kind != "" and departed.is_empty()
+
+
 ## Das Schiff startet und nimmt mit, was fertig ist. Danach ändert sich nichts mehr. Gibt departed zurück, auch beim zweiten Aufruf.
 func depart(c, player := -1) -> Dictionary:
 	if departed.is_empty():
@@ -466,12 +480,14 @@ func depart(c, player := -1) -> Dictionary:
 	return departed
 
 
-## Die Zwickmühle meldet sich hier, weil am Schiff niemand andockt. Nach der letzten Woche startet es, falls ihr es nicht schon getan habt.
+## Die Zwickmühle meldet sich hier, weil am Schiff niemand andockt, nach der letzten Woche ist es zu spät dafür.
+## Dann bricht das Schiff auf, mit den Noten aus eurem Startflug, falls ihr ihn geflogen habt.
 func week(c, _staff: Dictionary, _lines: Array, made: Array) -> int:
 	if not Parts.playable.get(key, false):
 		return 0
-	check_dilemma(c)
-	if c.week >= c.WEEKS:
+	if c.week < c.WEEKS:
+		check_dilemma(c)
+	else:
 		var now: Dictionary = depart(c)["status"]
 		made.append(["Das Sternenschiff ist gestartet", now["name"]])
 	return 0

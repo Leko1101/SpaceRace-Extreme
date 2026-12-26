@@ -8,6 +8,7 @@ const Lang = preload("res://scripts/lang.gd")
 const W = preload("res://scripts/widgets.gd")
 const Style = preload("res://scripts/style.gd")
 const Schiff = preload("res://scripts/projects/starship.gd")
+const Start = preload("res://tests/bots/sternenstart.gd")
 ## Ein Grundriss, bei dem alles arbeitet. Das besondere Modul kommt auf (1, 1).
 const PLAN := [["rumpf", 2, 2], ["rumpf", 4, 2], ["wohnen", 3, 1], ["wohnen", 3, 3], ["antrieb", 1, 2], ["antrieb", 5, 2], ["solar", 3, 0], ["solar", 3, 4]]
 
@@ -87,10 +88,20 @@ func farewell() -> void:
 		await press(p, "ok")
 	await frames(6); say(ship().farewell, "Der Abschied endet nicht")
 
+## p startet das Sternenschiff mit echten Tasten. Den Flug selbst rechnet der Test schnell durch, mit echten Tasten fliegt ihn sternenstart_ganz.gd.
+func liftoff(p: int) -> void:
+	var c = main.camp; var v = main.views[p]; await frames(4); say(c.last_ready() and main.state == "spiel", "Das Startfenster ist nicht offen: %s, %s" % [main.state, c.used])
+	v.hangar.set_tab(0); await frames(4); await shot("%s_startfenster" % run); await press(p, "ok"); await frames(4); say(v.mode == "flug" and v.last and v.ship.busy != null, "Das Sternenschiff startet nicht: %s" % v.mode)
+	if v.mode != "flug": return
+	var hand := Start.Hand.new(); hand.rng.seed = 1; var s = v.ship; var l = s.challenges["launch"]
+	while s.outcome == "": hand.fly(s, l, 1.0 / 60.0); s.update(1.0 / 60.0)
+	await until(func() -> bool: return v.mode == "ergebnis"); say(v.mode == "ergebnis" and s.outcome == "away", "Keine Abrechnung nach dem Start: %s, %s" % [v.mode, s.outcome]); await shot("%s_startflug" % run); await press(p, "ok")
+
 ## Beide beenden die Woche mit der echten Taste und lesen den Bericht.
 func week_end() -> void:
 	var c = main.camp; var now: int = c.week
 	for p in 2: await hold(p, "abort", 1.4)
+	if now == c.WEEKS and ship().kind != "": await liftoff(c.lead())
 	await until(func() -> bool: return main.state == "bericht"); say(main.state == "bericht", "Die Woche endet nicht: %s, fertig %s" % [main.state, c.ready])
 	say(c.over if now == c.WEEKS else c.week == now + 1, "Nach Woche %d kommt %d, vorbei %s" % [now, c.week, c.over])
 	if now == c.WEEKS: await shot("%s_bericht" % run)

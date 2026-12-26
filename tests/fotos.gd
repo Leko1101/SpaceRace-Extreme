@@ -45,9 +45,10 @@ func agreed(camp) -> void:
 	for c in camp.weekly().slice(0, 4): camp.toggle(0, c["id"])
 	for p in 2: camp.agree(p)
 
-## Beide melden sich für diese Woche fertig.
+## Beide melden sich für diese Woche fertig. In der letzten Woche ist danach auch das Sternenschiff geflogen, sonst endet sie nicht.
 func week_over() -> void:
 	for p in 2: main.camp.set_ready(p, true)
+	if main.camp.last_ready(): main.camp.launch_last(0); main.camp.land(0, 150.0)
 
 func ships() -> Array: return [main.views[0].ship, main.views[1].ship]
 

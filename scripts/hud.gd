@@ -113,7 +113,7 @@ func draw() -> void:
 	right_y = left_y
 	if view.school != null:
 		left_y = view.school.draw_field(ci, Vector2(G, left_y), flight.size.x * 0.5 - G * 1.5) + G
-	elif not view.simulation:
+	elif not view.simulation and not view.last:
 		_draw_contracts(ship, small)
 	if flight.show_map:
 		_draw_course(ship)
@@ -138,7 +138,7 @@ func _draw_strip(ship: Ship) -> void:
 	W.player_sign(ci, Vector2(20, 16), 8.0, view.player)
 	W.text(ci, Vector2(36, 22), "Spieler %d" % (view.player + 1), Style.MEDIUM, view.color)
 	W.text(ci, Vector2(12, 45), ("Flugschule" if view.school != null else "Simulator") if view.simulation else Campaign.date_text(view.mission.clock(ship)), Style.SMALL)
-	W.text(ci, Vector2(12, 67), "%d Stufe%s" % [ship.segs.size(), "" if ship.segs.size() == 1 else "n"], Style.SMALL, Style.DIM)
+	W.text(ci, Vector2(12, 67), "Sternenschiff" if view.last else "%d Stufe%s" % [ship.segs.size(), "" if ship.segs.size() == 1 else "n"], Style.SMALL, Style.DIM)
 	var x0 := 136.0
 	var col := (width - x0 - 12.0) / 3.0
 	if flight.scenes.any(func(sc) -> bool: return sc.strip(ship, x0, col)):

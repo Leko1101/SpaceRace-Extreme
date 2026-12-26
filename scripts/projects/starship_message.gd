@@ -1,8 +1,7 @@
 extends RefCounted
 ## Die Zwickmühle des Sternenschiffs: Die ganze Erde will eine Botschaft mitschicken. Reine Regeln, das Bild dazu malt choices/starship_dilemma.gd.
 ##
-## Eingeschaltet wird sie in starship.gd mit drei Zeilen, so wie es tests/ui/sternenschiff_zwickmuehle.gd vormacht:
-## dilemma = ANSWERS und dilemma_news = NEWS in _init(), dazu solve() mit dem Aufruf von solve() hier.
+## starship.gd trägt ANSWERS und NEWS in _init() ein und ruft solve() auf.
 ## Welche Antwort galt, steht wie bei jeder Zwickmühle in dilemma_state und wird mit dem Projekt gespeichert.
 
 const MONEY := 2000                 # Spenden für das Archiv
