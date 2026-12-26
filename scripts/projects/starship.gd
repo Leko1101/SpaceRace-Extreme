@@ -19,12 +19,12 @@ const PLAYABLE := true
 
 const OPENS := 9                    # ab dieser Woche fragt die Besprechung nach der Richtung
 const PARTS: Array[String] = ["rumpf", "antrieb", "energie", "passagiere"]
-## module = Modulart, die dieses Teil verbessert. from = welches Zukunftsprojekt es liefert, nur für die Texte.
+## module = Modulart, die dieses Teil verbessert. from = welches Zukunftsprojekt es liefert, nur für die Texte, project = sein Schlüssel in index.gd.
 const PART_INFO := {
-	"rumpf": {"name": "Rumpf", "module": "rumpf", "from": "die Raumwerft"},
-	"antrieb": {"name": "Antrieb", "module": "antrieb", "from": "die Marsstadt"},
-	"energie": {"name": "Energie", "module": "solar", "from": "der Sonnenschwarm"},
-	"passagiere": {"name": "Passagiere", "module": "wohnen", "from": "das Luxushotel"},
+	"rumpf": {"name": "Rumpf", "module": "rumpf", "from": "die Raumwerft", "project": "shipyard"},
+	"antrieb": {"name": "Antrieb", "module": "antrieb", "from": "die Marsstadt", "project": "mars"},
+	"energie": {"name": "Energie", "module": "solar", "from": "der Sonnenschwarm", "project": "swarm"},
+	"passagiere": {"name": "Passagiere", "module": "wohnen", "from": "das Luxushotel", "project": "hotel"},
 }
 const SIMPLE := 1                   # Güte der einfachen Ausführung
 const MODULES_MAX := 2              # so viele Module je Teil zählen
@@ -414,7 +414,7 @@ func _advice(part: String, list: Array, layout: Dictionary, s: Dictionary, packe
 			ideas.append("baut %s" % types[t]["name"] if not list.any(func(m: Dictionary) -> bool: return m["type"] == t) else "gebt dem Modul %s Strom" % types[t]["name"])
 	if packed[part] < LOADS_MAX:
 		ideas.append("verladet %s" % Goods.text(cost_at(part, packed[part])))
-	if s["projekte"] < GIVEN_MAX:
+	if s["projekte"] < GIVEN_MAX and Parts.playable.get(PART_INFO[part]["project"], false):     # nur raten, was ihr auch wählen könnt
 		ideas.append("hier hilft %s" % PART_INFO[part]["from"])
 	var text := " oder ".join(ideas.slice(0, 2))
 	return text.left(1).to_upper() + text.substr(1) + "." if text != "" else "Mehr geht hier nicht."
