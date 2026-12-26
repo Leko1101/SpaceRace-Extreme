@@ -64,10 +64,14 @@ func meeting(want: Dictionary) -> void:
 		await frames(6); say(c.plan["stage"] != stage, "Die Frage %s bleibt offen" % stage)
 	say(c.plan["stage"] == "planung", "Nach den Fragen kommt %s" % c.plan["stage"])
 	await until(func() -> bool: return main.draft.age > 0.3)
+	await contracts()
 	for p in 2:
 		for i in 8: if main.draft.cursors[p] != c.weekly().size(): await press(p, "down")
 		await press(p, "ok")
 	await until(func() -> bool: return main.state == "spiel" and main.views[0].active); say(main.state == "spiel" and not main.draft.visible, "Die Werkstatt öffnet nicht: %s" % main.state)
+
+## Hier nimmt das Team Wochenaufträge an, bevor beide zustimmen. Diese Abende kommen ohne aus, ganze_runde.gd nicht.
+func contracts() -> void: pass
 
 ## Zwei Leute an Bord, falls Platz ist, mitten in der Frage gespeichert. Dann stimmen beide zu.
 func farewell() -> void:
