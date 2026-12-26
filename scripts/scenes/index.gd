@@ -13,6 +13,7 @@ static var scripts := {
 	"mars": preload("res://scripts/scenes/mars.gd"),
 	"swarm": preload("res://scripts/scenes/swarm.gd"),
 	"starship": preload("res://scripts/scenes/starship.gd"),
+	"rescue": preload("res://scripts/scenes/rescue.gd"),
 }
 
 
