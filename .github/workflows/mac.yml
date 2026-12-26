@@ -56,6 +56,7 @@ jobs:
         run: |
           curl -fsSL -o vorlagen.tpz "https://github.com/godotengine/godot-builds/releases/download/$GODOT/Godot_v${GODOT}_export_templates.tpz"
           echo "$VORLAGEN_SHA512  vorlagen.tpz" | sha512sum -c
+          mkdir -p ~/.local/share/godot/export_templates
           unzip -qj vorlagen.tpz templates/macos.zip templates/version.txt -d ~/.local/share/godot/export_templates/${GODOT/-/.}
           rm vorlagen.tpz
       - name: Programm bauen
