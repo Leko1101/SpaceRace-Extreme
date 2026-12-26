@@ -41,15 +41,18 @@ Zukunftsprojekte machen eine Kette moderner, ohne einen neuen Vorrat einzuführe
 
 ## Etappen
 
-| Etappe | Inhalt | Stand |
+Zuerst muss das Grundspiel ganz spielbar sein, von der ersten Woche bis zu einem richtigen Ende. Alles andere kommt danach dazu, ohne dieses Ende wieder zu öffnen.
+
+| Reihenfolge | Inhalt | Stand |
 |---|---|---|
-| 1 bis 3 | ein Team, gemeinsame Welt, Station und Besatzung | fertig, in `koop` |
-| Grundlage | je Projekt, Herausforderung, Ort und Entscheidung eine eigene Datei | als Issues |
-| 4 | Mondbasis und Produktion | Regeln fertig hinter einem Schalter, Anzeigen als Issues |
-| Gemeinsame Manöver | eine Uhr, Greifarm, Landelichter, Rettungsflug | als Issues |
-| 5 | Luxushotel und Wahl der Route | als Issues |
-| 6 | Sternenschiff und Countdown, der erste vollständige Abend | als Issues |
-| 7 | Raumwerft, Marsstadt, Sonnenschwarm | als Issues |
+| fertig | ein Team, gemeinsame Welt, Station, Mondbasis, Produktion, je Baustein eine eigene Datei | in `koop` |
+| **1. Grundspiel spielbar** (26.12.2026) | Sternenschiff bauen und beladen, Countdown, Abschied, drei Enden, eine ganze Runde als Test. Das Schiff startet nach Woche 12 von selbst | Meilenstein „Today: Grundspiel spielbar“ |
+| 2. Sternenschiff | der selbst geflogene Start mit zweiter Rolle, Zwickmühle, Rückblick, Tempo des ganzen Abends | als Issues |
+| 3. Luxushotel | drehender Ring, Gäste, einschalten und einstellen | fast alles in `koop`, noch ausgeschaltet |
+| 4. Gemeinsame Manöver | Greifarm, Landelichter, Rettungsflug | als Issues |
+| 5. Zukunftsprojekte | Raumwerft, Marsstadt, Sonnenschwarm | als Issues |
+
+Solange kein Zukunftsprojekt eingeschaltet ist, geht es nach der Mondbasis mit der Station und dem Sternenschiff weiter.
 
 Jede Etappe wird erst gespielt und eingestellt, bevor die nächste fertig wird. Das Tempo wird immer nach den neuen Inhalten einer Etappe eingestellt, nie daneben.
 

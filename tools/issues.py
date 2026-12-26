@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Claim, review and order the co-op issues on GitHub. The workflow is described in CONTRIBUTING.md.
 
-    tools/issues.py list                         what can start now, lowest stage first
+    tools/issues.py list                         what can start now, first stage first
     tools/issues.py claim 101 --as NAME          take an issue: marker, assignee, label, branch
     tools/issues.py release 101 --as NAME "..."  give it back and say what is done and what is missing
     tools/issues.py reviews                      open pull requests and whether they need a review
@@ -51,7 +51,7 @@ def parse(raw):
     return {
         "n": raw["number"], "title": raw["title"], "open": raw["state"] == "open", "body": body,
         "labels": {l["name"] for l in raw["labels"]}, "trusted": raw["author_association"] in TRUSTED,
-        "stage": stage.get("title", "Without a stage"), "order": stage.get("number", 999),
+        "stage": stage.get("title", "Without a stage"), "order": (stage.get("due_on") or "9999", stage.get("number", 999)),   # what is due first comes first
         "waits": [int(n) for n in re.findall(r"^- #(\d+)", section(body, "Waits for"), re.M)],
         "files": re.findall(r"^- `([^`]+)`", section(body, "Files"), re.M),
         "task": "## Waits for" in body,
