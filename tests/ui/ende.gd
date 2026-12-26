@@ -1,8 +1,7 @@
 extends "res://tests/ui/helfer.gd"
 ## Die drei Enden: jedes Schiff, das starten kann, mit und ohne Leute, Richtung und Module, auch nach dem Laden eines alten Stands.
 ## Texte passen, nichts überdeckt sich, und eine festgehaltene Taste überspringt nichts.
-## Bilder: SHOTS=/ordner setzen und die Datei allein starten, siehe beispiel.gd.
-## lauf: takt bild
+## Bilder: SHOTS=/ordner setzen und die Datei allein starten, siehe beispiel.gd. tests/ci.sh malt keine, der Test liest keine Bildpunkte.
 const Ending = preload("res://scripts/ending.gd")
 const Crew = preload("res://scripts/crew.gd")
 const Goods = preload("res://scripts/goods.gd")
