@@ -11,6 +11,9 @@ extends "res://scripts/challenges/challenge.gd"
 ## Beginnen: s.challenges["launch"].start(s, schiff.status(camp)), nachdem begin() dran war. In jedem anderen Flug tut sie nichts.
 ## Am Ende steht s.outcome auf "away": Das Schiff ist unterwegs, weder gelandet noch verloren. result() bucht die Noten ins Sternenschiff.
 ##
+## Zu zweit: Die andere Person darf jederzeit aus der Werkstatt einsteigen und übernimmt Schub, Stufen und Energie. Wer fliegt, lenkt nur noch.
+## Hilft niemand, gehört alles der fliegenden Person, und die Energie ist ausgeglichen. Was wem gehört, steht unter „Zu zweit“.
+##
 ## Eingaben: Schub, Lenken, die Haltetaste zum Schieben (s.strafe) und die Stufentaste. Die kommt wie immer über s.next_stage() an,
 ## siehe _pressed(). Ein Ort, der in input() die üblichen Tasten sperrt, muss next_stage() deshalb selbst aufrufen.
 ##
@@ -28,6 +31,15 @@ const INFO := {
 const GOOD := 0.85                  # ab hier ist eine Phase sehr gut
 const FAIR := 0.5                   # ab hier geschafft, darunter misslungen
 const WAIT := 20.0                  # so lange wartet das Schiff auf die Stufentaste, dann geht es von allein los
+
+# Zu zweit. Der Text der Rolle folgt dem Flug, siehe _brief()
+const ROLE := {"id": "antrieb", "name": "Antrieb und Energie", "text": "Du gibst Schub, wirfst die Tanks ab und verteilst die Energie.",
+	"keys": [["thr", "Schub mehr, weniger"], ["payload", "lösen, zünden, Tank abwerfen"], ["turn", "Energie: Antrieb, Steuerung"]]}
+const SHIFT := 0.8                  # so schnell wandert die Energie, 2 wäre von ganz links bis ganz rechts in einer Sekunde
+const CALMER := 0.6                 # so viel weniger zieht und ruckt es mit aller Energie in der Steuerung
+const WILDER := 2.5                 # und so viel mehr mit aller Energie im Antrieb
+const ASIDE := 0.4                  # im Dock schieben die Steuerdüsen damit so viel kräftiger zur Seite, sonst so viel schwächer
+const DRIVE := 0.2                  # so viel mehr leistet der Antrieb mit aller Energie, sonst so viel weniger
 
 const HEIGHT := 100000.0            # hier schwebt das Dock über der Erde
 
@@ -70,6 +82,13 @@ var clock := 0.0                    # seit so vielen Sekunden
 var scores := {}                    # geflogene Phasen -> 0 bis 1
 var booked := false
 
+var joint = null
+var pilot := 0
+var role := {}                      # Kopie von ROLE mit dem Text für diesen Augenblick
+var energy := 0.0                   # -1 = alles in den Antrieb, 1 = alles in die Steuerung, wirkt nur zu zweit
+var gas := 0.0                      # Schubhebel der zweiten Person
+var tap := false                    # ihre Nutzlasttaste, gilt für den nächsten Schritt
+
 # Das Schiff, wie es gebaut ist
 var mass := 1.0                     # ein großer Rumpf macht träge
 var power := 1.0                    # ein starker Antrieb brennt kürzer
@@ -106,6 +125,11 @@ var climb := 0.0                    # Weg seit dem Dock
 
 # --- Beginn --------------------------------------------------------------------------
 
+func begin(_s, view) -> void:
+	joint = view.joint
+	pilot = view.player
+
+
 ## Macht aus diesem Flug den Start. what kommt aus status() des Sternenschiffs, daraus folgt, wie schwer er wird.
 func start(s, what: Dictionary) -> void:
 	status = what
@@ -115,6 +139,7 @@ func start(s, what: Dictionary) -> void:
 	grip = 1.0 + 0.05 * value.call("energie")
 	length = 56.0 + 5.0 * value.call("rumpf")
 	width = 11.0 + 1.2 * value.call("rumpf")
+	role = ROLE.duplicate(true)
 	tanks = 2 + int(value.call("rumpf") >= 3.0) + int(value.call("rumpf") >= 6.0)
 	side = 1.0 if hash(int(s.epoch)) % 2 == 0 else -1.0
 	course = COURSE * side
@@ -146,12 +171,70 @@ func _arm(s) -> void:
 func _pressed(s) -> bool:
 	var out: bool = not s.stalled
 	_arm(s)
+	if helped():
+		out = tap
+	tap = false
 	return out
+
+
+# --- Zu zweit ------------------------------------------------------------------------
+
+## Hat gerade die andere Person Schub, Stufen und Energie?
+func helped() -> bool:
+	return joint != null and joint.owner == self and joint.helping(pilot)
+
+
+func assist(_s, hand: Dictionary, dt: float) -> void:
+	gas = hand["thrust"]
+	tap = tap or hand["payload"]
+	energy = clampf(energy + hand["turn"] * SHIFT * dt, -1.0, 1.0)
+	_brief()
+
+
+func _thrust(s) -> float:
+	return gas if helped() else s.throttle_input
+
+
+## So stark ziehen Schub und Abwürfe mit dieser Verteilung am Schiff, 1 = wie allein.
+func unrest() -> float:
+	return 1.0 - (CALMER if energy > 0.0 else WILDER) * energy if helped() else 1.0
+
+
+## So kräftig schieben im Dock die Steuerdüsen zur Seite.
+func aside() -> float:
+	return 1.0 + ASIDE * energy if helped() else 1.0
+
+
+## Und so viel leistet der Antrieb.
+func drive() -> float:
+	return 1.0 - DRIVE * energy if helped() else 1.0
+
+
+## Sagt der helfenden Person, was gerade zu tun ist.
+func _brief() -> void:
+	var r := reading()
+	var line := ""
+	if phase == "ablegen" and waiting:
+		line = "Löse die Klammern, wenn Spieler %d bereit ist, von allein in %d s." % [pilot + 1, ceili(r["wait"])]
+	elif phase == "ablegen":
+		line = "%s Tempo %s m/s, höchstens %d." % ["Zu schnell, bremse!" if r["speed"] > FAST else "Schiebe das Schiff langsam hinaus.", _number(r["speed"]), int(FAST)]
+	elif waiting:
+		line = "%s Von allein in %d s." % ["Auf Kurs: jetzt zünden!" if absf(r["off"]) <= TRUE else "Noch %d° neben dem Kurs, warte mit dem Zünden." % roundi(absf(r["off"])), ceili(r["wait"])]
+	elif phase == "brennen":
+		line = "Schub %d %%, Haupttank %d %%, %d° neben dem Kurs." % [roundi(throttle * 100.0), ceili(fuel * 100.0), roundi(absf(r["off"]))]
+	elif level <= 0.0:
+		line = "Tank %d ist leer: jetzt abwerfen!" % (dropped + 1)
+	else:
+		line = "Tank %d von %d: noch %d %%, erst leer abwerfen. Schub %d %%, %d° neben dem Kurs." % [dropped + 1, tanks, ceili(level * 100.0), roundi(throttle * 100.0), roundi(absf(r["off"]))]
+	var share := roundi(50.0 + 50.0 * energy)
+	role["text"] = "%s Energie: Antrieb %d %%, Steuerung %d %%." % [line, 100 - share, share]
 
 
 # --- Flug ----------------------------------------------------------------------------
 
 func step(s, dt: float) -> void:
+	if joint != null:
+		joint.offer(pilot, self, s, role)
 	clock += dt
 	lock = maxf(0.0, lock - dt)
 	var press := _pressed(s)
@@ -189,7 +272,7 @@ func _undock(s, dt: float) -> void:
 	var rot: float = 0.0 if s.strafe else s.turn_input
 	var forward := Vector2(sin(head), cos(head))
 	var right := Vector2(cos(head), -sin(head))
-	var push: Vector2 = (forward * s.throttle_input * PUSH + right * (s.turn_input if s.strafe else 0.0) * SIDE) / mass
+	var push: Vector2 = (forward * _thrust(s) * PUSH * drive() + right * (s.turn_input if s.strafe else 0.0) * SIDE * aside()) / mass
 	vx += push.x * dt
 	vy += push.y * dt
 	x += vx * dt
@@ -254,11 +337,12 @@ func _steer(s, dt: float) -> void:
 		for w in SWAY:
 			pull += w[1] * sin(clock * w[0] + 0.6) * side
 		pull = pull * throttle * throttle + clampf(off() * AWAY, -0.2, 0.2)
+		pull *= unrest()
 	om = move_toward(om, s.turn_input * RATE / sqrt(mass) + pull, TURN * grip / mass * dt)
 	head = wrapf(head + om * dt, -PI, PI)
 	if not waiting:
-		throttle = clampf(throttle + s.throttle_input * 0.6 * dt, IDLE, 1.0)
-		speed += throttle * power / mass * on_course() * 30.0 * dt
+		throttle = clampf(throttle + _thrust(s) * 0.6 * dt, IDLE, 1.0)
+		speed += throttle * power * drive() / mass * on_course() * 30.0 * dt
 
 
 ## Abstand vom Kurs im Bogenmaß, nach rechts positiv.
@@ -287,7 +371,7 @@ func _burn(s, dt: float) -> void:
 		return
 	var use := minf(fuel, throttle * dt / lasts(BURN))
 	fuel -= use
-	gain += use * on_course() * thrift()
+	gain += use * on_course() * thrift() * drive()
 	if fuel <= 0.0:
 		_score(s, gain)
 		var before := clock
@@ -298,7 +382,7 @@ func _burn(s, dt: float) -> void:
 func _shed(s, dt: float, press: bool) -> void:
 	_steer(s, dt)
 	shed_time += dt
-	held += on_course() * dt
+	held += on_course() * drive() * dt
 	if level > 0.0:
 		level = maxf(0.0, level - throttle * dt / lasts(TANK))
 		if level <= 0.0:
@@ -314,7 +398,7 @@ func _shed(s, dt: float, press: bool) -> void:
 ## Ein Tank ist weg. Der Ruck kommt abwechselnd von links und rechts.
 func _drop(s, value: float, kick: float) -> void:
 	drops.append(clampf(value, 0.0, 1.0))
-	om += kick * side * (1.0 if dropped % 2 == 0 else -1.0) / sqrt(mass)
+	om += kick * unrest() * side * (1.0 if dropped % 2 == 0 else -1.0) / sqrt(mass)
 	dropped += 1
 	level = 1.0
 	late = 0.0
@@ -327,6 +411,8 @@ func _drop(s, value: float, kick: float) -> void:
 	phase = "fertig"
 	s.outcome = "away"
 	s.events.append("launch_away")
+	if joint != null and joint.owner == self:
+		joint.end("Das Sternenschiff ist unterwegs.")
 
 
 ## Setzt das Schiff dorthin, wo es über der Erde ist: auf eine Kreisbahn, von der es immer weiter nach außen steigt.
@@ -355,6 +441,7 @@ func up(s) -> float:
 # --- Anzeige ---------------------------------------------------------------------------
 
 ## Was Anzeige und Tests brauchen. off in Grad nach rechts, speed und slide in m/s, left und right in Metern (INF = im Freien),
+## helped = die zweite Person hat den Antrieb, energy = ihre Verteilung von -1 (Antrieb) bis 1 (Steuerung),
 ## way = Anteil des Wegs aus dem Dock, wear = Schaden bis jetzt, on_course = so viel vom Schub zählt gerade, tear = Sekunden, bis der Tank abreißt.
 func reading() -> Dictionary:
 	var free := room()
@@ -362,7 +449,7 @@ func reading() -> Dictionary:
 		"speed": Vector2(vx, vy).length() if phase == "ablegen" else speed, "slide": vx, "left": free[0], "right": free[1],
 		"way": clampf(y / (length + MOUTH), 0.0, 1.0), "tilt": rad_to_deg(head), "wear": wear,
 		"off": rad_to_deg(off()), "on_course": on_course(), "throttle": throttle, "fuel": fuel,
-		"tank": level, "tanks_left": tanks - dropped, "late": late, "tear": TEAR - late}
+		"tank": level, "tanks_left": tanks - dropped, "late": late, "tear": TEAR - late, "helped": helped(), "energy": energy}
 
 
 ## Mit einer Stelle hinter dem Komma.
@@ -375,19 +462,23 @@ func plan(s) -> Array:
 	if s.busy != self:
 		return []
 	var r := reading()
+	var two := helped()
+	var other := "Spieler %d" % (2 - pilot)
 	if phase == "ablegen":
 		if waiting:
+			if two:
+				return ["%s löst die Klammern" % other, "Dann in der Mitte halten, %s gibt Schub" % other, true]
 			return ["Stufentaste: Klammern lösen", "Dann langsam hinaus, höchstens %d m/s" % int(FAST), true]
 		var tight: float = minf(r["left"], r["right"])
 		var where := "Platz links %s m, rechts %s m" % [_number(r["left"]), _number(r["right"])] if tight < INF else "Der Weg ist frei"
-		return ["Zu schnell, bremsen!" if r["speed"] > FAST else "Ohne Stoß aus dem Dock", "%s, Tempo %s m/s" % [where, _number(r["speed"])], r["speed"] > FAST or tight < 1.5]
+		return [("Zu schnell, %s muss bremsen!" % other if two else "Zu schnell, bremsen!") if r["speed"] > FAST else "Ohne Stoß aus dem Dock", "%s, Tempo %s m/s" % [where, _number(r["speed"])], r["speed"] > FAST or tight < 1.5]
 	var steer := "Auf Kurs" if absf(r["off"]) <= TRUE else "%d° nach %s drehen" % [roundi(absf(r["off"])), "links" if r["off"] > 0.0 else "rechts"]
 	if waiting:
-		return ["Auf Kurs. Stufentaste: zünden" if absf(r["off"]) <= TRUE else steer, "Zündet von allein in %d s" % ceili(r["wait"]), absf(r["off"]) <= TRUE]
+		return [("Auf Kurs. %s zündet" % other if two else "Auf Kurs. Stufentaste: zünden") if absf(r["off"]) <= TRUE else steer, "Zündet von allein in %d s" % ceili(r["wait"]), absf(r["off"]) <= TRUE]
 	if phase == "brennen":
 		return [steer, "Schub %d %%, noch %d %% im Haupttank" % [roundi(throttle * 100.0), ceili(fuel * 100.0)], absf(r["off"]) > TRUE]
 	if level <= 0.0:
-		return ["Tank leer: Stufentaste!", steer, true]
+		return ["Tank leer: %s wirft ab" % other if two else "Tank leer: Stufentaste!", steer, true]
 	return ["Tank %d von %d: noch %d %%" % [dropped + 1, tanks, ceili(level * 100.0)], steer, absf(r["off"]) > TRUE]
 
 
