@@ -5,7 +5,7 @@
     tools/issues.py claim 101 --as NAME          take an issue: marker, assignee, label, branch
     tools/issues.py release 101 --as NAME "..."  give it back and say what is done and what is missing
     tools/issues.py reviews                      open pull requests and whether they need a review
-    tools/issues.py review 120 --as NAME --ok "what I checked"        or --changes "what has to change"
+    tools/issues.py review 120 --as NAME --ok "what I ran" --untested "what I did not"     (or --changes "...")
     tools/issues.py sync [--dry-run]             labels and overview from the "Waits for" lists
     tools/issues.py check                        cycles, files with two owners, issues that block many
 
@@ -155,8 +155,8 @@ def verdict(number, head):
     """The last review that says who wrote it, and whether it saw the newest commit."""
     found = json.loads(api(f"pulls/{number}/reviews?per_page=100"))
     for r in reversed([r for r in found if r["author_association"] in TRUSTED]):
-        m = re.match(r"\*\*Review: (ok|changes)\*\* by (.+)", r["body"] or "")
-        kind, who = (m.group(1), m.group(2).strip()) if m else \
+        m = re.match(r"\*\*(AI review|Review): (ok|changes)\*\* (?:by |\()([^)\n]+)", r["body"] or "")
+        kind, who = (m.group(2), m.group(3).strip() + (" (AI)" if m.group(1) == "AI review" else "")) if m else \
             ({"APPROVED": "ok", "CHANGES_REQUESTED": "changes"}.get(r["state"]), r["user"]["login"])
         if kind:
             return ("ok" if kind == "ok" else "changes") + f" by {who}" + ("" if r["commit_id"] == head else ", older commit")
@@ -174,8 +174,21 @@ def cmd_review(a):
     authors = {holder(n) for n in closes(pull["body"])}
     if a.name in authors:
         sys.exit("Somebody else has to review your pull request.")
+    if not a.person and not a.untested:
+        sys.exit("An AI agent also says what it did not test: --untested \"...\"")
+    gh("pr", "review", str(a.number), "-R", REPO, "--comment", "--body", review_text(a, pull["user"]["login"], json.loads(gh("api", "user"))["login"]))
+
+
+def review_text(a, author, account):
+    """Nobody may take the review of an agent for the approval of a person, so the first lines say who wrote it."""
     kind = "ok" if a.ok else "changes"
-    gh("pr", "review", str(a.number), "-R", REPO, "--comment", "--body", f"**Review: {kind}** by {a.name}\n\n{a.ok or a.changes}")
+    if a.person:
+        return f"**Review: {kind}** by {a.name}\n\n{a.ok or a.changes}"
+    where = "the same GitHub account that opened this pull request" if author == account else f"the GitHub account {account}"
+    return (f"**AI review: {kind}** ({a.name})\n\n"
+            f"> Written by an AI agent (Claude) that did not write this change, posted from {where}. "
+            f"**No person has checked it**, and this is not an approval by a person.\n\n"
+            f"**What the agent did**\n\n{a.ok or a.changes}\n\n**Not tested**\n\n{a.untested}")
 
 
 def overview(issues):
@@ -281,6 +294,8 @@ def main():
             g = s.add_mutually_exclusive_group(required=True)
             g.add_argument("--ok", metavar="TEXT")
             g.add_argument("--changes", metavar="TEXT")
+            s.add_argument("--untested", metavar="TEXT", help="what the agent did not test, required for agents")
+            s.add_argument("--person", action="store_true", help="only for people who looked at the change themselves")
     a = p.parse_args()
     if a.cmd == "sync":
         sync(load(), a.dry_run)
