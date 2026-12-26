@@ -37,14 +37,14 @@ func test() -> void:
 	C.pad = had; C.setup()
 
 func evening_of(name: String, pad: int) -> void:
-	run = name; weak = pad < 0; asked = []; bought = 0; orbits = 0; C.pad = pad; C.setup()
+	run = name; lifted = 0; weak = pad < 0; asked = []; bought = 0; orbits = 0; C.pad = pad; C.setup()
 	if main.state != "titel": main.state = "titel"; main.menu.open("titel")
 	await new_game(); var c = main.camp
 	for week in range(1, c.WEEKS + 1):
 		say(main.camp.week == week and main.state == "auswahl", "Keine Besprechung in Woche %d: %s" % [week, main.state])
 		if week == 1: await shot("%s_1_leute" % run)
 		await meeting({}); await fly_week(week); await read_report(week)
-	c = main.camp; say(c.over, "Nach zwölf Wochen ist nicht Schluss")
+	c = main.camp; say(c.over, "Nach zwölf Wochen ist nicht Schluss"); say(c.last_flown and lifted > 0, "Das Sternenschiff ist nicht geflogen")
 	var flown: int = c.progs[0].flights + c.progs[1].flights
 	print("%s: %d Flüge, %d Orbits, %d € verdient, gelungen %s" % [run, flown, orbits, c.team.earned, c.chronicle.map(func(e: Array) -> String: return e[2])])
 	if weak: say(c.find("s_orbit")["done"] == 0 and c.team.station.modules.size() <= 1, "Das schwache Team hat doch etwas geschafft")
@@ -134,12 +134,20 @@ func act(p: int) -> void:
 		"flug": steer(p, v)
 		"hangar": workshop(p, v)
 		"ergebnis":
-			for a in ["left", "right", "thr_up", "thr_down"]: key(p, a, false)
+			for a in ["left", "right", "thr_up", "thr_down", "hold"]: key(p, a, false)
+			if v.last and v.mode_time < 0.05: lifted += 1; key(p, "ok", false)
 			if tick >= rest[p] and v.mode_time > 1.0:
 				if v.ship.flags.has("orbit"): orbits += 1
 				tap(p, "ok")
 
 func workshop(p: int, v) -> void:
+	if main.camp.last_ready() and p == main.camp.lead():     # wer leitet, fliegt am Ende das Sternenschiff
+		if tick < rest[p] or v.mode_time < 0.3 or closing: return
+		key(p, "abort", false)
+		if v.hangar.front() != v.hangar.tabs["build"]: tap(p, "tab_next")
+		elif v.labels()["start"] != "": tap(p, "start")
+		else: tap(p, "ok" if v.hangar.on_launch else "down")
+		return
 	for a in ["left", "right", "thr_up", "thr_down"]: if v.mode_time < 0.1: key(p, a, false)
 	var c = main.camp; var h = v.hangar
 	if tick < rest[p] or v.mode_time < 0.3 or closing and c.used[p] == 1: return
@@ -159,6 +167,23 @@ func workshop(p: int, v) -> void:
 	if v.labels()["start"] != "": tap(p, "start")
 	else: tap(p, "ok" if h.on_launch else "down")
 
+## Den Startflug des Sternenschiffs fliegt dieselbe Hand wie in den Bots, hier aber mit echten Tasten.
+class Pult:
+	var turn_input := 0.0
+	var throttle_input := 0.0
+	var strafe := false
+	var stage := false
+	func next_stage() -> void: stage = true
+
+var hand := Start.Hand.new()
+var desk := Pult.new()
+var lifted := 0                     # so oft flog das Sternenschiff
+
+func lift(p: int, s) -> void:
+	hand.fly(desk, s.challenges["launch"], 1.0 / 60.0)
+	key(p, "left", desk.turn_input < 0.0); key(p, "right", desk.turn_input > 0.0); key(p, "hold", desk.strafe)
+	key(p, "thr_up", desk.throttle_input > 0.0); key(p, "thr_down", desk.throttle_input < 0.0); key(p, "ok", desk.stage); desk.stage = false
+
 # --- Fliegen --------------------------------------------------------------------------------------------------
 
 func aim(p: int, want: float, now: float) -> void:
@@ -171,6 +196,7 @@ func throttle(p: int, on: bool, ship) -> void:
 func steer(p: int, v) -> void:
 	var s = v.ship
 	if s == null or s.outcome != "": return
+	if v.last: lift(p, s); return
 	if not s.ignited:
 		if tick >= rest[p] and v.mode_time > 0.5: tap(p, "ok")
 		return

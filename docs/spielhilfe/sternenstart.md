@@ -1,6 +1,6 @@
 # Der Start des Sternenschiffs
 
-Der letzte Flug des Abends. Ihr fliegt euer eigenes Schiff in drei Phasen aus dem Dock und auf den Weg zu den Sternen. **Verlieren könnt ihr es dabei nicht:** Fehler kosten Reichweite, das Schiff fliegt immer weiter.
+Der letzte Flug des Abends. Er beginnt, wenn ihr beide in Woche 12 mit euren Starts fertig seid: Dann steht **ABFLUG** auf dem Startknopf in der Werkstatt. Ihr fliegt euer eigenes Schiff in drei Phasen aus dem Dock und auf den Weg zu den Sternen. **Verlieren könnt ihr es dabei nicht:** Fehler kosten Reichweite, das Schiff fliegt immer weiter.
 
 ## Die drei Phasen
 

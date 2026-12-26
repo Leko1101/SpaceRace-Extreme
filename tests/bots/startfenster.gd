@@ -1,11 +1,6 @@
 extends "res://tests/bots/helfer.gd"
-## Der letzte Start in Woche 12 gehört dem Sternenschiff, siehe Campaign.keeps_last(). Im Spiel will es ihn noch nicht haben,
-## deshalb steht hier ein Schiff, das wants_last_flight() schon beantwortet.
-const Projects = preload("res://scripts/projects/index.gd")
+## Der letzte Start in Woche 12 gehört dem Sternenschiff, siehe Campaign.keeps_last().
 const Schiff = preload("res://scripts/projects/starship.gd")
-
-class Geflogen extends "res://scripts/projects/starship.gd":
-	func wants_last_flight(_c) -> bool: return departed.is_empty()
 
 class Attrappe extends "res://scripts/projects/project.gd":
 	func ship_part(_c) -> Dictionary: return {"antrieb": 3}
@@ -41,17 +36,16 @@ func fly_last(c: Campaign, who: int) -> void:
 	check(s.outcome == "away", "Das Schiff kommt nicht weg: %s" % s.outcome); s.challenges["launch"].result(s, h); c.land(who, s.t); ship(c).depart(c, who)
 
 func t_startfenster() -> void:
-	var plain = Projects.scripts["starship"]; var playable: Dictionary = Parts.playable.duplicate(); Parts.playable["starship"] = true
-	# So ist es heute im Spiel: Das Schiff fragt nicht danach, alle sechs Starts gehören euch
-	var e: Campaign; var c := last_week()
+	var playable: Dictionary = Parts.playable.duplicate(); Parts.playable["starship"] = true
+	# Ein Stand von früher, in dem das Schiff keine Richtung hat: Alle sechs Starts gehören euch, und es startet von allein
+	var e: Campaign; var c := last_week(0, "")
 	for who in [0, 1, 0, 1, 0]: start(c, who)
 	check(not c.keeps_last() and not c.last_ready() and not c.launch_last(0) and c.starts_left(1) == 1, "Ohne geflogenen Start fehlt einer"); start(c, 1)
 	check(c.week_finished(), "Ohne geflogenen Start endet Woche 12 nicht"); c.next_week(); check(c.over and not ship(c).departed.is_empty(), "Das alte Ende fehlt")
-	Projects.scripts["starship"] = Geflogen
-	# Mit keinem, einem und zwei Zukunftsprojekten, auch ganz ohne Richtung
-	for n in 4:
-		var what := "%d Zukunftsprojekte" % n if n < 3 else "ohne Richtung"
-		c = last_week(n if n < 3 else 0, "forschung" if n < 3 else ""); check(c.starts_left(0) == 3 and c.starts_left(1) == 3 and not c.last_ready(), "%s: Am Montag fehlt schon ein Start" % what)
+	# Mit keinem, einem und zwei Zukunftsprojekten
+	for n in 3:
+		var what := "%d Zukunftsprojekte" % n
+		c = last_week(n); check(c.starts_left(0) == 3 and c.starts_left(1) == 3 and not c.last_ready(), "%s: Am Montag fehlt schon ein Start" % what)
 		for who in [0, 0, 0, 1]: start(c, who)
 		check(c.starts_left(0) == 0 and c.starts_left(1) == 1 and not c.last_ready(), "%s: Vor dem fünften Start: %d" % [what, c.starts_left(1)])
 		c.launch(1, []); check(c.starts_left(1) == 0 and not c.last_ready() and not c.launch_last(0), "%s: Das Schiff startet, während noch jemand fliegt" % what); c.land(1, 300.0)
@@ -83,5 +77,5 @@ func t_startfenster() -> void:
 	c = last_week(); for who in [0, 1, 0, 1, 0]: start(c, who)
 	c.used[1] = 3; var old: Dictionary = JSON.parse_string(JSON.stringify(c.to_dict())); old.erase("last_flown"); e = Campaign.new(1); e.from_dict(old)
 	check(not e.last_flown and e.starts_left(0) == 0 and e.starts_left(1) == 0 and e.last_ready(), "Alter Stand ohne freien Start"); fly_last(e, 1); check(e.week_finished(), "Alter Stand kommt nicht ans Ende")
-	Projects.scripts["starship"] = plain; Parts.playable = playable
+	Parts.playable = playable
 	verdict("STARTFENSTER")

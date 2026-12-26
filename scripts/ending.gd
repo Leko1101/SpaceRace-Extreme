@@ -61,6 +61,11 @@ const WORDS := {
 	},
 }
 
+const MESSAGES := {
+	"archiv": "Mit an Bord: das Archiv der Erde, mit Liedern, Bildern und Grüßen aus allen Ländern.",
+	"platz": "Mit an Bord: eine Postkarte, unterschrieben von der ganzen Erde.",
+}
+
 var main                            # main.gd (ohne Typ wegen gegenseitigem Laden)
 var time := 0.0
 var stage := 1
@@ -511,6 +516,11 @@ func _draw_route(ci: CanvasItem, s: Vector2) -> void:
 		W.text(ci, c + Vector2(-gap * 0.5, 27), STOPS[k], Style.SMALL, Style.TEXT if there else Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, gap)
 
 
+## Was von der Botschaft der Erde an Bord ist, je nach Antwort auf die Zwickmühle. "" wenn nie gefragt wurde.
+func message() -> String:
+	return MESSAGES.get(_ship.dilemma_state, "")
+
+
 func _draw_caption(ci: CanvasItem, s: Vector2) -> void:
 	var k := 0
 	while k < stage and time > _arrival(k + 1) - MOVE * 0.5:
@@ -535,6 +545,12 @@ func _draw_finale(ci: Control, s: Vector2, seen: float) -> void:
 	var w := W.text_width(said, 20) + 32.0
 	ci.draw_rect(Rect2((s.x - w) * 0.5, 124, w, 32), Color(Style.FIELD, Style.FIELD.a * seen))
 	W.text(ci, Vector2(0, 147), said, 20, Color(Style.TEXT, seen), center, s.x)
+	var also := message()
+	if also != "":
+		var w2 := W.text_width(also, Style.MEDIUM) + 32.0
+		ci.draw_rect(Rect2((s.x - w2) * 0.5, 160, w2, 28), Color(Style.FIELD, Style.FIELD.a * seen))
+		W.text(ci, Vector2(0, 180), also, Style.MEDIUM, Color(Style.GOLD, seen), center, s.x)
+		boxes.append(Rect2((s.x - w2) * 0.5, 160, w2, 28))
 	var wide := minf(1180.0, s.x - 40.0)
 	# Das Feld schiebt sich von unten herein
 	var r := Rect2((s.x - wide) * 0.5, s.y - 60.0 - PANEL + 260.0 * pow(1.0 - seen, 3.0), wide, PANEL)
