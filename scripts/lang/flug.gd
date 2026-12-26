@@ -3,7 +3,7 @@ extends RefCounted
 ## "Deutsch wie im Code": ["Englisch", "Spanisch"], siehe lang.gd.
 
 ## Eigennamen und Wörter, die in jeder Sprache gleich sind
-const NAMES := ["Prograd", "Retrograd", "Mars", "km", "kN", "m/s", "Δv", "Δv %d m/s", "%d km", "%d m/s", "%d kN", "%d km/s", "OK"]
+const NAMES := ["Mars", "km", "kN", "m/s", "Δv", "Δv %d m/s", "%d km", "%d m/s", "%d kN", "%d km/s", "OK"]
 
 const TEXTS := {
 	"Zünden": ["Ignite", "Encender"],
@@ -23,10 +23,12 @@ const TEXTS := {
 	"Kurs trifft den Mond": ["Course hits the Moon", "El rumbo choca con la Luna"],
 	"Vorbeiflug in %s": ["Flyby at %s", "Paso a %s"],
 	"Annäherung auf %s mit %d m/s": ["Approach to %s at %d m/s", "Acercamiento a %s a %d m/s"],
-	"Δv übrig": ["Δv left", "Δv restante"],
+	"Δv übrig": ["Δv left", "Δv"],
 	"Apoapsis": ["Apoapsis", "Apoapsis"],
 	"Periapsis": ["Periapsis", "Periapsis"],
-	"Lage": ["Attitude", "Orientación"],
+	"Prograd": ["Prograde", "Progrado"],
+	"Retrograd": ["Retrograde", "Retrógrado"],
+	"Lage": ["Attitude", "Modo"],
 	"Landung %s daneben": ["Landing %s off", "Aterrizaje a %s"],
 	"Ziel %s": ["Target %s", "Objetivo %s"],
 	"nochmal bei Vollgas: Nachbrenner": ["again at full throttle: afterburner", "otra vez a tope: posquemador"],
@@ -44,7 +46,7 @@ const TEXTS := {
 	"Wiedereintritt: etwa %d %% Hitze. Vorher bremsen oder Ballast abwerfen!": ["Re-entry: about %d%% heat. Brake first or drop ballast!", "Reentrada: cerca del %d %% de calor. ¡Frena antes o suelta lastre!"],
 	"Wiedereintritt: etwa %d %% Hitze. Vorher bremsen": ["Re-entry: about %d%% heat. Brake first", "Reentrada: cerca del %d %% de calor. Frena antes"],
 	"JETZT BREMSEN": ["BRAKE NOW", "FRENA YA"],
-	"Bremsweg %d %%": ["Braking distance %d%%", "Distancia de frenado %d %%"],
+	"Bremsweg %d %%": ["Braking %d%%", "Frenado %d %%"],
 	"Lagehilfe: Flugcomputer im Labor freischalten": ["Attitude hold: unlock the flight computer in the lab", "Estabilizador: desbloquea el ordenador de vuelo en el laboratorio"],
 	"Ziel: %s": ["Target: %s", "Objetivo: %s"],
 	"Lagehilfe: %s": ["Attitude hold: %s", "Estabilizador: %s"],
@@ -75,7 +77,7 @@ const TEXTS := {
 	"in Flugrichtung": ["along the flight path", "en el sentido del vuelo"],
 	"gegen die Flugrichtung": ["against the flight path", "contra el sentido del vuelo"],
 	"JETZT VOLLGAS %s: noch %d m/s": ["FULL THROTTLE NOW %s: %d m/s to go", "A TOPE YA %s: faltan %d m/s"],
-	"Lage %s. Bei 0 den Schub aus.": ["Attitude %s. At 0 cut the thrust.", "Orientación %s. Al llegar a 0, corta el empuje."],
+	"Lage %s. Bei 0 den Schub aus.": ["Attitude %s. At 0 cut the thrust.", "Modo %s. Al llegar a 0, corta el empuje."],
 	"Startfenster %s in %d:%02d": ["Launch window %s in %d:%02d", "Ventana %s en %d:%02d"],
 	"Dann %d m/s %s. Du hast noch %d m/s.": ["Then %d m/s %s. You have %d m/s left.", "Luego %d m/s %s. Te quedan %d m/s."],
 	"Abstand %.1f km, Tempo zum Ziel %d m/s": ["Distance %.1f km, speed to target %d m/s", "Distancia %.1f km, velocidad al objetivo %d m/s"],
@@ -98,8 +100,8 @@ const TEXTS := {
 	"%sbereich verlassen": ["Leave the %s range", "Salir de la zona: %s"],
 	"%s: jetzt sicher landen!": ["%s: now land safely!", "%s: ¡ahora aterriza sin daños!"],
 	"Entdeckung: %s  +%d Wissen": ["Discovery: %s  +%d science", "Descubrimiento: %s  +%d ciencia"],
-	"%s erfüllt!  +%d €": ["%s done!  +%d €", "¡%s cumplido!  +%d €"],
-	"%s erfüllt!  +%d €  +%d Wissen": ["%s done!  +%d €  +%d science", "¡%s cumplido!  +%d €  +%d ciencia"],
+	"%s erfüllt!  +%d €": ["%s done!  +%d €", "Cumplido: %s  +%d €"],
+	"%s erfüllt!  +%d €  +%d Wissen": ["%s done!  +%d €  +%d science", "Cumplido: %s  +%d €  +%d ciencia"],
 	"Kein Satellit an Bord": ["No satellite on board", "No hay satélite a bordo"],
 	"Noch kein stabiler Orbit": ["No stable orbit yet", "Aún no es una órbita estable"],
 	"Satellitennetz mit %d Satelliten: 50 %% mehr Geld!": ["Network with %d satellites: 50%% more money!", "Red de %d satélites: ¡un 50 %% más de dinero!"],
@@ -199,13 +201,13 @@ const TEXTS := {
 	"bleibt gleich": ["stays the same", "se queda igual"],
 	"gegen die Flugrichtung bremsen": ["brake against the flight path", "frena contra el sentido del vuelo"],
 	"JETZT %d m/s %s": ["NOW %d m/s %s", "YA %d m/s %s"],
-	"Lage %s. Danach auf der Karte nachbessern.": ["Attitude %s. Then fine-tune on the map.", "Orientación %s. Luego corrige en el mapa."],
+	"Lage %s. Danach auf der Karte nachbessern.": ["Attitude %s. Then fine-tune on the map.", "Modo %s. Luego corrige en el mapa."],
 	"%s in %d:%02d": ["%s in %d:%02d", "%s en %d:%02d"],
 	"Abstieg zur Mondbasis": ["Descent to the Moon base", "Descenso a la base lunar"],
 	"Zum Vorbeifliegen kurz Schub in Lage Senkrecht geben.": ["To fly past, give a short burst in attitude Vertical.", "Para pasar de largo, da un poco de empuje en orientación Vertical."],
 	"JETZT gegen die Flugrichtung bremsen": ["Brake against the flight path NOW", "Frena YA contra el sentido del vuelo"],
 	"Mondorbit: am tiefsten Punkt %d m/s bremsen": ["Moon orbit: brake %d m/s at the lowest point", "Órbita lunar: frena %d m/s en el punto más bajo"],
-	"Lage Retrograd, bis die Bahn auf der Karte geschlossen ist.": ["Attitude Retrograd until the path on the map is closed.", "Orientación Retrograd hasta que la órbita se cierre en el mapa."],
+	"Lage Retrograd, bis die Bahn auf der Karte geschlossen ist.": ["Attitude Retrograde until the path on the map is closed.", "Modo Retrógrado hasta que la órbita se cierre en el mapa."],
 	"Auf die Basis gestürzt": ["Crashed into the base", "Caída sobre la base"],
 	"der Landeplatz liegt rechts daneben": ["the landing site is just to the right", "el punto de aterrizaje está justo a la derecha"],
 	"%s auf eurer Mondbasis": ["%s on your Moon base", "%s en vuestra base lunar"],
