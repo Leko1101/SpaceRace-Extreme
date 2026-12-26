@@ -25,7 +25,8 @@ Only the product owners decide what stands here. An agent adds, changes or remov
 
 **Goals** (what the game should reach next)
 
-- None yet.
+- 2026-12-26: The next version can be installed on a Mac like any other app and has a tutorial that teaches the game.
+- 2026-12-26: The players can choose the in-game language in a menu: German, English or Spanish.
 
 **Orders** (what every agent must do or leave alone)
 
