@@ -6,8 +6,11 @@
 
 **Menü:** Dort könnt ihr pausieren, speichern, laden, Lautstärke und Vollbild einstellen, die Steuerung ansehen und beenden. Das Spiel speichert auch von selbst, nur ein laufender Flug geht beim Beenden verloren. **Neues Spiel** fragt vorher nach: Euer jetziger Stand wird dann zu „Stand davor“ und lässt sich noch laden, der bisherige „Stand davor“ ist weg. Die drei Speicherplätze bleiben.
 
+**Zum ersten Mal dabei?** Auf dem Titelbild steht die **Flugschule**: In etwa 15 Minuten baut, startet und landet ihr eure ersten Raketen, jeder in seinem Tempo. Euer Spielstand bleibt dabei unverändert.
+
 **Mehr zu einzelnen Themen:**
 
+- [Die Flugschule](docs/spielhilfe/flugschule.md): was ihr dort lernt
 - [Die Mondbasis](docs/spielhilfe/mondbasis.md): Ort, Richtung, Bauen, Produktion, das Signal
 - [Landen an der Mondbasis](docs/spielhilfe/mondlandung.md): Anflug, Anzeigen, Waren holen
 
