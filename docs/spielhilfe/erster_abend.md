@@ -1,6 +1,6 @@
 # Euer erster Abend
 
-Ihr seid ein Team mit einem gemeinsamen Konto und habt zwölf Wochen Zeit. Danach startet euer Sternenschiff von selbst und zeigt, wie weit ihr gekommen seid. Verlieren könnt ihr nicht: Auch wer nur abstürzt, kommt bis zum Ende.
+Ihr seid ein Team mit einem gemeinsamen Konto und habt zwölf Wochen Zeit. Am Ende startet ihr euer Sternenschiff, und es zeigt, wie weit ihr gekommen seid. Verlieren könnt ihr nicht: Auch wer nur abstürzt, kommt bis zum Ende.
 
 Noch nie gespielt? Macht zuerst die [Flugschule](flugschule.md) auf dem Titelbild, sie dauert etwa 15 Minuten. Alle Tasten stehen im Menü unter **Steuerung**.
 

@@ -96,11 +96,14 @@ func _draw_head(size: Vector2) -> void:
 	else:
 		Symbols.draw(view, kind, c, 10.0, col)
 	W.text(view, Vector2(x, 48), title, px, col)
-	W.text(view, Vector2(0, 76), "Maximale Höhe: %s" % view.dist(ship.max_alt), 17, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	W.text(view, Vector2(0, 76), "Maximale Höhe: %s" % view.dist(ship.max_alt) if not view.last else view.camp.team.projects["starship"].status(view.camp)["title"], 17, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
 ## Die Rakete, wie sie gestartet ist. Nach einem Absturz liegt sie in Teilen da.
 func _draw_rocket(r: Rect2) -> void:
+	if view.last and r.size.y >= 60.0:
+		for sc in view.flight.scenes:
+			sc.portrait(view.ship, view, r)
 	if view.flown.is_empty() or r.size.y < 60.0:
 		return
 	var ship = view.ship
@@ -197,7 +200,7 @@ func _draw_lines(r: Rect2) -> void:
 		if not sum.is_empty():
 			rows.append([sum[0], sum[1], y])
 		if sum.is_empty():
-			var col := Style.BAD if s in ["verloren", "ungültig"] or lines[i][0].begins_with("Zum ersten Orbit") else (Style.TEXT if s.begins_with("Zweites") else Style.GOOD)
+			var col := Style.BAD if s in ["verloren", "ungültig"] or s.begins_with("misslungen") or lines[i][0].begins_with("Zum ersten Orbit") else (Style.TEXT if s.begins_with("Zweites") else Style.GOOD)
 			left -= W.text_width(s, px)
 			W.text(view, Vector2(left, y), s, px, col)
 		else:
@@ -250,7 +253,7 @@ func _draw_buttons(size: Vector2) -> void:
 	var x := EDGE
 	var wide := (size.x - EDGE * 2.0 - 12.0) * 0.5
 	for b in [["ok", "Hangar"], ["remove", "gleiche Rakete nochmal"]]:
-		if b[0] == "remove" and not view.may_launch():
+		if b[0] == "remove" and not view.may_repeat():
 			continue
 		var r := Rect2(x, size.y - 62.0, wide, 42.0)
 		var kw := W.key_width(l[b[0]])

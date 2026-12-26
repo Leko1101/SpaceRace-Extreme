@@ -512,8 +512,18 @@ static func _cells(ci: CanvasItem, l: Launch, area: Rect2) -> void:
 			ci.draw_rect(c.grow(1.5), Style.BAD if l.level <= 0.0 else Style.GOLD, false, 1.5)
 
 
+## Auch wer den Flug vorher beendet, hält das Schiff nicht auf.
 func title(ship: Ship) -> Array:
-	return ["Das Sternenschiff ist unterwegs!", Style.GOLD, "haken"] if owns(ship) and ship.outcome == "away" else []
+	return ["Das Sternenschiff ist unterwegs!", Style.GOLD, "haken"] if owns(ship) and ship.outcome in ["away", "abort"] else []
+
+
+func portrait(ship: Ship, ci: CanvasItem, area: Rect2) -> void:
+	var l := launch(ship)
+	if l == null:
+		return
+	wings = 1.0
+	var k := minf((area.size.y - 20.0) / (l.length + l.width * 1.6), area.size.x / (l.width * 2.4))
+	_draw_hull(ci, l, area.get_center() - Vector2(0, l.width * 0.7 * k), 0.0, k, 0.7)
 
 
 # --- Zu zweit ------------------------------------------------------------------

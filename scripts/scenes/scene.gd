@@ -157,6 +157,11 @@ func title(_ship: Ship) -> Array:
 	return []
 
 
+## Bild für die linke Spalte der Abrechnung, wenn hier etwas anderes flog als die Rakete aus der Werkstatt.
+func portrait(_ship: Ship, _ci: CanvasItem, _area: Rect2) -> void:
+	pass
+
+
 ## Zeichen für eine Auftragsart, die symbols.gd nicht kennt. w = Strichstärke. true = gezeichnet.
 static func sign(_ci: CanvasItem, _kind: String, _c: Vector2, _r: float, _col: Color, _w: float) -> bool:
 	return false

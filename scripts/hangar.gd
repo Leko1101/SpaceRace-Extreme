@@ -147,7 +147,7 @@ func _say(s: String, tone: String, secs := 5.0) -> void:
 
 
 func try_launch() -> void:
-	var problem: String = view.camp.launch_problem(view.player)
+	var problem: String = view.camp.launch_problem(view.player) if not view.may_fly_ship() else ""     # die Rakete bleibt dann stehen
 	if problem == "" and not view.may_launch():
 		problem = "Erst die Aufgabe oben, dann darfst du starten"
 	if problem != "":
@@ -306,8 +306,12 @@ func _starts_line(camp: Campaign, p: int) -> String:
 	if n > 0:
 		var s := "Du hast noch %d Start%s, jeder kostet einen Tag." % [n, "" if n == 1 else "s"]
 		return s + (" Letzte Woche!" if camp.weeks_left() == 0 else "")
-	if camp.ready[p] and camp.used[p] < Campaign.STARTS:
+	if camp.last_ready():
+		return "Euer Sternenschiff ist startklar!"
+	if camp.ready[p] and camp.used[p] < Campaign.STARTS and not camp.last_flown:
 		return ("Fertig. %s halten: weiterfliegen" if ship else "Du bist fertig. %s halten: doch noch fliegen") % view.labels()["abort"]
+	if camp.keeps_last() and camp.used[p] < Campaign.STARTS:
+		return "Der letzte Start ist fürs Schiff."
 	return "Keine Starts mehr, üben geht noch." if ship else "Deine Starts sind verbraucht, bis Montag kannst du üben."
 
 
@@ -346,6 +350,11 @@ func _draw_strip(camp: Campaign) -> void:
 		Widgets.para(self, r.position + Vector2(44, (r.size.y - h) * 0.5), width, s, Color(TEXT, fade), HORIZONTAL_ALIGNMENT_LEFT, 2)
 	elif view.school != null:
 		view.school.draw_keys(self, r)
+	elif view.may_fly_ship():
+		draw_rect(r, Color(GOLD, 0.12))
+		draw_rect(r.grow(-0.5), GOLD, false, 1.0)
+		var s := "Jetzt startet ihr euer Sternenschiff. Drückt in der Werkstatt den Startknopf: Wer drückt, lenkt, die andere Person darf helfen."
+		Widgets.para(self, r.position + Vector2(12, 4), r.size.x - 24.0, s, TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2)
 	else:
 		var s := front().hint()
 		# Ab Woche 9 steht darunter, was am Sternenschiff fehlt, wenn der Hinweis eine Zeile frei lässt
