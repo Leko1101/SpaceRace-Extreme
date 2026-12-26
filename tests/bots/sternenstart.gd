@@ -26,6 +26,7 @@ class Hand:
 	var rng := RandomNumberGenerator.new()
 	var think := 0.0
 	var seen := []
+	var pressed := false   # eben gedrückt: Was er vor sich hat, ist noch das Bild von davor
 
 	func fly(s, l, dt: float) -> void:
 		think -= dt
@@ -36,7 +37,8 @@ class Hand:
 
 	func _do(s, l, e: Array) -> void:
 		s.turn_input = 0.0; s.throttle_input = 0.0; s.strafe = false
-		if mash or presses and _ready_to_press(e): s.next_stage()
+		pressed = not pressed and presses and _ready_to_press(e)
+		if mash or pressed: s.next_stage()
 		if l.phase == "ablegen" and not e[1]:
 			s.throttle_input = 1.0 if e[4] < pace - 0.3 else (-1.0 if e[4] > pace + 0.3 else 0.0)
 			if not steers: return
