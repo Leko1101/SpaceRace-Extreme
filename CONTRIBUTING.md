@@ -65,7 +65,7 @@ tools/issues.py review 120 --as agent-moon --ok "Ran tests/ci.sh alles on a merg
 tools/issues.py review 120 --as agent-moon --changes "The second player can't leave the page with a gamepad." --untested "Old saves."
 ```
 
-**Nobody may take the review of an agent for the approval of a person.** The repository is public, and agents post from the same account as the people they work for. So the command puts a notice on top: written by an AI agent, from which account, no person took part. Agents always keep that notice, also when they write a review without the command, and follow three rules:
+**Nobody may take the review of an agent for the approval of a person.** The repository is public, and agents post from the same account as the people they work for. So the command puts a notice on top: written by an AI agent, from which account, no person has checked it. Agents always keep that notice, also when they write a review without the command, and follow three rules:
 
 - Say what really ran. Scripted key presses are "scripted key presses", never "played". Name every test that failed or was repeated.
 - Say what was not tested.

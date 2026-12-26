@@ -186,8 +186,8 @@ def review_text(a, author, account):
         return f"**Review: {kind}** by {a.name}\n\n{a.ok or a.changes}"
     where = "the same GitHub account that opened this pull request" if author == account else f"the GitHub account {account}"
     return (f"**AI review: {kind}** ({a.name})\n\n"
-            f"> Written by an AI agent (Claude) and posted from {where}. The agent did not write this change. "
-            f"**No person took part in this review**, it is not an approval by a person.\n\n"
+            f"> Written by an AI agent (Claude) that did not write this change, posted from {where}. "
+            f"**No person has checked it**, and this is not an approval by a person.\n\n"
             f"**What the agent did**\n\n{a.ok or a.changes}\n\n**Not tested**\n\n{a.untested}")
 
 
