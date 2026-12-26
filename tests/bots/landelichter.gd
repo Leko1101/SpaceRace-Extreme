@@ -1,6 +1,7 @@
 extends "res://tests/bots/helfer.gd"
 ## Landelichter: Rover und Landung gleichzeitig, beide nur mit den Eingaben, die auch Spieler haben. Dazu Fahrregeln, Schaden, Speichern.
 const Lights = preload("res://scripts/challenges/lights.gd")
+const Scene = preload("res://scripts/scenes/lights.gd")
 const Joint = preload("res://scripts/joint.gd")
 const SEEDS := 2                    # im normalen Lauf je Ort und Können, "landelichter 10" misst mehr
 const LIMIT := 60 * 400
@@ -52,11 +53,15 @@ func pilot(s, hand: Hand, wait: bool) -> void:
 	var out := hand.late([0.0 if absf(err) < 0.06 else -signf(err), 0.0 if absf(push - gas) < 0.04 else signf(push - gas), false])
 	s.sas = 0; s.turn_input = out[0]; s.throttle_input = out[1]
 
-## Fährt zu den Fähnchen und dann in Sicherheit: links, rechts oder stehen bleiben und die Nutzlasttaste.
-func driver(l: Lights, hand: Hand, time: float) -> Array:
+## Wo das Schiff aufkommt, so wie es beide Hälften anzeigen: Wer daneben herunterkommt, landet nicht am Platz.
+func target(s) -> float:
+	return Scene._goal(s)
+
+## Fährt zu den Fähnchen und dann in Sicherheit: links, rechts oder stehen bleiben und die Nutzlasttaste. at = wo das Schiff aufkommt.
+func driver(l: Lights, hand: Hand, time: float, at := 0.0) -> Array:
 	var open: Array = l.spots().filter(func(x: float) -> bool: return not l.is_lit(x)); var goal: float = l.d
 	if not open.is_empty() and time > 0.0: goal = open[0] + clampf(hand.wrong * 0.1, -1.8, 1.8)
-	elif l.in_way(0.0): goal = -74.0 if l.site() == "hoehle" else 70.0
+	elif l.in_way(at): goal = -74.0 if l.site() == "hoehle" else 70.0
 	# Zu steil für die Räder: zurück auf den Platz und mit Schwung noch einmal
 	var steep := Lights.slope_at(l.site(), l.d)
 	if hand.runup: hand.runup = l.d > -12.0
@@ -81,9 +86,9 @@ func round_of(site: String, seed_value: int, sloppy: bool, help: bool, wary := t
 		if called < 0.0 and j.calls(1): called = s.t
 		if help and called >= 0.0 and s.t > called + 5.0 and j.calls(1): j.accept(1)
 		if j.helping(0):
-			var h := driver(l, roll, minf(1.0, s.clearance() / 150.0) if s.clearance() > 40.0 else 0.0); j.take(h[0], 0.0, false, h[2])
+			var h := driver(l, roll, minf(1.0, s.clearance() / 150.0) if s.clearance() > 40.0 else 0.0, target(s)); j.take(h[0], 0.0, false, h[2])
 			if ready < 0.0 and l.row(): ready = s.t - called
-		pilot(s, fly, wary and l.used and l.in_way(0.0)); s.update(D)
+		pilot(s, fly, wary and l.used and l.in_way(target(s))); s.update(D)
 		if n % 15 == 0: s.predict()
 	var off: float = s.site_gap()
 	return {"ok": s.grounded and s.outcome == "", "off": off, "counts": s.flags.get("module_off", INF), "v": s.impact_speed, "time": s.t - called, "called": called, "row": l.row(), "good": l.good(), "ready": ready, "hurt": l.hurt, "dv": s.delta_v(), "why": s.outcome, "over": l.over, "note": j.note}

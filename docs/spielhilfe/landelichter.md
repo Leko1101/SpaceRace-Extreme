@@ -5,9 +5,9 @@ Wenn eine Person an der Mondbasis landet, kann die andere mit dem Rover drei Lic
 ## So geht es
 
 1. Euer Basislager steht, und ein Schiff kommt zur Basis herunter. Dann erscheint in der Werkstatt der Ruf **Landelichter**. Am Südpol kommt er unter 6 km Höhe, sonst unter 3,5 km.
-2. Wer in der Werkstatt ist, nimmt mit der Taste für **Fracht** an. Das kostet keinen Start.
+2. Wer in der Werkstatt ist, nimmt mit **V**, **B** (Controller) oder **J** (ohne Controller) an. Das kostet keinen Start.
 3. Lenkt nach links und rechts, um zu fahren. Zum Bremsen lenkt ihr gegen die Fahrtrichtung.
-4. Haltet an einem gelben Fähnchen an und drückt die Taste für **Fracht**. Steht das Licht richtig, wird das Fähnchen grün. Nochmal drücken hebt das Licht wieder auf.
+4. Haltet an einem gelben Fähnchen an und drückt dieselbe Taste. Steht das Licht richtig, wird das Fähnchen grün. Nochmal drücken hebt das Licht wieder auf.
 5. Fahrt vom Platz, bevor das Schiff aufsetzt.
 
 Kommt niemand, landet ihr genau wie sonst.

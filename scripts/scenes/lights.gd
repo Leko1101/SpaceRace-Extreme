@@ -229,9 +229,12 @@ func _cave(ci: CanvasItem, pane: Rect2, to: Callable) -> void:
 	var low: Vector2 = to.call(-Base.PIT_HALF, -Base.PIT)
 	var right: Vector2 = to.call(Base.PIT_HALF, 0.0)
 	ci.draw_rect(Rect2(low.x, pane.position.y, right.x - low.x, low.y - pane.position.y).intersection(pane), back.darkened(0.25))
+	# Ist der Rover weit rechts, liegt die Höhle ganz außerhalb des Bildes
+	if low.x <= pane.position.x:
+		return
 	ci.draw_rect(Rect2(pane.position.x, low.y - tall * K, low.x - pane.position.x, tall * K).intersection(pane), back)
-	var roof := Rect2(pane.position, Vector2(low.x - pane.position.x, low.y - tall * K - pane.position.y)).intersection(pane)
-	if low.x > pane.position.x and roof.size.y > 0.0:
+	var roof := Rect2(pane.position, Vector2(low.x - pane.position.x, maxf(low.y - tall * K - pane.position.y, 0.0))).intersection(pane)
+	if roof.size.y > 0.0:
 		ci.draw_rect(roof, Style.MOON_GROUND.darkened(0.55))
 		ci.draw_line(Vector2(roof.position.x, roof.end.y), roof.end, Style.MOON_GROUND.darkened(0.2), 3.0)
 		ci.draw_line(roof.end, Vector2(roof.end.x, roof.position.y), Style.MOON_GROUND.darkened(0.2), 3.0)
