@@ -249,7 +249,7 @@ func result(s, view) -> Array:
 		out.append([Parts.part(s.find_payload("modul"))["name"], "zu weit weg für den Rover, es wartet wieder in der Werkstatt"])
 	if cargo.is_empty():
 		return out
-	var goods := Base.list_text(cargo)
+	var goods: String = view.camp.team.base.list_text(cargo)
 	if s.outcome == "recovered":
 		view.camp.bring_home(view.player, drop_cargo(s))
 		out.append(["Waren vom Mond", goods])

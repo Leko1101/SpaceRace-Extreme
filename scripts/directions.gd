@@ -18,7 +18,7 @@ const PAIRS := {
 	"forschung+menschen": {"name": "Goldschmiede", "good": "schmuck", "price": 1.25, "desc": "Schmuck bringt 25 % mehr Geld"},
 	"industrie+forschung": {"name": "Reinraum", "good": "treibstoff", "extra": 1.0, "desc": "Eine Raffinerie bekommt jede Woche ein Eis extra, auch ohne Mine"},
 	"industrie+menschen": {"name": "Werkssiedlung", "good": "", "factor": 1.15, "desc": "Alle Ketten schaffen 15 % mehr"},
-	"menschen+forschung": {"name": "Kurklinik", "good": "treibstoff", "price": 1.4, "desc": "Kuren mit Mondeis, Treibstoff bringt 40 % mehr Geld"},
+	"menschen+forschung": {"name": "Kurbetrieb", "good": "treibstoff", "price": 1.4, "desc": "Kuren mit Mondeis, Treibstoff bringt 40 % mehr Geld"},
 	"menschen+industrie": {"name": "Andenkenladen", "good": "schmuck", "price": 1.25, "desc": "Schmuck bringt 25 % mehr Geld"},
 }
 

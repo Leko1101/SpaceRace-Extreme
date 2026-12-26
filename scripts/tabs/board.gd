@@ -200,6 +200,8 @@ func _draw_good(box: Rect2, good: String) -> void:
 	Widgets.text(ci, box.position + Vector2(12, 21), _good_name(good), Style.MEDIUM)
 	Widgets.text(ci, Vector2(x, box.position.y + 20), "%d im Lager, %d auf dem Mond" % [camp.team.goods[good], camp.team.base.goods[good]], Style.SMALL, DIM, HORIZONTAL_ALIGNMENT_RIGHT, width)
 	var use: String = {"treibstoff": "Ein Stück im Tank bringt eine Rakete weiter, ihr schaltet es über dem Startknopf ein.", "bauteile": "Damit baut ihr Module für die Station ohne Geld.", "schmuck": "Nur zum Verkaufen, dafür am meisten wert."}[good]
+	if good == "schmuck" and view.camp.team.projects["hotel"].treats["wein"] > 0:
+		use = "Die Hälfte mehr wert als Schmuck, solange in eurem Hotelgarten jemand arbeitet."
 	var y := box.position.y + 30.0
 	y += Widgets.para(ci, Vector2(x, y), width, use, TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2) + 4.0
 	var hot: bool = camp.wanted() == good
