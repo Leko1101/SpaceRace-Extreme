@@ -17,7 +17,7 @@ const PLAYABLE := false
 const STATION := Vector2i(3, 4)     # Feld der Sammelstation, ganz außen
 const MIRROR := "spiegel"
 const POWER := 4.0                  # Strom einer Gruppe in vollem Licht
-const SHADE := 0.4                  # so viel Licht nimmt jede Gruppe weg, die näher an der Sonne davorsteht
+const SHADE := 0.4                  # so viel Licht nimmt jedes Modul weg, das näher an der Sonne davorsteht
 const CLOSE_BONUS := 1.0            # so viel mehr Licht bekommt, wer ganz nah ausgesetzt wurde
 const BATCH := 10                   # so viele Spiegel bringt der erste Flug, jeder weitere doppelt so viele
 const BATCH_MAX := 5120
@@ -165,7 +165,7 @@ func power(list: Array, staff: Dictionary, crew, out: Dictionary) -> void:
 		out["strom"] += mirror_power(list, m)
 		var before := shaders(list, cell(m)).size()
 		if before > 0:
-			out["notes"][m["uid"]] = ["Im Schatten: %d Gruppe%s näher an der Sonne" % [before, "" if before == 1 else "n"]]
+			out["notes"][m["uid"]] = ["Im Schatten: %d Modul%s näher an der Sonne" % [before, "" if before == 1 else "e"]]
 	var left: int = out["strom"]
 	for m in list:
 		var need: int = types[m["type"]]["need"]
