@@ -9,6 +9,9 @@ const Goods = preload("res://scripts/goods.gd")
 
 const SKIN := 4.0                   # so weit steht die Außenhaut über, in Pixeln
 const LINE := 21.0                  # Höhe eines Teils in der Ladeliste
+## Die Regeln nennen Module ohne Artikel, für „Baut …“ braucht es einen.
+const ONE := {"Rumpfstück": "ein Rumpfstück", "Triebwerk": "ein Triebwerk", "Reaktor": "einen Reaktor",
+	"Bordgehirn": "ein Bordgehirn", "Bordwerft": "eine Bordwerft", "Waldkuppel": "eine Waldkuppel"}
 
 
 func rows() -> Array:
@@ -34,11 +37,15 @@ func hint(y) -> String:
 	if part != "":
 		var problem: String = y.st().equip_problem(_camp(y), part)
 		return problem + "." if problem != "" else "OK verlädt %s. Das bleibt an Bord und fliegt mit." % Goods.text(y.st().payment(_camp(y), part))
+	if not y.st().departed.is_empty():
+		return "Das Sternenschiff ist schon unterwegs. Name und Aussehen dürft ihr noch ändern."
 	return "Die Werft setzt gleich ein, was ihr bezahlt. Waren verladet ihr an der Brücke in der Mitte."
 
 
 ## Auf der Karte der Brücke.
 func line_text(y) -> String:
+	if not y.st().departed.is_empty():
+		return "Es ist unterwegs zu den Sternen."
 	var n: int = y.st().seats()
 	return "Hier verladet ihr Waren. Platz für %d aus eurer Besatzung." % n
 
@@ -47,6 +54,8 @@ func line_text(y) -> String:
 func actions(y, m: Dictionary) -> Array:
 	if not y.st().is_core(m["uid"]):
 		return super.actions(y, m)
+	if not y.st().departed.is_empty():
+		return []                   # unterwegs verlädt niemand mehr
 	return Ship.PARTS.map(func(p: String) -> Array: return [Ship.PART_INFO[p]["name"], _load.bind(y, p)])
 
 
@@ -63,7 +72,7 @@ func _load(y, part: String) -> void:
 
 ## Das Teil, dessen Knopf an der Brücke gerade gewählt ist, sonst "".
 func _chosen(y) -> String:
-	if y.mode != "menue" or not y.st().is_core(y.st().at(y.at).get("uid", "")) or y.button >= Ship.PARTS.size():
+	if not y.st().departed.is_empty() or y.mode != "menue" or not y.st().is_core(y.st().at(y.at).get("uid", "")) or y.button >= Ship.PARTS.size():
 		return ""
 	return Ship.PARTS[y.button]
 
@@ -91,7 +100,10 @@ static func advice(now: Dictionary) -> String:
 
 ## Von zwei Vorschlägen nur den naheliegenden.
 static func first(s: String) -> String:
-	return s.get_slice(" oder ", 0).trim_suffix(".") + "."
+	var out := s.get_slice(" oder ", 0).trim_suffix(".") + "."
+	for name in ONE:
+		out = out.replace("Baut %s." % name, "Baut %s." % ONE[name])
+	return out
 
 
 ## Drei Halte auf dem Weg zu den Sternen, daneben der erreichte. Ein Ring zeigt, wohin der ganze Plan käme. Darunter die Hilfe.

@@ -77,6 +77,7 @@ func largest() -> void:
 
 ## Jeder mögliche Rat passt unter die Tabelle, und er nennt das Teil, dem am meisten fehlt.
 func advices() -> void:
+	check(View.first("Energie: 2 von 4. Baut Reaktor oder verladet 1 Treibstoff.") == "Energie: 2 von 4. Baut einen Reaktor.", "Artikel fehlt")
 	for kind in Ship.KINDS:
 		for list in [[], PLAN.slice(0, 2), PLAN.slice(0, 6), PLAN, [["antrieb", 4, 2], ["wohnen", 4, 1], ["solar", 2, 2], ["rumpf", 2, 1], ["rumpf", 2, 3], ["rumpf", 1, 2]]]:
 			var z := await grown(list, kind)
@@ -134,7 +135,9 @@ func parts() -> void:
 ## Nach dem Start bleibt das Schiff zu sehen, ändern lässt es sich nicht mehr.
 func away() -> void:
 	var z := await grown(PLAN); main.camp.team.goods["bauteile"] = 9; z.depart(main.camp); fits("unterwegs"); await press(0, "ok"); await press(0, "ok")
-	check(z.loads["rumpf"] == 0 and main.camp.team.goods["bauteile"] == 9, "Nach dem Start verladen"); await quiet(); await shot("schiff_b_unterwegs")
+	check(z.loads["rumpf"] == 0 and main.camp.team.goods["bauteile"] == 9, "Nach dem Start verladen")
+	yards()[0].mode = "raster"; yards()[0].at = Ship.CORE; await press(0, "ok"); check(names(yards()[0]) == ["Name", "Aussehen"], "Unterwegs noch Verladeknöpfe: %s" % [names(yards()[0])])
+	fits("unterwegs, Brücke"); await quiet(); await shot("schiff_b_unterwegs")
 
 ## Alle Module groß, im Editor, dunkel und klein.
 class Sheet extends Control:
