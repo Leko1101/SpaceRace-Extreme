@@ -15,6 +15,7 @@ const DIM := Style.DIM
 const GOLD := Style.GOLD
 const GOOD := Style.GOOD
 const ROW := 52.0
+const TITLE_ROW := 44.0             # auf dem Titelbild stehen mehr Punkte
 const NUDGE := 8.0                  # so weit muss die Maus wandern, bevor sie den gewählten Punkt verstellt
 const GAP := 16.0                   # Abstand um den riskanten Punkt in der Pause
 const LEFT := 80.0                  # linker Rand auf dem Titelbild
@@ -80,6 +81,7 @@ func _build() -> void:
 			if main.has_save:
 				items.append(["Weiterspielen", main.continue_game, "eure Bilanz" if main.camp.over else "Woche %d von %d" % [main.camp.week, main.camp.WEEKS]])
 			items.append(["Neues Spiel", _new])
+			items.append(["Flugschule", main.start_school, "bauen und fliegen lernen" if main.has_save else "neu hier? Hier lernt ihr bauen und fliegen"])
 			items.append(["Spielstand laden", open.bind("laden")])
 			items.append(["Steuerung", open.bind("steuerung")])
 			items.append(["Lautstärke", _volume.bind(1), "‹ %d %% ›" % main.volume, _volume])
@@ -87,13 +89,17 @@ func _build() -> void:
 			items.append(["Beenden", main.quit_game])
 		"pause":
 			items.append(["Weiterspielen", main.resume])
-			items.append(["Speichern", open.bind("speichern")])
-			items.append(["Spielstand laden", open.bind("laden")])
+			if not main.school:
+				items.append(["Speichern", open.bind("speichern")])
+				items.append(["Spielstand laden", open.bind("laden")])
 			items.append(["Steuerung", open.bind("steuerung")])
 			items.append(["Lautstärke", _volume.bind(1), "‹ %d %% ›" % main.volume, _volume])
 			items.append(["Vollbild", _fullscreen, "an" if _is_full() else "aus"])
-			items.append(["Neues Spiel", _new])
-			items.append(["Speichern und beenden", main.quit_game])
+			if main.school:
+				items.append(["Flugschule beenden", main.leave_school])
+			else:
+				items.append(["Neues Spiel", _new])
+				items.append(["Speichern und beenden", main.quit_game])
 		"speichern":
 			for i in main.SLOTS:
 				items.append(["Platz %d" % (i + 1), _save.bind(i), main.save_info(main.slot_path(i))])
@@ -218,7 +224,7 @@ func risky(i: int) -> bool:
 
 func _row_rect(i: int) -> Rect2:
 	if page == "titel":
-		return Rect2(LEFT, 176.0 + i * ROW, 560.0, ROW - 8.0)
+		return Rect2(LEFT, 176.0 + i * TITLE_ROW, 560.0, TITLE_ROW - 6.0)
 	var w := 740.0
 	var x := (size.x - w) * 0.5
 	var top := 190.0
@@ -312,7 +318,7 @@ func _draw_page() -> void:
 	var title: String = {"pause": "PAUSE", "speichern": "SPEICHERN", "laden": "SPIELSTAND LADEN", "neu": "NEUES SPIEL?", "ersetzen": "STAND ERSETZEN?"}[page]
 	_text(Vector2(0, 84), title, 44, TEXT, center, size.x)
 	var line: String = {
-		"pause": "Das Spiel speichert auch automatisch: nach jedem Flug, Kauf und Tag und beim Beenden",
+		"pause": "In der Flugschule wird nichts gespeichert, eure Runde bleibt unverändert" if main.school else "Das Spiel speichert auch automatisch: nach jedem Flug, Kauf und Tag und beim Beenden",
 		"speichern": "Ein laufender Flug wird nicht mitgespeichert",
 		"laden": "Der jetzige Stand bleibt als „Stand davor“ erhalten",
 		"neu": "Damit fangt ihr beide wieder in Woche 1 an.",
@@ -366,7 +372,7 @@ func _draw_title() -> void:
 	var pad := "kein Controller gefunden, Ersatztasten rechts auf der Tastatur"
 	if Controls.has_pad():
 		pad = "Controller" + (" (%s)" % Controls.pad_name() if Controls.pad_name() != "" else "")
-	var y := 176.0 + 7.0 * ROW + 32.0
+	var y := 176.0 + 9.0 * TITLE_ROW + 18.0
 	for i in 2:
 		Widgets.player_sign(self, Vector2(LEFT + 12.0, y + i * 32.0), 9.0, i)
 		_text(Vector2(LEFT + 34.0, y + 7.0 + i * 32.0), Widgets.fit("Spieler %d: %s" % [i + 1, "Tastatur und Maus" if i == 0 else pad], Style.MEDIUM, 640.0), Style.MEDIUM, main.COLORS[i])

@@ -52,7 +52,7 @@ func draw() -> void:
 		toasts = _draw_toasts(room, true)
 	_draw_rocket(Rect2(room.position, Vector2(room.size.x, minf(minf(toasts - 12.0, room.end.y) - room.position.y, 320.0))))
 	if view.simulation:
-		W.para(view, list.position + Vector2(0, 8), list.size.x, "Simulatorflug: zählt nicht, kostet nichts.", Style.GOLD)
+		W.para(view, list.position + Vector2(0, 8), list.size.x, "Simulatorflug: zählt nicht, kostet nichts." if view.school == null else view.school.text, Style.GOLD)
 	elif view.result_lines.is_empty():
 		W.para(view, list.position + Vector2(0, 8), list.size.x, "Nichts Neues erreicht. Schau auf dem Auftragsbrett vorbei!", Style.DIM)
 	else:
@@ -250,6 +250,8 @@ func _draw_buttons(size: Vector2) -> void:
 	var x := EDGE
 	var wide := (size.x - EDGE * 2.0 - 12.0) * 0.5
 	for b in [["ok", "Hangar"], ["remove", "gleiche Rakete nochmal"]]:
+		if b[0] == "remove" and not view.may_launch():
+			continue
 		var r := Rect2(x, size.y - 62.0, wide, 42.0)
 		var kw := W.key_width(l[b[0]])
 		var w := kw + 10.0 + W.text_width(b[1], Style.MEDIUM)

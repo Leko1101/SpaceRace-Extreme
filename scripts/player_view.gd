@@ -15,6 +15,7 @@ const Widgets = preload("res://scripts/widgets.gd")
 const Messages = preload("res://scripts/messages.gd")
 const Result = preload("res://scripts/result.gd")
 const Joint = preload("res://scripts/joint.gd")
+const School = preload("res://scripts/school.gd")
 
 const COLORS: Array[Color] = Style.PLAYERS
 const TEXT := Style.TEXT
@@ -31,6 +32,8 @@ var camp: Campaign
 var sfx: Node = null
 var active := false
 var joint := Joint.new()            # das gemeinsame Manöver, main.gd gibt beiden Hälften dasselbe Objekt
+
+var school: School = null           # die Flugschule dieser Hälfte, sonst null
 
 var mode := "hangar"                # hangar, flug, ergebnis, hilfe
 var ship: Ship = null
@@ -180,12 +183,17 @@ func toast(s: String, secs := 5.0, rank := Messages.EIGEN, tone := "") -> void:
 	messages.add(s, secs, rank, true, tone)
 
 
+## In der Flugschule geht es nur dann auf die Rampe, wenn die Lektion so weit ist.
+func may_launch() -> bool:
+	return school == null or school.may_launch()
+
+
 func in_real_flight() -> bool:
 	return mode == "flug" and not simulation
 
 
 func launch() -> void:
-	simulation = camp.starts_left(player) <= 0
+	simulation = school != null or camp.starts_left(player) <= 0
 	used_items = prog.stack.filter(func(id: String) -> bool: return prog.items.has(id))
 	if not simulation:
 		camp.launch(player, used_items + prog.modules_aboard())
@@ -310,6 +318,8 @@ func crash_cause() -> Array:
 
 func _process(delta: float) -> void:
 	mode_time += delta
+	if school != null:
+		school.step()
 	var waiting := joint.waits(player)
 	if not card.visible:
 		messages.step(delta)            # verdeckte Meldungen laufen nicht ab
@@ -319,7 +329,7 @@ func _process(delta: float) -> void:
 		if pressed("ok"):
 			ship = null
 			set_mode("hangar")
-		elif pressed("remove") and camp.launch_problem(player) == "":
+		elif pressed("remove") and may_launch() and camp.launch_problem(player) == "":
 			launch()
 	var power := 0.0
 	if mode == "flug" and active and not waiting and ship and ship.outcome == "" and ship.thrust_now > 0.0:

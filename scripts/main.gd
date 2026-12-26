@@ -12,6 +12,7 @@ const Style = preload("res://scripts/style.gd")
 const Report = preload("res://scripts/report.gd")
 const Summary = preload("res://scripts/summary.gd")
 const Joint = preload("res://scripts/joint.gd")
+const School = preload("res://scripts/school.gd")
 
 const SAVE_PATH := "user://kampagne.json"
 const BACKUP_PATH := "user://kampagne_davor.json"   # letzter Stand vor "Neues Spiel" oder "Laden"
@@ -39,6 +40,8 @@ var report := {}
 var report_view := Report.new()
 var summary := Summary.new()
 var joint := Joint.new()            # das gemeinsame Manöver, wird nie gespeichert
+var school := false                 # die Flugschule läuft: Beide üben in eigenen Runden, nichts davon wird gespeichert
+var before_school := ""             # die Runde von vorher, wie im Spielstand
 
 
 func _ready() -> void:
@@ -114,11 +117,16 @@ func _process(delta: float) -> void:
 		"titel", "pause":
 			menu.step(delta)
 		"spiel":
-			play_time += delta
+			if not school:
+				play_time += delta
 			joint.frame(delta)
 			for v in views:
 				v.step_joint(delta)
-			_run_campaign(delta)
+			if school:
+				if views.any(func(v: PlayerView) -> bool: return v.school.closed) and views.all(func(v: PlayerView) -> bool: return v.school.closed or not v.school.touched):
+					leave_school()
+			else:
+				_run_campaign(delta)
 			if state == "spiel" and _any("menu"):
 				pause_game()
 		"bericht":
@@ -216,6 +224,36 @@ func start_new() -> void:
 	_close_menu()
 	new_game()
 	_start()
+
+
+## Öffnet die Flugschule. Jede Hälfte übt in ihrer eigenen Runde, damit sich niemand in die Quere kommt.
+func start_school() -> void:
+	before_school = JSON.stringify({"time": play_time, "campaign": camp.to_dict()})
+	Telemetry.note("school", -1, {"step": "auf"})
+	school = true
+	Telemetry.school = true
+	joint.reset()
+	for v in views:
+		v.camp = School.campaign()
+		v.school = School.new(v)
+		v.reset()
+	camp = views[0].camp
+	_close_menu()
+	_start()
+
+
+## Zurück auf das Titelbild, mit der Runde von vorher.
+func leave_school() -> void:
+	school = false
+	Telemetry.school = false
+	Telemetry.note("school", -1, {"step": "zu"})
+	for v in views:
+		v.school = null
+	_use(JSON.parse_string(before_school))
+	_pause("titel")
+	for i in 2:
+		sfx.set_engine(i, 0.0)
+	menu.open("titel")
 
 
 func load_slot(path: String) -> bool:
@@ -358,6 +396,8 @@ func _keep_backup() -> void:
 
 
 func save_game() -> void:
+	if school:
+		return
 	write_save(SAVE_PATH)
 
 

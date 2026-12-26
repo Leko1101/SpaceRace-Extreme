@@ -5,6 +5,7 @@ extends RefCounted
 
 static var file: FileAccess = null
 static var started := 0
+static var school := false          # in der Flugschule zählen nur deren Schritte, sonst stünden Übungsflüge in der Auswertung
 
 
 static func open_session() -> void:
@@ -16,7 +17,7 @@ static func open_session() -> void:
 
 
 static func note(event: String, player := -1, data := {}) -> void:
-	if file == null:
+	if file == null or school and event != "school":
 		return
 	var line := {"t": snappedf((Time.get_ticks_msec() - started) / 1000.0, 0.1), "ev": event, "p": player}
 	line.merge(data)

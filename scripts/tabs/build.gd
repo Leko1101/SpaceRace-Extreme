@@ -168,6 +168,7 @@ func draw(_top: float, _bottom: float) -> void:
 			if chosen:
 				described = id
 			_draw_tile(r, id, chosen, prog)
+			hangar.mark(id, r)
 			hangar.hits.append([r, func() -> void: row = ry; col = cx + offset; in_palette = true; add_part(id)])
 		if ids.size() > offset + 6:
 			Widgets.text(ci, Vector2(ci.size.x - M + 1.0, TOP + ry * pitch + pitch * 0.5), "›", Style.SMALL)
@@ -231,6 +232,8 @@ func _draw_pad(r: Rect2, prog: Progress, mass: float) -> void:
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(x + d, r.position.y + 14), Vector2(x - d, r.position.y + 7), Vector2(x - d, r.position.y + 21)]), TEXT)
 		hangar.hits.append([Rect2(r.position + Vector2(side * r.size.x * 0.5, 0), Vector2(r.size.x * 0.5, 28)), func() -> void:
 			prog.slot = posmod(prog.slot + (1 if side == 1 else -1), Progress.BLUEPRINTS)])
+
+	hangar.mark("bauplan", Rect2(r.position, Vector2(r.size.x, 28)))
 
 	# Stapel
 	var list := Rect2(left.end.x + 2.0, r.position.y + 28.0, r.end.x - left.end.x - 2.0, ground - r.position.y - 28.0)
@@ -299,6 +302,7 @@ func _draw_launch(r: Rect2) -> void:
 			Widgets.text(ci, r.position + Vector2(0, 41), "ganz nach unten", Style.SMALL, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 		Widgets.text(ci, Vector2(x + kw, r.position.y + (33.0 if label != "" else 24.0)), word, Style.LARGE)
 	hangar.hits.append([r, hangar.try_launch])
+	hangar.mark("start", r)
 
 
 func _draw_part_info(r: Rect2, id: String, prog: Progress) -> void:
