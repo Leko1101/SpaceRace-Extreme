@@ -125,9 +125,11 @@ func draw_role(id: String, ship: Ship, ci: CanvasItem, area: Rect2) -> bool:
 	var tell := _tell(ship, d, arm, now)
 	var width := W.text_width(tell[0], Style.MEDIUM) + 28.0
 	var top := Rect2(area.get_center().x - width * 0.5, area.position.y + 8.0, width, 32.0)
+	ci.draw_rect(top, Style.BACK)     # dahinter sind Schiff und Station, darauf wäre Text schlecht zu lesen
 	W.field(ci, top, tell[1], 2.0)
 	W.text(ci, top.position + Vector2(0, 22), tell[0], Style.MEDIUM, Style.TEXT, HORIZONTAL_ALIGNMENT_CENTER, width)
 	var foot := Rect2(area.get_center().x - minf(480.0, area.size.x - 16.0) * 0.5, area.end.y - FOOT + 2.0, minf(480.0, area.size.x - 16.0), 52.0)
+	ci.draw_rect(foot, Style.BACK)
 	W.field(ci, foot)
 	_checks(ci, foot, _limits(d, arm, now))
 	return true
@@ -155,7 +157,7 @@ func _limits(d: Arm.Load, arm: Arm, now: Dictionary) -> Array:
 	if arm.grip:
 		var r := d.reading()
 		return [["Platz %.1f m" % r["far"], "höchstens %.1f" % d.REACH, r["far"] <= d.REACH], ["Tempo %.1f m/s" % r["speed"], "höchstens %.1f" % d.SPEED, r["speed"] <= d.SPEED],
-			["Schief %d°" % roundi(absf(r["tilt"])), "Spieler %d hält gerade" % (2 - view.player), absf(r["tilt"]) <= d.ANGLE]]
+			["Schief %d°" % roundi(absf(r["tilt"])), "Spieler %d hält" % (2 - view.player), absf(r["tilt"]) <= d.ANGLE]]
 	return [["Griff %.1f m" % now["far"], "höchstens %.1f" % Arm.CATCH, now["far"] <= Arm.CATCH], ["Tempo %.1f m/s" % now["rush"], "höchstens %.1f" % Arm.GENTLE, now["rush"] <= Arm.GENTLE],
 		["Greifer", "offen" if arm.shut <= 0.0 else "geht auf: %.1f s" % arm.shut, arm.shut <= 0.0]]
 

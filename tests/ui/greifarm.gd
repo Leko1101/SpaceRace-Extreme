@@ -4,6 +4,8 @@ extends "res://tests/ui/helfer.gd"
 const Bot = preload("res://tests/bots/greifarm.gd")
 const Arm = preload("res://scripts/challenges/arm.gd")
 const Ship = preload("res://scripts/ship.gd")
+const Station = preload("res://scripts/projects/station.gd")
+const W = preload("res://scripts/widgets.gd")
 
 ## Nimmt entgegen, was der Bot der helfenden Person sagen würde. Gedrückt wird es dann mit echten Tasten.
 class Nirgends:
@@ -13,6 +15,8 @@ var bot = Bot.new()
 var pressed := [{}, {}]
 
 func test() -> void:
+	# Dass ein Modul groß ist, steht am Ende seiner Beschreibung. Auf der Karte im Bauplatz ist nur Platz für zwei Zeilen
+	for t in Station.TYPES: check(W.para_lines(Station.TYPES[t]["desc"], main.views[0].hangar.size.x - 24.0 - 110.0) <= 2, "Beschreibung zu lang: %s" % t)
 	await together(0, "tasten"); await together(1, "tasten")
 	C.pad = 0; C.setup(); await together(0, "pad"); await together(1, "pad"); C.pad = -1; C.setup()
 	await alone(); check(bot.failed == 0, "Der Bot meldet Fehler: %s" % [bot.bad])
@@ -60,7 +64,9 @@ func together(p: int, how: String) -> void:
 		var r: Dictionary = arm.reading(s.docking); if r["ready"] and r["far"] < 0.7 and not arm.grip: grabbing = true
 		set_key(q, "payload", grabbing and n % 6 < 3); if arm.grip: grabbing = false
 		var kind := "3_griff" if arm.grip and s.docking.reading()["far"] < 8.0 else ("2_nah" if r["far"] < 4.0 and not arm.grip else ("" if n < 60 else "2_anflug"))
-		if kind != "" and not seen.has(kind): seen[kind] = true; await shot(name + kind)
+		if kind != "" and not seen.has(kind):
+			seen[kind] = true; await shot(name + kind); var told: String = a.flight.hud._hint(s, a.labels())[1]
+			check(told == ("Kein Schub, nur gerade halten" if arm.grip else "Haltet das Schiff im Rahmen still"), "Falscher Hinweis (%s): %s" % [name, told])
 		await frames(1)
 	for who in 2: drive(who, 0.0, 0.0, false); set_key(who, "payload", false)
 	print("  %s %d Bilder, Fehlgriffe %d, %s %s" % [name, n, arm.misses, s.outcome, s.flags.keys()]); check(s.flags.has("dock_module") and seen.has("3_griff"), "Nicht angedockt: %s" % name); await frames(20); await shot(name + "4_fertig")
@@ -71,4 +77,6 @@ func alone() -> void:
 	var s = await start(0, "m4"); await frames(30); await shot("greifarm_allein_gross"); check(main.views[1].mode == "hangar", "Allein")
 	await press(1, "payload"); await frames(5); check(main.views[1].mode == "hilfe", "Ersatztaste nimmt nicht an"); main.save_game(); check(main.load_slot(main.SAVE_PATH) or main.load_slot(main.BACKUP_PATH), "Laden"); await frames(10)
 	check(main.views[0].mode == "hangar" and main.views[1].mode == "hangar" and main.joint.state == "" and main.camp.team.station.big("m4"), "Nach dem Laden")
+	for v in main.views: v.hangar.set_tab(5)
+	main.views[0].hangar.yard.at = Vector2i(3, 1); await frames(5); await shot("greifarm_bauplatz")
 	s = await start(0, "m5"); await frames(30); check(not s.docking is Arm.Load and main.joint.state == "" and not main.views[1].card.visible, "Kleines Modul ruft den Arm"); await shot("greifarm_allein_klein")
