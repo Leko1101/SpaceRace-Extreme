@@ -4,8 +4,8 @@ Ein Programm wie jedes andere, für Macs mit Apple-Chip und mit Intel. Godot und
 
 ## Installieren
 
-1. Unter [Releases](https://github.com/Leko1101/SpaceRace-Extreme/releases) die Datei **SpaceRace-Koop.dmg** der neuesten Version `koop-v…` laden und doppelt anklicken.
-2. **SpaceRace Koop Werkstatt** auf den Ordner **Applications** (Programme) ziehen.
+1. Unter [Releases](https://github.com/Leko1101/SpaceRace-Extreme/releases) die Datei **SpaceRace-Koop.zip** der neuesten Version `koop-v…` laden und doppelt anklicken. Daneben liegt dann das Programm.
+2. **SpaceRace Koop Werkstatt** in den Ordner **Programme** ziehen.
 3. Das Programm öffnen. Beim ersten Mal hält der Mac es auf, weil es nicht bei Apple angemeldet ist: Klickt auf **Fertig**, öffnet **Systemeinstellungen, Datenschutz & Sicherheit**, und klickt unten auf **Dennoch öffnen**. Danach startet es immer normal.
 
 ## Gut zu wissen

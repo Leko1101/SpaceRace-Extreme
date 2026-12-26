@@ -1,6 +1,6 @@
 name: Mac
 
-# Baut das Spiel als Mac-Programm in einem Abbild (.dmg) und startet es einmal.
+# Baut das Spiel als Mac-Programm und startet es einmal auf einem Mac mit Apple-Chip und einem mit Intel.
 # Bei einem Tag koop-vX.Y.Z entsteht daraus eine Veröffentlichung, bei Pull Requests nur ein Anhang am Lauf.
 on:
   push:
@@ -23,83 +23,95 @@ defaults:
 
 env:
   GODOT: 4.7.2-stable
-  GODOT_SHA512: 38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
+  GODOT_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
   VORLAGEN_SHA512: ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
 
 jobs:
+  # Unter Linux, denn dort ist immer sofort ein Rechner frei. Godot kann von dort für den Mac bauen und signieren.
   bauen:
-    runs-on: macos-latest
-    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
-        id: cache
+        id: godot
         with:
-          path: vorlagen
+          path: ~/godot
+          key: godot-${{ env.GODOT }}      # derselbe wie in tests.yml
+      - name: Godot laden
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip"
+          echo "$GODOT_SHA512  godot.zip" | sha512sum -c
+          unzip -q godot.zip -d ~/godot
+          mv ~/godot/Godot_v* ~/godot/godot
+          rm godot.zip
+      - uses: actions/cache@v6
+        id: vorlagen
+        with:
+          path: ~/.local/share/godot/export_templates
           key: vorlagen-mac-${{ env.GODOT }}
-      # Die Vorlage für den Mac ist selbst ein vollständiges Programm, aber ohne Editor. Exportieren kann nur der Editor.
       - name: Vorlagen laden
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.vorlagen.outputs.cache-hit != 'true'
         run: |
           curl -fsSL -o vorlagen.tpz "https://github.com/godotengine/godot-builds/releases/download/$GODOT/Godot_v${GODOT}_export_templates.tpz"
-          echo "$VORLAGEN_SHA512  vorlagen.tpz" | shasum -a 512 -c
-          mkdir -p vorlagen
-          unzip -qj vorlagen.tpz templates/macos.zip templates/version.txt -d vorlagen
+          echo "$VORLAGEN_SHA512  vorlagen.tpz" | sha512sum -c
+          unzip -qj vorlagen.tpz templates/macos.zip templates/version.txt -d ~/.local/share/godot/export_templates/${GODOT/-/.}
           rm vorlagen.tpz
-      - name: Godot laden
-        run: |
-          curl -fsSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/$GODOT/Godot_v${GODOT}_macos.universal.zip"
-          echo "$GODOT_SHA512  godot.zip" | shasum -a 512 -c
-          unzip -q godot.zip -d "$RUNNER_TEMP"
-          rm godot.zip
-          echo "$RUNNER_TEMP/Godot.app/Contents/MacOS" >> "$GITHUB_PATH"
-          ziel="$HOME/Library/Application Support/Godot/export_templates"
-          mkdir -p "$ziel"
-          mv vorlagen "$ziel/${GODOT/-/.}"
       - name: Programm bauen
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            sed -i '' -E "s|^(application/(short_)?version=).*|\1\"${GITHUB_REF_NAME#koop-v}\"|" export_presets.cfg
+            sed -i -E "s|^(application/(short_)?version=).*|\1\"${GITHUB_REF_NAME#koop-v}\"|" export_presets.cfg
           fi
-          Godot --headless --path . --import
-          mkdir -p bau/inhalt
-          Godot --headless --path . --export-release Mac "$PWD/bau/spiel.zip"
-          ditto -xk bau/spiel.zip bau/inhalt
-          codesign --verify --deep --strict --verbose=2 bau/inhalt/*.app
-          ln -s /Applications bau/inhalt/Applications
-          hdiutil create -volname "SpaceRace Koop" -srcfolder bau/inhalt -format UDZO -ov bau/SpaceRace-Koop.dmg
-      # Aus dem Abbild heraus, so wie es die Spieler bekommen: erst ohne Fenster, dann mit.
-      - name: Programm starten
-        timeout-minutes: 5
-        run: |
-          hdiutil attach bau/SpaceRace-Koop.dmg -mountpoint "$RUNNER_TEMP/abbild" -nobrowse
-          programm=$(ls -d "$RUNNER_TEMP"/abbild/*.app/Contents/MacOS/*)
-          "$programm" --headless --quit-after 300 2>&1 | tee start.txt
-          "$programm" --audio-driver Dummy --quit-after 600 >> start.txt 2>&1 &   # ohne Pipe, sonst wartet "wait" auf tee
-          sleep 8
-          screencapture -x bau/start.png || true
-          code=0; wait $! || code=$?
-          cat start.txt
-          [ $code = 0 ]
-          hdiutil detach "$RUNNER_TEMP/abbild"
-          [ "$(grep -c '^Godot Engine v' start.txt)" = 2 ]
-          if grep -E "SCRIPT ERROR|Parse Error|Failed loading" start.txt; then exit 1; fi
+          ~/godot/godot --headless --path . --import
+          mkdir bau
+          ~/godot/godot --headless --path . --export-release Mac "$PWD/bau/SpaceRace-Koop.zip"
+          unzip -l bau/SpaceRace-Koop.zip
       - uses: actions/upload-artifact@v7
         with:
           name: SpaceRace-Koop
-          path: bau/SpaceRace-Koop.dmg
+          path: bau/SpaceRace-Koop.zip
+          if-no-files-found: error
           retention-days: 14
+
+  starten:
+    needs: bauen
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: SpaceRace-Koop
+      # Erst ohne Fenster, dann mit.
+      - name: Programm starten
+        run: |
+          ditto -xk SpaceRace-Koop.zip programm
+          codesign --verify --deep --strict --verbose=2 programm/*.app
+          programm=$(ls -d "$PWD"/programm/*.app/Contents/MacOS/*)
+          "$programm" --headless --quit-after 300 2>&1 | tee start.txt
+          "$programm" --audio-driver Dummy --quit-after 600 >> start.txt 2>&1 &   # ohne Pipe, sonst wartet "wait" auf tee
+          sleep 8
+          screencapture -x start.png || true
+          code=0; wait $! || code=$?
+          cat start.txt
+          [ $code = 0 ]
+          [ "$(grep -c '^Godot Engine v' start.txt)" = 2 ]
+          if grep -E "SCRIPT ERROR|Parse Error|Failed loading" start.txt; then exit 1; fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: Startbild
-          path: bau/start.png
+          name: Startbild ${{ matrix.mac }}
+          path: start.png
           if-no-files-found: ignore
           retention-days: 14
 
   veroeffentlichen:
     if: github.ref_type == 'tag'
-    needs: bauen
+    needs: [bauen, starten]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -110,7 +122,7 @@ jobs:
         with:
           name: SpaceRace-Koop
       - run: >
-          gh release create "$GITHUB_REF_NAME" SpaceRace-Koop.dmg
+          gh release create "$GITHUB_REF_NAME" SpaceRace-Koop.zip
           --title "SpaceRace Koop ${GITHUB_REF_NAME#koop-v}" --notes-file docs/spielhilfe/mac.md
           --verify-tag --latest=false
         env:
