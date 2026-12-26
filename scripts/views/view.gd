@@ -26,6 +26,7 @@ func words() -> Dictionary:
 		"plan": "eingezeichnet", "bereit": "gebaut, wartet auf den Flug", "gebaut": "steht", "unterwegs": "noch unterwegs",
 		"lines": "Linien", "line": "Linie einrichten", "line_off": "Linie beenden", "line_less": "Eine Frachtlinie weniger", "line_done": "Frachtlinie steht: Sie bringt zum Wochenende das nächste Modul",
 		"blocked": "Dorthin führt noch kein Weg",
+		"drawn": "%s eingezeichnet. Mit „Bauen“ wird es Fracht für eine Rakete.", "made": "%s ist gebaut. Es liegt in der Werkstatt bei den Spezialteilen.",
 	}
 
 
@@ -52,6 +53,11 @@ func actions(y, m: Dictionary) -> Array:
 	return [["%d Bauteil%s" % [n, "" if n == 1 else "e"], func() -> void: y._answer(camp.build_from_parts(y.hangar.view.player, m["uid"]), "%s steht schon, gebaut aus %d Bauteil%s" % [m["name"], n, "" if n == 1 else "en"])]]
 
 
+## Fliegen die Module an ihren Platz? Nur dann gibt es Frachtlinien und eine Seite, von der sie kommen.
+func freight() -> bool:
+	return true
+
+
 ## So viel mal mehr kostet ein Modul auf diesem Feld.
 func ground(_st: Project, _c: Vector2i) -> float:
 	return 1.0
@@ -71,6 +77,11 @@ func bond(st: Project, a: Dictionary, b: Dictionary) -> int:
 
 static func box(origin: Vector2, c: Vector2i) -> Rect2:
 	return Rect2(origin + Vector2(c) * FIELD, Vector2(FIELD, FIELD))
+
+
+## Unter der Tabelle rechts, r ist der freie Platz dort. now ist measure() des Fertigen, then das des ganzen Plans.
+func foot(y, r: Rect2, _now: Dictionary, _then: Dictionary) -> void:
+	W.para(y.ci, Vector2(r.position.x, r.end.y - 42.0), r.size.x, "%s: %d. " % [words()["lines"], y.st().lines] + "Erträge gelten, wenn überall jemand arbeitet.", Style.DIM, HORIZONTAL_ALIGNMENT_LEFT, 2)
 
 
 ## Hinter allem. grid ist die Fläche des Rasters.
