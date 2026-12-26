@@ -1,0 +1,108 @@
+name: Mac
+
+# Baut das Spiel als Mac-Programm in einem Abbild (.dmg) und startet es einmal.
+# Bei einem Tag koop-vX.Y.Z entsteht daraus eine Veröffentlichung, bei Pull Requests nur ein Anhang am Lauf.
+on:
+  push:
+    tags: ["koop-v*"]
+  pull_request:
+    branches: [koop]
+    paths: [export_presets.cfg, project.godot, tools/mac/**, .github/workflows/mac.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT: 4.7.2-stable
+  GODOT_SHA512: 38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
+  VORLAGEN_SHA512: ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
+
+jobs:
+  bauen:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: vorlagen
+          key: vorlagen-mac-${{ env.GODOT }}
+      # Die Vorlage für den Mac ist selbst ein vollständiges Programm, aber ohne Editor. Exportieren kann nur der Editor.
+      - name: Vorlagen laden
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o vorlagen.tpz "https://github.com/godotengine/godot-builds/releases/download/$GODOT/Godot_v${GODOT}_export_templates.tpz"
+          echo "$VORLAGEN_SHA512  vorlagen.tpz" | shasum -a 512 -c
+          mkdir -p vorlagen
+          unzip -qj vorlagen.tpz templates/macos.zip templates/version.txt -d vorlagen
+          rm vorlagen.tpz
+      - name: Godot laden
+        run: |
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/$GODOT/Godot_v${GODOT}_macos.universal.zip"
+          echo "$GODOT_SHA512  godot.zip" | shasum -a 512 -c
+          unzip -q godot.zip -d "$RUNNER_TEMP"
+          rm godot.zip
+          echo "$RUNNER_TEMP/Godot.app/Contents/MacOS" >> "$GITHUB_PATH"
+          ziel="$HOME/Library/Application Support/Godot/export_templates"
+          mkdir -p "$ziel"
+          mv vorlagen "$ziel/${GODOT/-/.}"
+      - name: Programm bauen
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            sed -i '' -E "s|^(application/(short_)?version=).*|\1\"${GITHUB_REF_NAME#koop-v}\"|" export_presets.cfg
+          fi
+          Godot --headless --path . --import
+          mkdir -p bau/inhalt
+          Godot --headless --path . --export-release Mac "$PWD/bau/spiel.zip"
+          ditto -xk bau/spiel.zip bau/inhalt
+          codesign --verify --deep --strict --verbose=2 bau/inhalt/*.app
+          ln -s /Applications bau/inhalt/Applications
+          hdiutil create -volname "SpaceRace Koop" -srcfolder bau/inhalt -format UDZO -ov bau/SpaceRace-Koop.dmg
+      # Aus dem Abbild heraus, so wie es die Spieler bekommen: erst ohne Fenster, dann mit.
+      - name: Programm starten
+        run: |
+          hdiutil attach bau/SpaceRace-Koop.dmg -mountpoint "$RUNNER_TEMP/abbild" -nobrowse
+          programm=$(ls -d "$RUNNER_TEMP"/abbild/*.app/Contents/MacOS/*)
+          "$programm" --headless --quit-after 300 2>&1 | tee start.txt
+          "$programm" --audio-driver Dummy --quit-after 600 2>&1 | tee -a start.txt &
+          sleep 8
+          screencapture -x bau/start.png || true
+          wait $!
+          hdiutil detach "$RUNNER_TEMP/abbild"
+          if grep -E "SCRIPT ERROR|Parse Error|Failed loading" start.txt; then exit 1; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SpaceRace-Koop
+          path: bau/SpaceRace-Koop.dmg
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Startbild
+          path: bau/start.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+  veroeffentlichen:
+    if: github.ref_type == 'tag'
+    needs: bauen
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: SpaceRace-Koop
+      - run: >
+          gh release create "$GITHUB_REF_NAME" SpaceRace-Koop.dmg
+          --title "SpaceRace Koop ${GITHUB_REF_NAME#koop-v}" --notes-file docs/spielhilfe/mac.md
+          --verify-tag --latest=false
+        env:
+          GH_TOKEN: ${{ github.token }}
