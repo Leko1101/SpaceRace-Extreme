@@ -332,6 +332,14 @@ func _click(c: Vector2i) -> void:
 		confirm()
 
 
+## Titel und Zeile darunter, wenn hier gerade kein Projekt läuft: das zuletzt fertige oder dass es noch keins gab.
+func idle_head() -> Array:
+	var done: Array = st().finished
+	if done.is_empty():
+		return ["Noch kein Bauprojekt", "Baut trotzdem, was ihr wollt."]
+	return [st().projects[done[-1][0]]["title"], "Projekt fertig" if done.size() == 1 else "%d Projekte fertig" % done.size()]
+
+
 ## Drei Spalten: was fertig ist, was der ganze Plan leistet und was das Projekt verlangt.
 func _draw_values(r: Rect2, now: Dictionary, then: Dictionary) -> void:
 	var pr: Dictionary = st().project
@@ -339,11 +347,15 @@ func _draw_values(r: Rect2, now: Dictionary, then: Dictionary) -> void:
 	var x := r.position.x + 10.0
 	var goals := {"frei": 0}
 	if pr.is_empty():
-		W.text(ci, Vector2(x, r.position.y + 21), "Noch kein Bauprojekt", Style.MEDIUM, Style.DIM)
-		W.text(ci, Vector2(x, r.position.y + 40), "Baut trotzdem, was ihr wollt.", Style.SMALL, Style.DIM)
+		var head := idle_head()
+		var done := not st().finished.is_empty()
+		W.slim(ci, Vector2(x, r.position.y + 21), head[0], Style.MEDIUM, Style.GOLD if done else Style.DIM, r.size.x - 20.0)
+		if done:
+			Symbols.draw(ci, "haken", Vector2(x + 6.0, r.position.y + 35), 5.0, Style.GOOD)
+		W.text(ci, Vector2(x + (18.0 if done else 0.0), r.position.y + 40), head[1], Style.SMALL, Style.GOOD if done else Style.DIM)
 	else:
 		goals.merge(st().goal(pr["kind"]))
-		W.text(ci, Vector2(x, r.position.y + 21), st().projects[pr["kind"]]["title"], Style.MEDIUM, Style.GOLD)
+		W.slim(ci, Vector2(x, r.position.y + 21), st().projects[pr["kind"]]["title"], Style.MEDIUM, Style.GOLD, r.size.x - 20.0)
 		W.player_sign(ci, Vector2(x + 6.0, r.position.y + 35), 5.0, pr["lead"])
 		W.text(ci, Vector2(x + 18.0, r.position.y + 40), "Spieler %d leitet" % (pr["lead"] + 1), Style.SMALL, Style.DIM)
 	var y := r.position.y + 62.0

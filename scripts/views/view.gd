@@ -79,9 +79,14 @@ static func box(origin: Vector2, c: Vector2i) -> Rect2:
 	return Rect2(origin + Vector2(c) * FIELD, Vector2(FIELD, FIELD))
 
 
+## Laufende Frachtlinien und wofür die Erträge in der Tabelle gelten. Muss auch übersetzt in zwei Zeilen passen.
+func line_note(st: Project) -> String:
+	return "%s: %d. Erträge gelten, wenn überall jemand arbeitet." % [words()["lines"], st.lines]
+
+
 ## Unter der Tabelle rechts, r ist der freie Platz dort. now ist measure() des Fertigen, then das des ganzen Plans.
 func foot(y, r: Rect2, _now: Dictionary, _then: Dictionary) -> void:
-	W.para(y.ci, Vector2(r.position.x, r.end.y - 42.0), r.size.x, "%s: %d. " % [words()["lines"], y.st().lines] + "Erträge gelten, wenn überall jemand arbeitet.", Style.DIM, HORIZONTAL_ALIGNMENT_LEFT, 2)
+	W.para(y.ci, Vector2(r.position.x, r.end.y - 42.0), r.size.x, line_note(y.st()), Style.DIM, HORIZONTAL_ALIGNMENT_LEFT, 2)
 
 
 ## Hinter allem. grid ist die Fläche des Rasters.
