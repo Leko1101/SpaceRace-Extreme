@@ -297,6 +297,7 @@ const TEXTS := {
 	"Waren laden, es liegen %d da": ["load goods, %d waiting", "cargar mercancías, hay %d"],
 	"Mit Schub geht es wieder los": ["Give thrust to take off again", "Con empuje se despega de nuevo"],
 	"Platz": ["Site", "Punto"],
+	"Luft": ["Air", "Aire"],
 	"Anflug auf den Mars": ["Approaching Mars", "Llegando a Marte"],
 	"Der Rechner sucht den Korridor ...": ["The computer is looking for the corridor ...", "El ordenador busca el corredor ..."],
 	"Tiefster Punkt im Boden": ["Lowest point in the ground", "Punto más bajo bajo el suelo"],
