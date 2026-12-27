@@ -80,9 +80,9 @@ func _build() -> void:
 	match page:
 		"titel":
 			if main.has_save:
-				items.append(["Weiterspielen", main.continue_game, "eure Bilanz" if main.camp.over else "Woche %d von %d" % [main.camp.week, main.camp.WEEKS]])
+				items.append(["Weiterspielen", main.continue_game, "eure Bilanz" if main.camp.over else ("mitten im Flug" if _aloft() else _week())])
 			items.append(["Neues Spiel", _new])
-			items.append(["Flugschule", main.start_school, "bauen und fliegen lernen" if main.has_save else "neu hier? Hier lernt ihr bauen und fliegen"])
+			items.append(["Flugschule", main.start_school, "bricht euren laufenden Flug ab" if _aloft() else "bauen und fliegen lernen" if main.has_save else "neu hier? Hier lernt ihr bauen und fliegen"])
 			items.append(["Spielstand laden", open.bind("laden")])
 			items.append(["Steuerung", open.bind("steuerung")])
 			items.append(["Lautstärke", _volume.bind(1), "‹ %d %% ›" % main.volume, _volume])
@@ -101,6 +101,7 @@ func _build() -> void:
 			if main.school:
 				items.append(["Flugschule beenden", main.leave_school])
 			else:
+				items.append(["Zum Titelbild", main.to_title, "speichert, dort ist auch die Flugschule"])
 				items.append(["Neues Spiel", _new])
 				items.append(["Speichern und beenden", main.quit_game])
 		"speichern":
@@ -133,6 +134,15 @@ func _build() -> void:
 				items.append([Lang.LANGS[id], _speak.bind(id), "ausgewählt" if id == Lang.now else ""])
 			items.append(["Zurück", _back])
 	cursor = clampi(cursor, 0, maxi(0, items.size() - 1))
+
+
+func _week() -> String:
+	return "Woche %d von %d" % [main.camp.week, main.camp.WEEKS]
+
+
+## Ist gerade jemand unterwegs? Auf dem Titelbild wartet der Flug, bis ihr weiterspielt oder etwas anderes anfangt.
+func _aloft() -> bool:
+	return main.views.any(func(v: Control) -> bool: return v.in_real_flight())
 
 
 func _new() -> void:
@@ -251,14 +261,16 @@ func _row_rect(i: int) -> Rect2:
 	var w := 740.0
 	var x := (size.x - w) * 0.5
 	var top := 190.0
+	var row := ROW
 	match page:
 		"steuerung": return Rect2(size.x * 0.5 - 160.0, size.y - 58.0, 320.0, 44.0)
 		"neu", "ersetzen": top = 190.0 + loss.size() * 80.0
 		"pause":
+			row = minf(ROW, (size.y - 36.0 - top - 2.0 * GAP) / items.size())      # das Feld endet kurz über dem Bildrand
 			for k in i + 1:
 				if risky(k):
 					top += GAP * (1.0 if k == i else 2.0)
-	return Rect2(x, top + i * ROW, w, ROW - 8.0)
+	return Rect2(x, top + i * row, w, row - 8.0)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -338,8 +350,11 @@ func _draw_page() -> void:
 	var box := Rect2(size.x * 0.5 - 430.0, 28.0, 860.0, low - 28.0)
 	draw_rect(box, Style.BACK)
 	draw_rect(box.grow(-0.5), Style.DIVIDER, false, 1.0)
-	var title: String = {"pause": "PAUSE", "speichern": "SPEICHERN", "laden": "SPIELSTAND LADEN", "neu": "NEUES SPIEL?", "ersetzen": "STAND ERSETZEN?", "sprache": "SPRACHE"}[page]
-	_text(Vector2(0, 84), title, 44, TEXT, center, size.x)
+	var title: String = {"pause": "", "speichern": "SPEICHERN", "laden": "SPIELSTAND LADEN", "neu": "NEUES SPIEL?", "ersetzen": "STAND ERSETZEN?", "sprache": "SPRACHE"}[page]
+	if page == "pause":
+		_draw_pause(Rect2(box.position, Vector2(box.size.x, 72.0)))
+	else:
+		_text(Vector2(0, 84), title, 44, TEXT, center, size.x)
 	var line: String = {
 		"pause": "In der Flugschule wird nichts gespeichert, eure Runde bleibt unverändert" if main.school else "Das Spiel speichert auch automatisch: nach jedem Flug, Kauf und Tag und beim Beenden",
 		"speichern": "Ein laufender Flug wird nicht mitgespeichert",
@@ -348,7 +363,7 @@ func _draw_page() -> void:
 		"ersetzen": "Dieser Stand stammt aus einer anderen Version des Spiels.",
 		"sprache": "Gilt sofort und für beide",
 	}[page]
-	_text(Vector2(0, 122), line, Style.MEDIUM, DIM, center, size.x)
+	_text(Vector2(0, 128 if page == "pause" else 122), line, Style.MEDIUM, DIM, center, size.x)
 	if message != "":
 		var good := message.begins_with("Gesp")
 		var w := Widgets.text_width(message, Style.MEDIUM)
@@ -356,6 +371,15 @@ func _draw_page() -> void:
 		_text(Vector2(0, 157), message, Style.MEDIUM, GOOD if good else GOLD, center, size.x)
 	if page in ["neu", "ersetzen"]:
 		_draw_loss(Vector2(size.x * 0.5 - 370.0, 154.0))
+
+
+## Ein goldener Balken mit Pausenzeichen und der wartenden Runde, damit niemand die Pause für das Titelbild hält.
+func _draw_pause(r: Rect2) -> void:
+	draw_rect(r, GOLD)
+	for k in 2:
+		draw_rect(Rect2(r.position + Vector2(28.0 + k * 20.0, 18.0), Vector2(12, 36)), Style.BACK)
+	_text(r.position + Vector2(84, 52), "PAUSE", 44, Style.BACK)
+	_text(r.position + Vector2(0, 45), "Flugschule" if main.school else _week(), 22, Style.BACK, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 28.0)
 
 
 ## Was mit den vorhandenen Ständen passiert, wenn jemand jetzt neu anfängt.
@@ -369,7 +393,7 @@ func _losses() -> Array:
 		lines.append(["warnung", "Euer jetziger Stand", "Woche %d" % main.camp.week, "Er ist nicht gespeichert und geht verloren.", Style.BAD])
 	if now != "" and old != "":
 		lines.append(["warnung", "Bisheriger „Stand davor“", old, "Er geht für immer verloren.", Style.BAD])
-	if main.views.any(func(v: Control) -> bool: return v.in_real_flight()):
+	if _aloft():
 		lines.append(["warnung", "Laufender Flug", "", "Er wird abgebrochen und nicht gespeichert.", Style.BAD])
 	return lines
 
