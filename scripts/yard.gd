@@ -108,7 +108,7 @@ func confirm() -> void:
 			view.sound("click")
 		"wahl":
 			var type: String = st().allowed()[pick]
-			_answer(view.camp.add_module(view.player, type, at, st()), "%s eingezeichnet. Mit „Bauen“ wird es Fracht für eine Rakete." % st().types[type]["name"])
+			_answer(view.camp.add_module(view.player, type, at, st()), look.words()["drawn"] % st().types[type]["name"])
 		"greifen":
 			var name: String = st().find(held)["name"]
 			_answer(view.camp.move_module(view.player, held, at), "%s versetzt" % name)
@@ -147,18 +147,18 @@ func actions() -> Array:
 	var camp = hangar.view.camp
 	var p: int = hangar.view.player
 	var words := look.words()
-	if st().is_core(m["uid"]) and m["state"] == "gebaut":
+	if look.freight() and st().is_core(m["uid"]) and m["state"] == "gebaut":
 		out.append([words["line"], func() -> void: _answer(camp.set_lines(p, 1, st()), words["line_done"])])
 		if st().lines > 0:
 			out.append([words["line_off"], func() -> void: _answer(camp.set_lines(p, -1, st()), words["line_less"])])
 	elif not st().is_core(m["uid"]):
 		if m["state"] == "plan":
-			out.append(["Bauen %d €" % camp.module_price(m["uid"]), func() -> void: _answer(camp.build_module(p, m["uid"]), "%s ist gebaut. Es liegt in der Werkstatt bei den Spezialteilen." % m["name"])])
+			out.append(["Bauen %d €" % camp.module_price(m["uid"]), func() -> void: _answer(camp.build_module(p, m["uid"]), words["made"] % m["name"])])
 		out.append(["Versetzen", func() -> void:
 			mode = "greifen"
 			held = m["uid"]
 			hangar.view.sound("click")])
-		if m["state"] != "gebaut" and st().approaches(m["uid"]).size() > 1:
+		if look.freight() and m["state"] != "gebaut" and st().approaches(m["uid"]).size() > 1:
 			out.append(["Von %s" % Project.DIR_NAMES[st().approach(m["uid"])], func() -> void: _next_side(m)])
 	out.append_array(look.actions(self, m))
 	out.append(["Name", func() -> void:
@@ -369,7 +369,7 @@ func _draw_values(r: Rect2, now: Dictionary, then: Dictionary) -> void:
 		if goals.has(row[0]):
 			var met: bool = a >= goals[row[0]]
 			W.text(ci, Vector2(cols[2] - 60.0, y), _show(row[0], goals[row[0]]), Style.SMALL, Style.GOOD if met else Style.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 60.0)
-	W.para(ci, Vector2(x, r.end.y - 42.0), r.size.x - 18.0, "%s: %d. " % [look.words()["lines"], st().lines] + "Erträge gelten, wenn überall jemand arbeitet.", Style.DIM, HORIZONTAL_ALIGNMENT_LEFT, 2)
+	look.foot(self, Rect2(x, y + 6.0, r.size.x - 18.0, r.end.y - y - 6.0), now, then)
 
 
 static func _amount(m: Dictionary, key: String) -> float:

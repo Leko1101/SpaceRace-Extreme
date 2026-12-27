@@ -1,5 +1,5 @@
 extends Node
-## Geteilter Bildschirm, Wochenwechsel, Speichern, Pause und Bilanz.
+## Geteilter Bildschirm, Wochenwechsel, Speichern, Pause, Ende und Bilanz.
 
 const PlayerView = preload("res://scripts/player_view.gd")
 const Campaign = preload("res://scripts/campaign.gd")
@@ -12,6 +12,9 @@ const Style = preload("res://scripts/style.gd")
 const Report = preload("res://scripts/report.gd")
 const Summary = preload("res://scripts/summary.gd")
 const Joint = preload("res://scripts/joint.gd")
+const Ending = preload("res://scripts/ending.gd")
+const Lang = preload("res://scripts/lang.gd")
+const School = preload("res://scripts/school.gd")
 
 const SAVE_PATH := "user://kampagne.json"
 const BACKUP_PATH := "user://kampagne_davor.json"   # letzter Stand vor "Neues Spiel" oder "Laden"
@@ -28,7 +31,7 @@ var sfx: Node
 var menu: Menu
 var draft: Draft
 var volume := 100
-var state := "titel"                # titel, spiel, bericht, auswahl, bilanz, pause
+var state := "titel"                # titel, spiel, bericht, auswahl, ende, bilanz, pause
 var paused_state := "spiel"         # wohin es nach der Pause zurückgeht
 var wait := 0.0
 var has_save := false
@@ -38,7 +41,10 @@ var snapshot := 0.0
 var report := {}
 var report_view := Report.new()
 var summary := Summary.new()
+var ending := Ending.new()          # das Sternenschiff fliegt los, zwischen dem letzten Bericht und der Bilanz
 var joint := Joint.new()            # das gemeinsame Manöver, wird nie gespeichert
+var school := false                 # die Flugschule läuft: Beide üben in eigenen Runden, nichts davon wird gespeichert
+var before_school := ""             # die Runde von vorher, wie im Spielstand
 
 
 func _ready() -> void:
@@ -66,6 +72,7 @@ func _ready() -> void:
 	overlay.draw.connect(_draw_overlay)
 	report_view.main = self
 	summary.main = self
+	ending.main = self
 	add_child(overlay)
 	draft = Draft.new()
 	draft.main = self
@@ -74,7 +81,10 @@ func _ready() -> void:
 	menu.main = self
 	add_child(menu)
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) == OK:
+	var stored := cfg.load(SETTINGS_PATH) == OK
+	# SPRACHE=en stellt die Sprache nur für diesen Lauf ein, für Tests und Bilder
+	Lang.choose(OS.get_environment("SPRACHE") if OS.has_environment("SPRACHE") else str(cfg.get_value("text", "sprache", "de")))
+	if stored:
 		set_volume(int(cfg.get_value("ton", "lautstaerke", 100)))
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -114,11 +124,16 @@ func _process(delta: float) -> void:
 		"titel", "pause":
 			menu.step(delta)
 		"spiel":
-			play_time += delta
+			if not school:
+				play_time += delta
 			joint.frame(delta)
 			for v in views:
 				v.step_joint(delta)
-			_run_campaign(delta)
+			if school:
+				if views.any(func(v: PlayerView) -> bool: return v.school.closed) and views.all(func(v: PlayerView) -> bool: return v.school.closed or not v.school.touched):
+					leave_school()
+			else:
+				_run_campaign(delta)
 			if state == "spiel" and _any("menu"):
 				pause_game()
 		"bericht":
@@ -131,6 +146,10 @@ func _process(delta: float) -> void:
 			draft.step(delta)
 			if state == "auswahl" and _any("menu"):
 				pause_game()
+		"ende":
+			ending.step(delta)
+			if ending.press():
+				_start()
 		"bilanz":
 			summary.step(delta)
 			if _any("ok") and summary.press():
@@ -218,6 +237,36 @@ func start_new() -> void:
 	_start()
 
 
+## Öffnet die Flugschule. Jede Hälfte übt in ihrer eigenen Runde, damit sich niemand in die Quere kommt.
+func start_school() -> void:
+	before_school = JSON.stringify({"time": play_time, "campaign": camp.to_dict()})
+	Telemetry.note("school", -1, {"step": "auf"})
+	school = true
+	Telemetry.school = true
+	joint.reset()
+	for v in views:
+		v.camp = School.campaign()
+		v.school = School.new(v)
+		v.reset()
+	camp = views[0].camp
+	_close_menu()
+	_start()
+
+
+## Zurück auf das Titelbild, mit der Runde von vorher.
+func leave_school() -> void:
+	school = false
+	Telemetry.school = false
+	Telemetry.note("school", -1, {"step": "zu"})
+	for v in views:
+		v.school = null
+	_use(JSON.parse_string(before_school))
+	_pause("titel")
+	for i in 2:
+		sfx.set_engine(i, 0.0)
+	menu.open("titel")
+
+
 func load_slot(path: String) -> bool:
 	var data := _read(path)
 	if data.is_empty() or _rules(data) > known_rules():
@@ -245,8 +294,19 @@ func quit_game() -> void:
 func set_volume(v: int) -> void:
 	volume = clampi(v, 0, 100)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume / 100.0, 0.0001)))
+	_keep_setting("ton", "lautstaerke", volume)
+
+
+func set_language(lang: String) -> void:
+	Lang.choose(lang)
+	_keep_setting("text", "sprache", Lang.now)
+
+
+## Ändert eine Einstellung und lässt die anderen stehen.
+func _keep_setting(section: String, key: String, value: Variant) -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("ton", "lautstaerke", volume)
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value(section, key, value)
 	cfg.save(SETTINGS_PATH)
 
 
@@ -256,6 +316,11 @@ func _any(action: String) -> bool:
 
 func _start() -> void:
 	if camp.over:
+		draft.visible = false       # sie liegt über dem Ende, wenn der Stand aus einer Besprechung geladen wurde
+		if not state in ["ende", "bilanz"] and Ending.due(camp):
+			_pause("ende")
+			ending.open()
+			return
 		if state != "bilanz":
 			Telemetry.note("end", -1, {"play_time": int(play_time), "flights": [camp.progs[0].flights, camp.progs[1].flights], "earned": camp.team.earned})
 		_pause("bilanz")
@@ -358,6 +423,8 @@ func _keep_backup() -> void:
 
 
 func save_game() -> void:
+	if school:
+		return
 	write_save(SAVE_PATH)
 
 
@@ -408,4 +475,5 @@ func _draw_overlay() -> void:
 	overlay.draw_rect(Rect2(s.x * 0.5 - 2, 0, 4, s.y), Style.DIVIDER)
 	match state:
 		"bericht": report_view.draw()
+		"ende": ending.draw()
 		"bilanz": summary.draw()

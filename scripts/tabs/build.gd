@@ -168,6 +168,7 @@ func draw(_top: float, _bottom: float) -> void:
 			if chosen:
 				described = id
 			_draw_tile(r, id, chosen, prog)
+			hangar.mark(id, r)
 			hangar.hits.append([r, func() -> void: row = ry; col = cx + offset; in_palette = true; add_part(id)])
 		if ids.size() > offset + 6:
 			Widgets.text(ci, Vector2(ci.size.x - M + 1.0, TOP + ry * pitch + pitch * 0.5), "›", Style.SMALL)
@@ -232,6 +233,8 @@ func _draw_pad(r: Rect2, prog: Progress, mass: float) -> void:
 		hangar.hits.append([Rect2(r.position + Vector2(side * r.size.x * 0.5, 0), Vector2(r.size.x * 0.5, 28)), func() -> void:
 			prog.slot = posmod(prog.slot + (1 if side == 1 else -1), Progress.BLUEPRINTS)])
 
+	hangar.mark("bauplan", Rect2(r.position, Vector2(r.size.x, 28)))
+
 	# Stapel
 	var list := Rect2(left.end.x + 2.0, r.position.y + 28.0, r.end.x - left.end.x - 2.0, ground - r.position.y - 28.0)
 	ci.draw_rect(list, Style.FIELD)
@@ -278,7 +281,8 @@ func _draw_fuel(r: Rect2) -> void:
 func _draw_launch(r: Rect2) -> void:
 	var l: Dictionary = view.labels()
 	var waiting: bool = view.camp.starts_left(view.player) <= 0
-	var problem: String = view.camp.launch_problem(view.player)
+	var ship: bool = view.may_fly_ship()
+	var problem: String = view.camp.launch_problem(view.player) if not ship else ""
 	var tone := BAD if problem != "" else (GOLD if waiting else GOOD)
 	ci.draw_rect(r, Color(tone, 0.25))
 	ci.draw_rect(r.grow(-1.0), Color.WHITE if on_launch else tone, false, 3.0 if on_launch else 1.5)
@@ -287,7 +291,7 @@ func _draw_launch(r: Rect2) -> void:
 		var h := 20.0 * mini(2, Widgets.para_lines(problem, r.size.x - 48.0))
 		Widgets.para(ci, r.position + Vector2(38, (r.size.y - h) * 0.5), r.size.x - 48.0, problem, TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2)
 	else:
-		var word := "ÜBEN" if waiting else "STARTEN"
+		var word := "ABFLUG" if ship else ("ÜBEN" if waiting else "STARTEN")
 		var label: String = l["ok"] if on_launch else l["start"]
 		var w := Widgets.text_width(word, Style.LARGE)
 		var kw := Widgets.key_width(label) + 10.0 if label != "" else 0.0
@@ -299,6 +303,7 @@ func _draw_launch(r: Rect2) -> void:
 			Widgets.text(ci, r.position + Vector2(0, 41), "ganz nach unten", Style.SMALL, TEXT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 		Widgets.text(ci, Vector2(x + kw, r.position.y + (33.0 if label != "" else 24.0)), word, Style.LARGE)
 	hangar.hits.append([r, hangar.try_launch])
+	hangar.mark("start", r)
 
 
 func _draw_part_info(r: Rect2, id: String, prog: Progress) -> void:

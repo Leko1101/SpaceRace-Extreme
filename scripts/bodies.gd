@@ -1,9 +1,10 @@
 extends RefCounted
 ## Alle Himmelskörper in einer Tabelle. Ein neuer ist ein weiterer Eintrag, die Reihenfolge bleibt wegen der Spielstände.
-## Flugphysik, Vorhersage und Aufträge lesen alles von hier. Wohin Schiffe schon fliegen können, steht in ship.gd unter REACHABLE.
+## Flugphysik, Vorhersage und Aufträge lesen alles von hier. Ganz oben steht die Sonne, um sie kreisen Erde, Mars und Asteroid,
+## um die Erde der Mond. Schiffe rechnen immer vom nächsten Körper aus, siehe body_at() in ship.gd.
 ##
 ## Der Maßstab ist fürs Spiel gemacht: Die Erde hat 100 km Radius, der Mond ist 1200 km weg, ein Jahr dauert 84 Tage.
-## Mars, Asteroid und Sonne fliegt noch niemand an, ihre Bahnen sind Startwerte.
+## Die Wege zu Mars, Asteroid und Sonne fehlen noch, ihre Bahnen sind Startwerte.
 
 const Style = preload("res://scripts/style.gd")
 

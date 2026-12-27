@@ -20,7 +20,10 @@ func reset() -> void:
 	yard.reset()
 
 
+## Beim Schmücken gilt jede Wahl sofort, gespeichert wird erst beim Beenden. Wer dabei weggeht, beendet es.
 func leave() -> void:
+	if yard.mode == "schmuck":
+		view.saved_state.emit()
 	yard.mode = "raster"
 
 
@@ -45,6 +48,7 @@ func _tell() -> void:
 func choose(k: String) -> void:
 	if k == site:
 		return
+	leave()
 	site = k
 	_tell()
 	yard.reset()

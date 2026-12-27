@@ -1,8 +1,10 @@
 extends RefCounted
-## Wochenbericht: was hereinkam, was gelang, was liegen blieb und wie viele Wochen noch bleiben. Zeichnet auf main.overlay.
+## Wochenbericht: was hereinkam, was gelang, was liegen blieb, wie viele Wochen noch bleiben und was dem Sternenschiff fehlt.
+## Zeichnet auf main.overlay.
 
 const Campaign = preload("res://scripts/campaign.gd")
 const Controls = preload("res://scripts/controls.gd")
+const Countdown = preload("res://scripts/countdown.gd")
 const Draft = preload("res://scripts/draft.gd")
 const Style = preload("res://scripts/style.gd")
 const Symbols = preload("res://scripts/symbols.gd")
@@ -98,14 +100,37 @@ func draw() -> void:
 	if camp.over:
 		W.text(ci, Vector2(0, y + 8.0), "Das war eure letzte Woche.", 24, Style.GOLD, HORIZONTAL_ALIGNMENT_CENTER, s.x)
 	else:
-		Draft.draw_weeks(ci, Rect2(s.x * 0.5 - 210.0, y - 20.0, 390, 28), camp)
+		var lines := outlook(camp, s.x - 24.0)
+		var near := Countdown.near(camp)
+		if not near:                        # danach sagt der Satz die Wochen selbst
+			Draft.draw_weeks(ci, Rect2(s.x * 0.5 - 210.0, y - 20.0, 390, 28), camp)
+			y += 30.0
+		for i in lines.size():
+			W.text(ci, Vector2(0, y), lines[i][0], lines[i][1], Style.GOLD if near and i == 0 else Style.TEXT, HORIZONTAL_ALIGNMENT_CENTER, s.x)
+			y += 28.0 if near else 25.0
 		var ev: Array = []
 		for d in 7:
 			var e: String = camp.events.get((camp.week - 1) * 7 + d, "")
 			if e != "":
 				ev.append("%s: %s" % [Campaign.DAY_NAMES[d], Campaign.EVENTS[e]["name"]])
-		W.text(ci, Vector2(0, y + 36.0), "Nächste Woche: " + ("nichts Besonderes" if ev.is_empty() else ", ".join(ev)), 17, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, s.x)
+		W.text(ci, Vector2(0, y + (6.0 if lines.is_empty() else 0.0)), "Nächste Woche: " + ("nichts Besonderes" if ev.is_empty() else ", ".join(ev)), 17, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, s.x)
 	keys(ci, s.y - 48.0, "eure Bilanz" if camp.over else "weiter")
+
+
+## Der Countdown zum Sternenschiff als [Text, Schriftgröße], in denselben Worten wie in der Werkstatt: bis Woche 8 eine Zeile, danach größer
+## und darunter, was für das nächste Ende fehlt. Jede Zeile passt in wide. Leer ohne Schiff und nach der letzten Woche.
+static func outlook(camp: Campaign, wide: float) -> Array:
+	var now := Countdown.state(camp)
+	var out: Array = []
+	var px := 22 if Countdown.near(camp) else 17
+	for l in Countdown.lines(camp, now):
+		if W.text_width(l, px) <= wide:
+			out.append([l, px])
+			break
+	var open := Countdown.missing(camp, now)
+	if open != "":
+		out.append([open, 17 if W.text_width(open, 17) <= wide else Style.SMALL])
+	return out
 
 
 ## Die Zeilen der Einnahmen: [Text, Geld, Wissen]. Zusammen ergeben sie genau, was auf das Konto kam. Jedes Projekt bringt seine
