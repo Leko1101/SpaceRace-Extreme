@@ -183,6 +183,22 @@ func moon_orbit(s, high := 12000.0, a := 0.0, way := -1.0) -> void:
 	var r := 25000.0 + high; var v := sqrt(Ship.MU[1] / r)
 	s.x = r * cos(a); s.y = r * sin(a); s.vx = -sin(a) * v * way; s.vy = cos(a) * v * way
 
+## Von der Rampe in eine niedrige Bahn um den Mond. rest ist die Zahl der Stufen, die für die Landung übrig bleiben.
+func to_moon(s, rest: int) -> bool:
+	if not orbit(s) or skip(s, "Startfenster") == "": return false
+	while s.orbit()[0] < Ship.MOON_DIST - 120000.0 and s.delta_v() > 0.0: burn(s, atan2(s.vy, s.vx))
+	off(s); skip(s, "Mondbereich")
+	if s.body != 1: return false
+	var side := signf(s.x * s.vy - s.y * s.vx) * PI / 2.0
+	while s.orbit()[1] < 10000.0 and s.delta_v() > 0.0: burn(s, atan2(s.y, s.x) + side)
+	off(s); s.coasting = true
+	while s.vertical_speed() < 0.0 and s.outcome == "": s._step(0.25)
+	s.coasting = false
+	while (s.orbit()[0] > 16000.0 or s.orbit()[0] < 0.0) and s.delta_v() > 0.0: burn(s, atan2(-s.vy, -s.vx))
+	off(s)
+	while s.segs.size() > rest: s.next_stage(); s.throttle = 0.0
+	return s.outcome == ""
+
 ## Landet von Hand wie ein geübter Mensch: bremst am angesagten Punkt, fängt das Tempo ab und schwebt zum Platz.
 func fly_down(s) -> bool:
 	s.predict(); var guard := 0

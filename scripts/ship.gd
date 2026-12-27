@@ -166,6 +166,22 @@ func _init(stack: Array, lv: Dictionary) -> void:
 	start_mass = Parts.total_mass(segs)
 
 
+## Der Flug beginnt in Ruhe neben diesem Ziel statt auf der Rampe, die Nase zeigt in Flugrichtung. Erst epoch setzen.
+func start_beside(id: String, off: float) -> void:
+	var s := target_state(id, now())
+	var way := Vector2(s[2], s[3]).normalized()
+	body = target_body(id)
+	x = s[0] + way.x * off
+	y = s[1] + way.y * off
+	vx = s[2]
+	vy = s[3]
+	ang = way.angle()
+	grounded = false
+	flags["lifted"] = true
+	max_alt = earth_altitude()
+	target = id
+
+
 ## Weltzeit in Sekunden.
 func now() -> float:
 	return epoch + t

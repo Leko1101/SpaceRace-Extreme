@@ -16,6 +16,7 @@ const Messages = preload("res://scripts/messages.gd")
 const Result = preload("res://scripts/result.gd")
 const Joint = preload("res://scripts/joint.gd")
 const School = preload("res://scripts/school.gd")
+const YARD_GAP := 60.0              # so viele Meter vor der Raumwerft beginnt ein Flug von dort, beide sind dann im Bild
 
 const COLORS: Array[Color] = Style.PLAYERS
 const TEXT := Style.TEXT
@@ -236,8 +237,9 @@ func launch() -> void:
 	last = false
 	simulation = school != null or camp.starts_left(player) <= 0
 	used_items = prog.stack.filter(func(id: String) -> bool: return prog.items.has(id))
+	var from_yard := prog.from_yard and school == null
 	if not simulation:
-		camp.launch(player, used_items + prog.modules_aboard())
+		camp.launch(player, used_items + prog.modules_aboard(), from_yard)
 		if prog.moon_fuel:
 			camp.team.goods["treibstoff"] -= 1
 	# eigene Kopie: Was der andere während des Fluges erforscht, wirkt erst beim nächsten Start
@@ -252,6 +254,8 @@ func launch() -> void:
 	mission.pilot = pilot
 	for c in ship.challenges.values():
 		c.begin(ship, self)
+	if from_yard:
+		ship.start_beside("shipyard", YARD_GAP)
 	if camp.open_contracts().any(func(c: Dictionary) -> bool: return c["type"] == "rescue"):
 		ship.targets.append("notruf")
 	if not simulation:
@@ -271,10 +275,12 @@ func launch() -> void:
 	var dv := 0.0
 	for st in stats:
 		dv += st["dv"]
-	Telemetry.note("launch", player, {"sim": simulation, "stack": prog.stack.map(func(id: String) -> String: return Parts.base_of(id)), "items": used_items.size(), "mass": snappedf(stats[0]["mass"], 0.01), "dv": int(dv), "twr": snappedf(stats[0]["twr"], 0.01), "edits": edits, "build_secs": snappedf(mode_time, 0.1), "day": camp.day()})
+	Telemetry.note("launch", player, {"sim": simulation, "stack": prog.stack.map(func(id: String) -> String: return Parts.base_of(id)), "items": used_items.size(), "mass": snappedf(stats[0]["mass"], 0.01), "dv": int(dv), "twr": snappedf(stats[0]["twr"], 0.01), "edits": edits, "build_secs": snappedf(mode_time, 0.1), "day": camp.day(), "yard": from_yard})
 	edits = 0
 	if prog.moon_fuel and camp.team.goods["treibstoff"] <= 0:
 		prog.moon_fuel = false
+	if not simulation:
+		prog.from_yard = false          # einer je Woche, der nächste Flug beginnt wieder am Boden
 	set_mode("flug")
 
 
