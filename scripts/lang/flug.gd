@@ -342,7 +342,7 @@ const TEXTS := {
 	"Wirf den Anker auf den Asteroiden und hol das Seil ein. Es zieht das Schiff mit der Drehung mit.": ["Throw the anchor onto the asteroid and reel in the rope. It pulls the ship along with the turn.", "Lanza el ancla al asteroide y recoge la cuerda. Arrastra la nave con el giro."],
 	"zielen": ["aim", "apuntar"],
 	"werfen, lösen": ["throw, release", "lanzar, soltar"],
-	"Seil nachlassen, einholen": ["rope: slacken, reel in", "cuerda: soltar, recoger"],
+	"Seil einholen, nachlassen": ["rope: reel in, slacken", "cuerda: recoger, soltar"],
 	"Der Anker sitzt. Hol das Seil ein": ["The anchor holds. Reel in the rope", "El ancla agarra. Recoge la cuerda"],
 	"Der Anker sitzt. Das Seil führt dich mit": ["The anchor holds. The rope guides you", "El ancla agarra. La cuerda te guía"],
 	"Der Anker ging daneben": ["The anchor missed", "El ancla ha fallado"],

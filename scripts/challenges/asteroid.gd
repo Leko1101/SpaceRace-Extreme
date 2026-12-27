@@ -33,7 +33,7 @@ const NEAR := 8000.0                # um so viel darf seine Bahn dort überall a
 const CALM := 2.0                   # langsamer dreht sich nichts, was die Ansage noch stört, in Grad je Sekunde
 
 const ROLE := {"id": "anker", "name": "Anker setzen", "text": "Wirf den Anker auf den Asteroiden und hol das Seil ein. Es zieht das Schiff mit der Drehung mit.",
-	"keys": [["turn", "zielen"], ["payload", "werfen, lösen"], ["thr", "Seil nachlassen, einholen"]]}
+	"keys": [["turn", "zielen"], ["payload", "werfen, lösen"], ["thr", "Seil einholen, nachlassen"]]}
 
 var joint = null
 var pilot := 0
