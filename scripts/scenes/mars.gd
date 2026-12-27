@@ -103,7 +103,7 @@ func rows(ship: Ship) -> Array:
 		return []
 	var out: Array = [["Platz", _way(d, -d), Style.GOOD if absf(d) <= Mars.CLOSE else Style.TARGET]]
 	var miss := _miss(ship)
-	if absf(miss) < CLOSE_BY and not ship.grounded:
+	if absf(miss) < CLOSE_BY and not ship.grounded and not (ship.flags.has("at_mars") and ship.vertical_speed() > 0.0):     # beim Start will niemand wieder aufkommen
 		out.append(["Trifft", _way(miss, miss), Style.GOOD if Mars.rating(miss) >= 2 else Style.TEXT])
 	if ship.in_atmosphere() and ship.clearance() >= 1500.0:
 		# Wie dicht die Luft hier schon ist, verglichen mit der am Boden
