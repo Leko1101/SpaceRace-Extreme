@@ -225,6 +225,7 @@ func equip(c, player: int, part: String) -> String:
 	var paid := payment(c, part)
 	for g in paid:
 		c.team.goods[g] -= paid[g]
+	Goods.Fusion.trim(c.team)
 	loads[part] += 1
 	c.week_log.append([player, "Fürs Sternenschiff verladen: %s" % Goods.text(paid)])
 	c.news.append([1 - player, "Spieler %d verbessert das Sternenschiff: %s" % [player + 1, PART_INFO[part]["name"]]])

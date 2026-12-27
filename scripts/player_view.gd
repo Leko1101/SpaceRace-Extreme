@@ -16,6 +16,7 @@ const Messages = preload("res://scripts/messages.gd")
 const Result = preload("res://scripts/result.gd")
 const Joint = preload("res://scripts/joint.gd")
 const School = preload("res://scripts/school.gd")
+const Goods = preload("res://scripts/goods.gd")
 const YARD_GAP := 60.0              # so viele Meter vor der Raumwerft beginnt ein Flug von dort, beide sind dann im Bild
 
 const COLORS: Array[Color] = Style.PLAYERS
@@ -238,15 +239,16 @@ func launch() -> void:
 	simulation = school != null or camp.starts_left(player) <= 0
 	used_items = prog.stack.filter(func(id: String) -> bool: return prog.items.has(id))
 	var from_yard := prog.from_yard and school == null
+	var bonus := prog.fuel_bonus() if prog.moon_fuel else 0.0
 	if not simulation:
 		camp.launch(player, used_items + prog.modules_aboard(), from_yard)
 		if prog.moon_fuel:
-			camp.team.goods["treibstoff"] -= 1
+			Goods.Fusion.tank(camp.team)
 	# eigene Kopie: Was der andere während des Fluges erforscht, wirkt erst beim nächsten Start
 	var levels: Dictionary = prog.levels.duplicate()
 	levels["montag"] = int(camp.is_monday())
 	pilot = camp.team.crew.pilot(player, camp.week) if Parts.base_of(prog.stack[0]) != "sonde" else ""
-	levels["sparsam"] = camp.team.crew.thrift(pilot) + (prog.fuel_bonus() if prog.moon_fuel else 0.0)
+	levels["sparsam"] = camp.team.crew.thrift(pilot) + bonus
 	ship = Ship.new(prog.stack, levels)
 	ship.soft = camp.team.crew.soft(pilot)
 	ship.epoch = maxf(camp.time, camp.day() * Campaign.DAY) if simulation else camp.aloft[player]["start"]

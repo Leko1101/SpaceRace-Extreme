@@ -165,6 +165,7 @@ const TEXTS := {
 	"1 Rumpfstück": ["1 hull section", "1 sección de casco"],
 	"%d Rumpfstücke": ["%d hull sections", "%d secciones de casco"],
 	"Das Erz an der Werft ist aufgebraucht. Fangt den nächsten Asteroiden": ["The ore at the shipyard is used up. Catch the next asteroid", "El mineral del astillero se ha acabado. Capturad el próximo asteroide"],
+	"%d Fusionstreibstoff vom Mars, liegt schon im Lager": ["%d fusion fuel from Mars, already in storage", "%d de combustible de fusión de Marte, ya en el almacén"],
 	"%d %s aus eurem Hotelgarten, liegt schon im Lager": ["%d %s from your hotel garden, already in storage", "%d %s del jardín del hotel, ya en el almacén"],
 	"Eis": ["Ice", "Hielo"],
 	"Metall": ["Metal", "Metal"],
