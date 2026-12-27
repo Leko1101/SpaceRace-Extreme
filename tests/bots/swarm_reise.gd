@@ -58,5 +58,6 @@ func t_swarm_ungenau() -> void:
 		while s.nav_burn and s.transfer_dv() > maxf(0.0, -over): burn(s, atan2(s.vy, s.vx))
 		var left: float = s.delta_v() - maxf(0.0, over)
 		while s.delta_v() > left: burn(s, atan2(s.vy, s.vx))
-		off(s); s.sas = 3; skip(s); skip(s, "Periapsis"); say(s, "%d m/s daneben" % over); back(s)
+		off(s); s.sas = 3; skip(s); skip(s, "Periapsis"); say(s, "%d m/s daneben" % over)
+		var told: Array = s.nav_plan(); check(not s.nav_burn and (told.is_empty() or not "JETZT VOLLGAS" in told[0]), "%d m/s daneben: Der Flugcomputer will an der Sonne noch den Abflug zu Ende bringen: %s" % [over, told]); back(s)
 	verdict("SWARM UNGENAU")
