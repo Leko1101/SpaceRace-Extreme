@@ -80,4 +80,4 @@ func promises() -> void:
 	# Wann wieder etwas zum Mars fliegt: diese Woche, nächste, gar nicht mehr
 	await asking(0); check("bis zum Ende von Woche 9." in asked().note() and "Diese Woche" in asked().note(), asked().note())
 	await asking(0, 9); check("Zum Mars fliegt ihr wieder in Woche 10." in asked().note(), asked().note()); readable("Woche 9")
-	await asking(0, 12, 7, FEW); check("fliegt nichts mehr" in asked().note() and asked().figures("ruhe")[0][1] == "zu spät" and asked().figures("voll")[3][1] == "zu spät", "Letzte Woche: %s %s" % [asked().note(), asked().figures("voll")]); readable("letzte Woche"); await frames(100); await shot("sturm_5_letzte_woche")
+	await asking(0, 12, 7, FEW); check("fliegt nichts mehr" in asked().note() and asked().figures("ruhe")[0][1] == "zu spät" and asked().figures("voll")[3][1] == "0 %", "Letzte Woche: %s %s" % [asked().note(), asked().figures("voll")]); readable("letzte Woche"); await frames(100); await shot("sturm_5_letzte_woche")
