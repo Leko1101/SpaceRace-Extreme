@@ -4,12 +4,15 @@ extends "res://scripts/challenges/challenge.gd"
 ## Gerechnet werden die letzten Meter ganz unten in Flight, das Schieben in Load. Welche Asteroiden es gibt, weiß projects/shipyard.gd.
 ##
 ## Größere drehen schneller, sind krummer und ziehen weiter draußen vorbei. Loslassen geht immer: rückwärts, solange nur die Klammern
-## sitzen, danach mit let_go(). Der Asteroid kreist dann dort weiter, wohin ihn der Schub gebracht hat. Die zweite Person kommt mit Issue 111.
+## sitzen, danach mit let_go(). Der Asteroid kreist dann dort weiter, wohin ihn der Schub gebracht hat.
+##
+## Zu zweit geht das Greifen leichter: Beim Anflug wirft die zweite Person einen Anker mit Seil auf den Rand und holt es ein, siehe assist().
+## Das Seil führt das Schiff mit der Drehung mit. Allein geht es genauso, nur ohne Seil.
 ##
 ## Merker am Schiff: asteroid (Kennung aus asteroids(), solange die Klammern halten).
 ## Ereignisse: asteroid_near (Anflug beginnt), asteroid_taken (die andere Person ist schon dran), asteroid_bump, asteroid_again (zu weit weg),
 ## asteroid_grabbed, asteroid_off, asteroid_tow (das Schieben beginnt), asteroid_home (die Werft hat ihn), asteroid_moved (unterwegs
-## losgelassen), asteroid_burned (in die Luft geraten), asteroid_gone (aus dem Bereich der Erde geflogen).
+## losgelassen), asteroid_anchor (der Anker sitzt), asteroid_miss, asteroid_free (Anker gelöst), asteroid_burned (in die Luft geraten), asteroid_gone (aus dem Bereich der Erde geflogen).
 
 const Parts = preload("res://scripts/parts.gd")
 const Shipyard = preload("res://scripts/projects/shipyard.gd")
@@ -29,6 +32,11 @@ const HOME := "shipyard"            # auf die Höhe dieses Ziels muss der Astero
 const NEAR := 8000.0                # um so viel darf seine Bahn dort überall abweichen, den Rest machen die Schlepper der Werft
 const CALM := 2.0                   # langsamer dreht sich nichts, was die Ansage noch stört, in Grad je Sekunde
 
+const ROLE := {"id": "anker", "name": "Anker setzen", "text": "Wirf den Anker auf den Asteroiden und hol das Seil ein. Es zieht das Schiff mit der Drehung mit.",
+	"keys": [["turn", "zielen"], ["payload", "werfen, lösen"], ["thr", "Seil nachlassen, einholen"]]}
+
+var joint = null
+var pilot := 0
 var yard = null                     # projects/shipyard.gd, null solange es keine Werft gibt
 var rocks := {}                     # Ziel -> Rock, was diese Woche zu holen ist
 
@@ -45,6 +53,8 @@ var moved := {}                     # Kennung -> neue Bahn [Radius, Winkel zur W
 
 func begin(s, view) -> void:
 	yard = view.camp.team.projects["shipyard"]
+	joint = view.joint
+	pilot = view.player
 	real = not view.simulation
 	for a in yard.asteroids(view.camp):
 		var id: String = GOAL + a["size"]
@@ -84,6 +94,13 @@ func take_over(s, to: Flight) -> void:
 		s.busy = self
 	elif s.busy == self:
 		s.busy = null
+		_part("Der Anflug ist vorbei.")
+
+
+## Die Aufgabe am Anker ist zu Ende. Beim nächsten Anflug darf sie wieder rufen.
+func _part(why: String) -> void:
+	if joint != null and joint.owner == self:
+		joint.end(why, true)
 
 
 ## Bis hierher bringt der Autopilot das Schiff heran, die letzten Meter gehen von Hand.
@@ -119,6 +136,10 @@ func step(s, dt: float) -> void:
 	if flight.docked:
 		_hold(s, dt)
 		return
+	if joint != null:
+		joint.offer(pilot, self, s, ROLE)
+	if flight.anchored and (joint == null or not joint.helping(pilot)):
+		flight.anchored = false             # ohne die zweite Person hält niemand das Seil
 	flight.step(dt, s.throttle_input, s.turn_input if s.strafe else 0.0, 0.0 if s.strafe else s.turn_input)
 	s.felt_g = lerpf(s.felt_g, absf(s.throttle_input) * Flight.PUSH / 9.81, minf(1.0, dt * 4.0))
 	_follow(s)
@@ -127,9 +148,17 @@ func step(s, dt: float) -> void:
 	if flight.crashed:
 		s.impact_speed = flight.hit
 		s.outcome = "crash"
+		_part("Das Schiff ist am Asteroiden zerschellt.")
 	elif flight.docked:
 		s.flags["asteroid"] = flight.uid
 		s.events.append("asteroid_grabbed")
+		_part("Die Klammern halten. Gut gemacht!")
+
+
+## Die zweite Person am Anker: zielen, werfen, Seil einholen.
+func assist(_s, hand: Dictionary, dt: float) -> void:
+	if flight != null and not flight.docked and not flight.crashed:
+		flight.crew(dt, hand["turn"], hand["thrust"], hand["payload"])
 
 
 ## Die Klammern halten, das Schiff taumelt mit. Rückwärts lässt los, vorwärts beginnt das Schieben. Wer beim Aufsetzen noch eine Taste
@@ -509,7 +538,21 @@ class Flight extends "res://scripts/docking.gd":
 	const WIDE := 1.2                   # halbe Breite des Schiffs
 	const KICK := 0.9                   # mindestens so schnell prallt es wieder ab, in m/s, sonst hilft einfach Weiterprobieren
 
+	const LINE := 30.0                  # so lang ist das Seil des Ankers, in Metern
+	const AIM := 60.0                   # so weit lässt er sich zur Seite richten, in Grad
+	const SWIVEL := 40.0                # so schnell, in Grad je Sekunde
+	const RELOAD := 1.5                 # so lange dauert es nach einem Fehlwurf, in Sekunden
+	const REEL := 0.4                   # so schnell holt es das Seil ein, in m/s: langsamer als TOUCH, denn aufsetzen soll es sanft
+	const PULL := 0.6                   # so stark zieht das Seil, in m/s²
+	const LEAD := 0.4                   # und so stark führt es das Schiff mit der Drehung mit
+	const HELD := 0.5                   # so schnell darf die Nase rutschen, wenn das Seil sie hält, in m/s
+
 	var rock: Rock
+	var anchored := false
+	var aim := 0.0                      # wohin der Anker zeigt, gegenüber der Nase, im Bogenmaß
+	var mark := 0.0                     # Stelle des Rands, an der er sitzt, vom Asteroiden aus gesehen
+	var rope := 0.0                     # so lang ist das Seil gerade
+	var reload := 0.0
 	var free := false                   # die Taste rückwärts war seit dem Aufsetzen schon einmal los
 	var why := ""                       # warum es zuletzt nicht gehalten hat: "schnell", "rutscht" oder "schief"
 	var spot := Vector2.ZERO            # Ort und Richtung des Schiffs im Asteroiden, solange es festhängt
@@ -535,9 +578,67 @@ class Flight extends "res://scripts/docking.gd":
 		var r := reading()
 		if r["closing"] > TOUCH:
 			return "schnell"
-		if absf(r["slide"]) > SLIDE:
+		if absf(r["slide"]) > slip():
 			return "rutscht"
 		return "schief" if absf(r["tilt"]) > LEAN else ""
+
+	## So schnell darf die Nase am Rand entlang rutschen.
+	func slip() -> float:
+		return HELD if anchored else SLIDE
+
+	## Was die zweite Person tut: turn und thrust von -1 bis 1, throw genau einen Schritt lang.
+	func crew(dt: float, turning: float, thrust: float, throw: bool) -> void:
+		reload = maxf(0.0, reload - dt)
+		aim = clampf(aim - turning * deg_to_rad(SWIVEL) * dt, -deg_to_rad(AIM), deg_to_rad(AIM))
+		if throw and anchored:
+			anchored = false
+			events.append("free")
+		elif throw and reload <= 0.0:
+			_throw()
+		if anchored:
+			_tug(dt, thrust)
+
+	## Wo der Anker auftrifft, wenn er jetzt fliegt: Winkel am Rand, INF wenn er ihn verfehlt.
+	func target() -> float:
+		var way := Vector2.from_angle(ang + aim)
+		var far := 0.0
+		while far <= LINE:
+			var p := tip() + way * far
+			if p.length() <= rock.edge(p.angle() - turn):
+				return wrapf(p.angle() - turn, -PI, PI)
+			far += 0.2
+		return INF
+
+	## Wo der Anker gerade sitzt.
+	func hook() -> Vector2:
+		return Vector2.from_angle(mark + turn) * rock.edge(mark)
+
+	func _throw() -> void:
+		var hit_at := target()
+		if hit_at == INF:
+			reload = RELOAD
+			events.append("miss")
+			return
+		mark = hit_at
+		anchored = true
+		rope = (hook() - tip()).length()
+		events.append("anchor")
+
+	## Ein straffes Seil zieht zum Anker und nimmt das Schiff mit der Drehung mit. Bremsen kann es nicht, schieben auch nicht.
+	func _tug(dt: float, thrust: float) -> void:
+		var way := hook() - tip()
+		var far := way.length()
+		rope = clampf(rope - thrust * REEL * dt, maxf(0.0, far - 1.5), LINE)
+		if far < 0.01 or far < rope - 0.1:
+			return
+		way /= far
+		var move := _speed_at(tip())
+		var closing := move.dot(way)
+		var want := clampf(far - rope, 0.0, REEL)
+		var aside := move - way * closing
+		var push := way * minf(maxf(want - closing, 0.0), PULL * dt) - aside.limit_length(LEAD * dt)
+		vx += push.x
+		vy += push.y
 
 	func _collide() -> void:
 		var nose := Vector2.from_angle(ang)
@@ -562,6 +663,7 @@ class Flight extends "res://scripts/docking.gd":
 	func _grab() -> void:
 		hit = _speed_at(tip()).length()
 		docked = true
+		anchored = false
 		spot = Vector2(x, y).rotated(-turn)
 		lie = ang - turn
 		rest(0.0)

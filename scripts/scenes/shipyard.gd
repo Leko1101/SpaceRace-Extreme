@@ -95,14 +95,15 @@ func _mooring(a: Asteroid.Rock) -> Vector2:
 
 
 ## Ein Asteroid um seine Mitte. rot im Uhrzeigersinn auf dem Schirm. Licht und Schatten bleiben stehen, während er sich dreht.
-func _draw_rock(a: Asteroid.Rock, pos: Vector2, k: float, rot: float) -> void:
+func _draw_rock(a: Asteroid.Rock, pos: Vector2, k: float, rot: float, ci: CanvasItem = null) -> void:
+	ci = flight if ci == null else ci
 	k = maxf(k, SMALL / a.radius)
 	if not drawn.has(a.id):
 		drawn[a.id] = a.outline(CORNERS)
 	var edge := PackedVector2Array()
 	for p: Vector2 in drawn[a.id]:
 		edge.append(pos + (p * Vector2(1, -1)).rotated(rot) * k)
-	flight.draw_colored_polygon(edge, Style.ROCK)
+	ci.draw_colored_polygon(edge, Style.ROCK)
 	var far: float = a.radius * k
 	# Jede Fläche am Rand ist so hell, wie sie zur Sonne steht
 	for i in edge.size():
@@ -112,29 +113,30 @@ func _draw_rock(a: Asteroid.Rock, pos: Vector2, k: float, rot: float) -> void:
 		var glow := out.dot(SUN)
 		var tone := Style.ROCK.lerp(Style.MOON, glow * 0.55) if glow > 0.0 else Style.ROCK.lerp(Style.SPACE, -glow * 0.7)
 		for deep in [0.68, 0.84]:
-			flight.draw_colored_polygon(PackedVector2Array([p, q, pos.lerp(q, deep), pos.lerp(p, deep)]), Color(tone, 0.55))
+			ci.draw_colored_polygon(PackedVector2Array([p, q, pos.lerp(q, deep), pos.lerp(p, deep)]), Color(tone, 0.55))
 	var show := smoothstep(DETAIL.x, DETAIL.y, k)
 	if show > 0.0:
 		for i in CRATERS:
 			var at := pos + Vector2.from_angle(TAU * (i + _pick(a, "krater", i) * 0.6) / CRATERS + rot) * far * (0.2 + 0.4 * _pick(a, "weit", i))
 			var r := far * (0.07 + 0.1 * _pick(a, "breit", i))
-			flight.draw_circle(at - SUN * r * 0.18, r, Color(Style.MOON, 0.3 * show))
-			flight.draw_circle(at, r, Color(Style.ROCK_FAR, show))
-			flight.draw_circle(at - SUN * r * 0.3, r * 0.62, Color(Style.ROCK, 0.6 * show))
+			ci.draw_circle(at - SUN * r * 0.18, r, Color(Style.MOON, 0.3 * show))
+			ci.draw_circle(at, r, Color(Style.ROCK_FAR, show))
+			ci.draw_circle(at - SUN * r * 0.3, r * 0.62, Color(Style.ROCK, 0.6 * show))
 	if a.id.begins_with("selten"):
 		for i in SPECKS:
 			var at := pos + Vector2.from_angle(TAU * _pick(a, "ader", i) + rot) * far * (0.15 + 0.6 * _pick(a, "tief", i))
 			var long := Vector2.from_angle(TAU * _pick(a, "schräg", i) + rot) * maxf(far * 0.09, 1.0)
-			flight.draw_line(at - long, at + long, Style.GOLD, maxf(far * 0.035, 1.0))
+			ci.draw_line(at - long, at + long, Style.GOLD, maxf(far * 0.035, 1.0))
 
 
 ## Wo er schwerer ist: ein Punkt im Ring. Wer genau gegenüber aufsetzt, wird beim Schieben kaum gedreht.
-func _draw_heavy(a: Asteroid.Rock, pos: Vector2, k: float, rot: float) -> void:
+func _draw_heavy(a: Asteroid.Rock, pos: Vector2, k: float, rot: float, ci: CanvasItem = null) -> void:
+	ci = flight if ci == null else ci
 	var p := pos + (a.heavy * Vector2(1, -1)).rotated(rot) * k
 	var r := maxf(a.radius * k * 0.16, 3.0)
-	flight.draw_circle(p, r, Color(Style.SPACE, 0.75))
-	flight.draw_arc(p, r, 0.0, TAU, 24, Style.TARGET, 1.5)
-	flight.draw_circle(p, r * 0.35, Style.TARGET)
+	ci.draw_circle(p, r, Color(Style.SPACE, 0.75))
+	ci.draw_arc(p, r, 0.0, TAU, 24, Style.TARGET, 1.5)
+	ci.draw_circle(p, r * 0.35, Style.TARGET)
 
 
 ## Winkel im Raum -> Drehung auf dem Schirm.
@@ -283,6 +285,7 @@ func draw_ship(ship: Ship, cam: Array) -> void:
 	Art.outline(flight, on.call(mid), rot, cam[4], ship.segs, 0.0, Style.DIM)
 	Art.rocket(flight, on.call(mid), rot, cam[4], ship.segs, 0.0, 0.0, view.color)
 	_draw_clamps(f.tip(), f.ang, f.docked, on, cam[4])
+	_draw_rope(f, on, cam[4], flight)
 	if not f.docked:
 		_draw_jets(ship, f, 0.0, on, cam[4])
 		var r := f.reading()
@@ -290,7 +293,7 @@ func draw_ship(ship: Ship, cam: Array) -> void:
 			# Dieselbe Bewegung wie in den Zahlen: gegenüber dem Rand vor der Nase
 			var out := -Vector2.from_angle(f.ang - deg_to_rad(r["tilt"]))
 			var way: Vector2 = -out * r["closing"] + out.orthogonal() * r["slide"]
-			flight._arrow(on.call(mid), (on.call(mid + way) - on.call(mid)).angle(), 46.0 + minf(way.length() * 14.0, 60.0), Style.GOOD if r["closing"] <= f.TOUCH and absf(r["slide"]) <= f.SLIDE else Style.BAD, "%.1f m/s" % r["speed"])
+			flight._arrow(on.call(mid), (on.call(mid + way) - on.call(mid)).angle(), 46.0 + minf(way.length() * 14.0, 60.0), Style.GOOD if r["closing"] <= f.TOUCH and absf(r["slide"]) <= f.slip() else Style.BAD, "%.1f m/s" % r["speed"])
 	W.player_sign(flight, on.call(mid - Vector2.from_angle(f.ang) * (f.length * 0.5 + 2.0)), 7.0, view.player)
 
 
@@ -309,14 +312,88 @@ func _draw_way(ship: Ship, f: Asteroid.Flight, on: Callable, tone: Color) -> voi
 
 
 ## Zwei Klammern an der Nase, offen im Anflug, geschlossen am Asteroiden.
-func _draw_clamps(tip: Vector2, ang: float, shut: bool, on: Callable, k: float) -> void:
+func _draw_clamps(tip: Vector2, ang: float, shut: bool, on: Callable, k: float, ci: CanvasItem = null) -> void:
+	ci = flight if ci == null else ci
 	var nose := Vector2.from_angle(ang)
 	var side := nose.orthogonal()
 	var root := tip - nose * 1.4
 	for s: float in [-1.0, 1.0]:
 		var knee := root + side * s * (1.5 if shut else 2.2) + nose * (0.6 if shut else 0.2)
 		var claw := knee + nose * 1.5 - side * s * (0.7 if shut else -0.3)
-		flight.draw_polyline(PackedVector2Array([on.call(root), on.call(knee), on.call(claw)]), Style.METAL, maxf(0.3 * k, 1.5))
+		ci.draw_polyline(PackedVector2Array([on.call(root), on.call(knee), on.call(claw)]), Style.METAL, maxf(0.3 * k, 1.5))
+
+
+## Das Seil vom Schiff zum Anker am Rand, durchhängend gestrichelt.
+func _draw_rope(f: Asteroid.Flight, on: Callable, k: float, ci: CanvasItem) -> void:
+	if not f.anchored:
+		return
+	var from: Vector2 = on.call(f.tip())
+	var to: Vector2 = on.call(f.hook())
+	if f.tip().distance_to(f.hook()) >= f.rope - 0.1:
+		ci.draw_line(from, to, Style.TEXT, 2.0)
+	else:
+		ci.draw_dashed_line(from, to, Style.DIM, 2.0, 6.0)
+	var into := f.rock.normal(f.mark).rotated(f.turn)
+	for s: float in [-1.0, 1.0]:
+		ci.draw_line(to, on.call(f.hook() + (into * 0.8 + into.orthogonal() * s) * 1.1), Style.METAL, maxf(0.3 * k, 2.0))
+	ci.draw_circle(to, maxf(0.35 * k, 3.0), Style.METAL)
+
+
+# --- Die Hälfte der zweiten Person am Anker -----------------------------------------------------
+
+func draw_role(id: String, ship: Ship, ci: CanvasItem, area: Rect2) -> bool:
+	var f := grab(ship)
+	if id != Asteroid.ROLE["id"] or f == null:
+		return false
+	var up := _rule(ship).view_up
+	var room := Rect2(area.position, area.size - Vector2(0, 66)).grow(-10.0)
+	# Schiff und Asteroid passen beide hinein
+	var gap := Vector2(f.x, f.y).rotated(PI / 2.0 - up)
+	var big := f.rock.radius * 1.15
+	var long := f.length * 0.5 + 3.0
+	var least := Vector2(minf(-big, gap.x - long), minf(-big, -gap.y - long))
+	var most := Vector2(maxf(big, gap.x + long), maxf(big, -gap.y + long))
+	var k := minf(22.0, minf(room.size.x / (most - least).x, room.size.y / (most - least).y))
+	var c := room.get_center() - (least + most) * 0.5 * k
+	var on := func(p: Vector2) -> Vector2: return c + (p.rotated(PI / 2.0 - up) * Vector2(1, -1)) * k
+	_draw_rock(f.rock, c, k, up - PI / 2.0 - f.turn, ci)
+	_draw_heavy(f.rock, c, k, up - PI / 2.0 - f.turn, ci)
+	var mid := Vector2(f.x, f.y)
+	var rot := -angle_difference(up, f.ang)
+	var pilot := 1 - int(view.player)
+	if ship.outcome != "crash":
+		Art.outline(ci, on.call(mid), rot, k, ship.segs, 0.0, Style.TEXT)
+		Art.rocket(ci, on.call(mid), rot, k, ship.segs, 0.0, 0.0, Style.PLAYERS[pilot])
+		_draw_clamps(f.tip(), f.ang, f.docked, on, k, ci)
+		_draw_rope(f, on, k, ci)
+		if not f.anchored and not f.docked:
+			_draw_throw(f, on, ci)
+		W.player_sign(ci, on.call(mid - Vector2.from_angle(f.ang) * (f.length * 0.5 + 2.0)), 7.0, pilot)
+	_draw_rope_state(ci, Rect2(area.position.x + 16.0, area.end.y - 58.0, area.size.x - 32.0, 52.0), f)
+	return true
+
+
+## Wohin der Anker fliegt und wie weit das Seil reicht. Grün heißt: Er trifft.
+func _draw_throw(f: Asteroid.Flight, on: Callable, ci: CanvasItem) -> void:
+	var there := f.target()
+	var way := Vector2.from_angle(f.ang + f.aim)
+	var goal := f.tip() + way * f.LINE
+	if there != INF:
+		goal = Vector2.from_angle(there + f.turn) * f.rock.edge(there)
+	var tone := Style.GOOD if there != INF else Style.TARGET
+	ci.draw_dashed_line(on.call(f.tip()), on.call(goal), tone, 2.0, 8.0)
+	ci.draw_arc(on.call(goal), 7.0, 0.0, TAU, 20, tone, 2.0)
+
+
+## Was die zweite Person gerade tun kann, dazu Abstand und Seil.
+func _draw_rope_state(ci: CanvasItem, box: Rect2, f: Asteroid.Flight) -> void:
+	W.field(ci, box, Style.GOOD if f.anchored else Color(1, 1, 1, 0.08), 2.0 if f.anchored else 1.0)
+	var gap := maxf(f.reading()["gap"], 0.0)
+	var words := "Der Anker sitzt. Hol das Seil ein"
+	if not f.anchored:
+		words = "Daneben. Das Seil kommt zurück" if f.reload > 0.0 else "Jetzt werfen!" if f.target() != INF else "Noch zu weit weg" if gap > f.LINE else "Ziel auf den Asteroiden"
+	W.text(ci, box.position + Vector2(12, 22), words, Style.MEDIUM, Style.GOOD if f.anchored or words == "Jetzt werfen!" else Style.TEXT)
+	W.text(ci, box.position + Vector2(12, 42), ("Seil %.1f m, bis zum Rand %.1f m" % [f.rope, gap]) if f.anchored else "Seil reicht %d m, bis zum Rand %.1f m" % [int(f.LINE), gap], Style.SMALL, Style.DIM)
 
 
 ## Schiff und Asteroid als ein Körper. Der Pfeil zeigt, wohin die Nase soll, grün, sobald sie dorthin zeigt.
@@ -363,6 +440,8 @@ func hint(ship: Ship, l: Dictionary) -> Array:
 		return super.hint(ship, l)
 	if ship.outcome != "":
 		return []
+	if f.anchored and not f.docked:
+		return ["", "Das Seil zieht dich mit der Drehung mit. Setz sanft auf"]
 	return ["", "Die Klammern halten. Vorwärts schiebt, rückwärts lässt los"] if f.docked else ["", "Zieh mit der Drehung mit und setz sanft auf"]
 
 
@@ -425,6 +504,11 @@ func event(ship: Ship, what: String) -> bool:
 				f.why = ""
 			view.sound("click")
 			Controls.rumble(view.player, 0.5, 0.7, 0.2)
+		"asteroid_anchor":
+			view.toast("Der Anker sitzt. Das Seil führt dich mit", 4.0, Messages.PARTNER)
+			view.sound("buy")
+		"asteroid_miss": view.toast("Der Anker ging daneben", 3.0, Messages.PARTNER)
+		"asteroid_free": view.toast("Der Anker ist gelöst", 3.0, Messages.PARTNER)
 		"asteroid_again": view.toast("Zu weit abgetrieben. Neuer Anflug.", 5.0, Messages.ANTWORT)
 		"asteroid_grabbed":
 			view.toast("Gegriffen! Die Klammern halten.", 6.0)
@@ -492,7 +576,7 @@ func bottom(ship: Ship) -> void:
 	var r := f.reading()
 	_checks([
 		["Tempo %.1f m/s" % maxf(r["closing"], 0.0), "höchstens %.1f" % f.TOUCH, r["closing"] <= f.TOUCH],
-		["Rutscht %.1f m/s" % absf(r["slide"]), "höchstens %.1f" % f.SLIDE, absf(r["slide"]) <= f.SLIDE],
+		["Rutscht %.1f m/s" % absf(r["slide"]), "höchstens %.1f" % f.slip(), absf(r["slide"]) <= f.slip()],
 		["Schief %d°" % roundi(absf(r["tilt"])), "höchstens %d" % int(f.LEAN), absf(r["tilt"]) <= f.LEAN]])
 
 
