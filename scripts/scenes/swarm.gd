@@ -23,6 +23,7 @@ const ARCS := 26                    # so viele Bögen aus Glut stehen rund um de
 const MIRRORS := [[0.012, 90.0, 5.0], [0.03, 150.0, 9.0], [0.07, 260.0, 16.0]]
 const GLINT := 130.0                # so breit ist in Pixeln der Streifen, in dem ein Spiegel aufleuchtet
 const OUTER := 3.2e7                # weiter draußen fliegen keine Spiegel mehr
+const HELP := {"sonne": [["sas", "Lagehilfe"], ["turn", "Drehen"], ["thr", "Schub"], ["payload", "Aussetzen"], ["zoom", "Zoom"]]}
 const LONG := 900.0                 # so weit reicht der Schatten nach oben, in Pixeln
 
 var _line := 0.0                    # Bildhöhe des Sonnenrands in der Mitte
@@ -35,6 +36,43 @@ func _rules(ship: Ship) -> Rules:
 
 func _here(ship: Ship) -> bool:
 	return _rules(ship).near(ship)
+
+
+# --- Aussetzen --------------------------------------------------------------------
+
+## Die Frachttaste öffnet hier die Klammern, solange etwas für den Schwarm an Bord ist.
+func input(ship: Ship) -> bool:
+	if not _here(ship) or Rules.cargo(ship) == "" or not view.pressed("payload"):
+		return false
+	var problem := _rules(ship).toggle(ship)
+	if problem != "":
+		view.toast(problem, 5.0)
+	view.sound("click")
+	return true
+
+
+func event(ship: Ship, what: String) -> bool:
+	match what:
+		"swarm_out":
+			var uid: String = ship.flags["swarm_out"]
+			if view.simulation:
+				view.toast("Ausgesetzt, %d km über der Sonne. (Übung, zählt nicht)" % int((ship.flags["swarm_dist"] - Bodies.radius(Bodies.SONNE)) / 1000.0), 7.0)
+			else:
+				view.toast(view.camp.team.projects["swarm"].release(view.camp, view.player, uid, ship.flags["swarm_dist"], ship.flags["swarm_whole"]), 8.0)
+			view.sound("win")
+		"swarm_burned":
+			view.toast("Alle Spiegel an Bord sind verbrannt", 7.0)
+			view.sound("boom")
+		_: return false
+	return true
+
+
+func phase(ship: Ship) -> String:
+	return "sonne" if _here(ship) and ship.radius() < Swarm.RELEASE_FAR and ship.outcome == "" and not flight.show_map else ""
+
+
+func help() -> Dictionary:
+	return HELP
 
 
 # --- Anzeige ----------------------------------------------------------------------
@@ -53,6 +91,7 @@ static func cover(ship: Ship) -> float:
 
 
 func bottom(ship: Ship) -> void:
+	_draw_release(ship)
 	if not _here(ship) or ship.radius() > Rules.hot_zone() or ship.outcome != "":
 		return
 	var part := cover(ship)
@@ -61,6 +100,20 @@ func bottom(ship: Ship) -> void:
 	W.text(hud.ci, r.position + Vector2(12, 18), "%s %d %%" % ["Schatten vom Schild" if ship.has_shield() else "Schatten vom Triebwerk", roundi(part * 100.0)], Style.SMALL, col)
 	W.text(hud.ci, r.position + Vector2(12, 18), "Sonne %d km" % int(ship.altitude() / 1000.0), Style.SMALL, Style.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 24.0)
 	W.bar(hud.ci, Rect2(r.position + Vector2(12, 27), Vector2(r.size.x - 24.0, 10)), part, col)
+
+
+## Was zum Aussetzen gerade fehlt. Das Zurückdrehen in den Schatten bleibt Sache der Spieler.
+func _draw_release(ship: Ship) -> void:
+	var rules := _rules(ship)
+	if ship.outcome != "" or ship.skip_left > 0.0 or rules.release_problem(ship) != "":
+		return
+	var key: String = view.labels()["payload"]
+	if not rules.clamps:
+		hud._prompt(key, "Aussetzen: %s" % Parts.part(Rules.cargo(ship))["name"], Style.SMALL, 30.0)
+	elif rules.held > 0.0:
+		hud._gauge("Nase stillhalten", rules.held / Rules.HOLD, Style.GOLD, true)
+	else:
+		hud._prompt(key, "Klammern offen: Nase in Flugrichtung, Schub aus", Style.SMALL, 30.0)
 
 
 # --- Bild -------------------------------------------------------------------------
