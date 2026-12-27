@@ -336,6 +336,9 @@ func launch_problem(player: int) -> String:
 		problem = team.projects["shipyard"].orbit_start_problem(self)
 		if problem == "" and p.modules_aboard().any(func(id: String) -> bool: return team.home(id) == team.projects["shipyard"]):
 			problem = "Module für die Raumwerft starten vom Boden"
+	for id in p.modules_aboard():
+		if problem == "":
+			problem = team.home(id).flight_problem(self)
 	if problem == "" and not is_waiting(player):
 		for id in p.stack:
 			if (team.items.has(id) or team.is_module(id)) and item_aloft(id) == 1 - player:

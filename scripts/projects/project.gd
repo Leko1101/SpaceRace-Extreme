@@ -196,6 +196,11 @@ func allowed() -> Array:
 	return order.filter(func(t: String) -> bool: return not types[t].has("only") or project.get("kind", "") == types[t]["only"])
 
 
+## Was dagegen spricht, ein fertiges Modul gerade jetzt zu seinem Bauplatz zu fliegen. Leerer Text heißt: nichts.
+func flight_problem(_c) -> String:
+	return ""
+
+
 # --- Anfliegen ---------------------------------------------------------------------
 
 ## Was außer Geld und Forschung dagegen spricht, dieses eingezeichnete Modul jetzt zu bauen, egal ob mit Geld oder aus Bauteilen.
