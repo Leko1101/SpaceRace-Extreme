@@ -1,5 +1,5 @@
 extends "res://scripts/projects/project.gd"
-## Sonnenschwarm: Spiegel um die Sonne, danach läuft eine Kette ohne Leute. Noch ausgeschaltet.
+## Sonnenschwarm: Spiegel um die Sonne, danach läuft eine Kette ohne Leute.
 ##
 ## Der Bauplatz ist der Raum um die Sonne, aufgeschnitten und flach hingelegt: Linker und rechter Rand sind Nachbarn, oben ist die
 ## Sonne. Jede Gruppe fliegt auf ihrer eigenen Bahn, deshalb muss nichts aneinander hängen, und nichts kann sich verdrehen.
@@ -13,7 +13,7 @@ extends "res://scripts/projects/project.gd"
 
 const Goods = preload("res://scripts/goods.gd")
 
-const PLAYABLE := false
+const PLAYABLE := true
 
 const STATION := Vector2i(3, 4)     # Feld der Sammelstation, ganz außen
 const MIRROR := "spiegel"
