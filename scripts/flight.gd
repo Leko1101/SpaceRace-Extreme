@@ -48,6 +48,8 @@ var map_body := 0                   # von diesem Körper aus galt map_focus im l
 var map_focus := Vector2.ZERO       # Mitte der Karte ohne map_pan
 var map_ship := Vector2.ZERO        # hier steht das eigene Schiff auf dem Schirm
 var map_names := {}                 # Körper -> Feld seines Namens im letzten Bild
+var map_marks := {}                 # Marke -> [Ort, Feld ihrer Beschriftung oder null, Text], für weite Ziele
+var map_taken: Array[Rect2] = []    # hier steht in diesem Bild schon etwas
 var map_slip := Vector2.ZERO        # springt die Mitte beim Wechsel des Körpers, gleitet sie um so viel nach
 var map_scale := 0.001
 var map_top := MAP_TOP              # Oberkante der Karte, weicht Meldungen aus
@@ -645,7 +647,11 @@ func _draw_map() -> void:
 	_draw_sats(c, s)
 	_draw_targets(c, s)
 	_path(ship.path_earth if ship.at_home() else ship.path_moon, c, s, view.color, true)
+	map_taken = [Rect2(mid + Vector2(ship.x - focus.x, focus.y - ship.y) * s - Vector2(14, 14), Vector2(28, 28))]
+	map_marks.clear()
 	_draw_window(c, s)
+	_draw_trip(c, s)
+	_draw_pass(c, s)
 	if not ship.encounter.is_empty():
 		var met := _met_body()
 		var ep := _map_at(Bodies.LIST[met]["parent"], c, s) + Vector2(ship.encounter[0], -ship.encounter[1]) * s
@@ -699,14 +705,15 @@ func _map_at(b: int, c: Vector2, s: float) -> Vector2:
 
 
 ## Der Körper, dessen Bereich die Bahn als nächstes erreicht. Der Ort in ship.encounter gilt von dem aus, um den er kreist. Das ist der
-## Körper des Schiffs oder, wenn die Bahn erst dort hinausführt, der nächsthöhere.
+## Körper des Schiffs oder, wenn die Bahn erst dort hinausführt, der nächsthöhere. Nach zwei Runden um die Sonne kann es auch wieder
+## der eigene sein.
 func _met_body() -> int:
 	var far := Vector2(view.ship.encounter[0], view.ship.encounter[1]).length()
 	var out: int = Bodies.MOND
 	var best := INF
 	for b in Bodies.LIST.size():
 		var miss := absf(Bodies.dist(b) - far)
-		if Bodies.LIST[b]["parent"] in [view.ship.body, Bodies.LIST[view.ship.body]["parent"]] and b != view.ship.body and miss < best:
+		if Bodies.LIST[b]["parent"] in [view.ship.body, Bodies.LIST[view.ship.body]["parent"]] and (b != view.ship.body or not view.ship.path_sun.is_empty()) and miss < best:
 			best = miss
 			out = b
 	return out
@@ -755,8 +762,6 @@ func _draw_names(c: Vector2, s: float, ship_at: Vector2) -> void:
 	var goal: int = Ship.TARGETS[view.ship.target].get("body", -1)
 	var order: Array = [Bodies.SONNE, Bodies.ERDE, Bodies.MARS, Bodies.ASTEROID, Bodies.MOND]
 	order.sort_custom(func(a: int, b: int) -> bool: return a == goal and b != goal)
-	var taken: Array[Rect2] = [Rect2(ship_at - Vector2(14, 14), Vector2(28, 28))]
-	var free := Rect2(4.0, map_top, size.x - 8.0, map_low - map_top)
 	for b: int in order:
 		if close and (b != view.ship.body or Bodies.radius(b) * s > 12.0):
 			continue                    # so nah erkennt man Erde und Mond am Bild
@@ -767,14 +772,22 @@ func _draw_names(c: Vector2, s: float, ship_at: Vector2) -> void:
 		if pos.distance_to(ship_at) < 14.0:
 			r = maxf(r, 16.0 + pos.distance_to(ship_at))
 		var name: String = Bodies.LIST[b]["name"]
-		var plate := Vector2(Widgets.text_width(name, Style.SMALL) + 12.0, 22.0)
-		for spot: Vector2 in [Vector2(r, -11.0), Vector2(-r - plate.x, -11.0), Vector2(-plate.x * 0.5, r), Vector2(-plate.x * 0.5, -r - 22.0)]:
-			var box := Rect2(pos + spot, plate)
-			if free.encloses(box) and not taken.any(func(t: Rect2) -> bool: return t.intersects(box)):
-				Widgets.plate(self, box.position, name, TARGET if b == goal else TEXT)
-				taken.append(box)
-				map_names[b] = box
-				break
+		var box = _label(pos, r, name, TARGET if b == goal else TEXT)
+		if box != null:
+			map_names[b] = box
+
+
+## Schreibt etwas neben einen Punkt der Karte, r Pixel weg, wo noch nichts steht. Zurück kommt das Feld, null ohne Platz.
+func _label(pos: Vector2, r: float, text: String, col: Color) -> Variant:
+	var plate := Vector2(Widgets.text_width(text, Style.SMALL) + 12.0, 22.0)
+	var free := Rect2(4.0, map_top, size.x - 8.0, map_low - map_top)
+	for spot: Vector2 in [Vector2(r, -11.0), Vector2(-r - plate.x, -11.0), Vector2(-plate.x * 0.5, r), Vector2(-plate.x * 0.5, -r - 22.0)]:
+		var box := Rect2(pos + spot, plate)
+		if free.encloses(box) and not map_taken.any(func(t: Rect2) -> bool: return t.intersects(box)):
+			Widgets.plate(self, box.position, text, col)
+			map_taken.append(box)
+			return box
+	return null
 
 
 ## Anflugziele mit ihrer Bahn, jedes um seinen Himmelskörper. c ist der Körper in der Mitte der Karte, dazu zählen auch die,
@@ -810,10 +823,82 @@ func _draw_window(c: Vector2, s: float) -> void:
 	var o := ship.orbit()
 	var r1: float = (o[0] + o[1]) * 0.5 + Bodies.radius(ship.body)
 	var a := atan2(ship.y, ship.x) - sqrt(Bodies.mu(ship.body) / (r1 * r1 * r1)) * window
+	if ship.leaving():
+		a = ship.nav_far["angle"]
 	var bp := c + Vector2(cos(a), -sin(a)) * r1 * s
 	draw_arc(bp, 7.0, 0, TAU, 24, CONTOUR, 6.5)
 	draw_arc(bp, 7.0, 0, TAU, 24, TEXT, 2.5)
-	Widgets.plate(self, bp + Vector2(12, -11), "hier zünden")
+	var text := "hier zünden" if window < 86400.0 else "hier zünden, in %d Stunden" % int(window / 3600.0)
+	map_taken.append(Widgets.plate(self, bp + Vector2(12, -11), text))
+
+
+## Der Weg zu einem anderen Himmelskörper, solange er noch vor einem liegt: von wo es wann losgeht und wo das Ziel dann steht.
+func _draw_trip(c: Vector2, s: float) -> void:
+	var ship: Ship = view.ship
+	if ship.computer_level() < 2 or not ship.leaving() or not _far_view(s):
+		return
+	var window := ship.window_time()
+	if window == INF:
+		return
+	var plan: Dictionary = ship.nav_far
+	var sun := _map_at(Bodies.SONNE, c, s)
+	var goal: int = Ship.TARGETS[ship.target]["body"]
+	var gate := _spot(ship.body, ship.now() + window)
+	var from: float = plan["away"]
+	var far: float = Ship.TARGETS[ship.target]["r"]
+	var ring := gate.length()
+	# Bis zum Rand läuft das Schiff noch mit seinem Körper mit
+	var along := fposmod(gate.angle() - from, TAU)
+	for i in range(1, int(along * ring * s / 9.0)):
+		var dir := gate.angle() - i * 9.0 / (ring * s)
+		draw_circle(sun + Vector2(cos(dir), -sin(dir)) * ring * s, 1.6, Color(TARGET, 0.7))
+	# Halbe Ellipse vom Rand des eigenen Bereichs zum Punkt gegenüber, im Uhrzeigersinn wie alles hier
+	var e := (far - ring) / (far + ring)
+	for i in 40:
+		var turn := PI * i / 40.0
+		var out := ring * (1.0 + e) / (1.0 + e * cos(turn))
+		var dir := from - turn
+		draw_circle(sun + Vector2(cos(dir), -sin(dir)) * out * s, 1.6, Color(TARGET, 0.7))
+	var there := Vector2.from_angle(from - PI) * far
+	if goal != Bodies.SONNE:
+		there = _spot(goal, plan["leave"] + plan["travel"])
+	var hours := int(window / 3600.0)
+	_mark("ankunft", sun + Vector2(there.x, -there.y) * s, "%s nach %d Stunden Flug" % [Ship.TARGETS[ship.target]["name"], int((plan["climb"] + plan["travel"]) / 3600.0)], TARGET)
+	_mark("abflug", sun + Vector2(gate.x, -gate.y) * s, "Abflug in %d Stunden" % hours if hours > 0 else "Abflug jetzt", TEXT)
+
+
+## Die vorausberechnete Bahn um die Sonne und wo sie dem Ziel am nächsten kommt.
+func _draw_pass(c: Vector2, s: float) -> void:
+	var ship: Ship = view.ship
+	if ship.grounded or not Ship.TARGETS[ship.target].has("body") or not _far_view(s):
+		return
+	var sun := _map_at(Bodies.SONNE, c, s)
+	_path(ship.path_sun, sun, s, view.color)
+	if ship.far_pass.is_empty() or not ship.encounter.is_empty() or ship.far_pass[3] < ship.now() + 1800.0:
+		return
+	var own := sun + Vector2(ship.far_pass[1].x, -ship.far_pass[1].y) * s
+	var goal := sun + Vector2(ship.far_pass[2].x, -ship.far_pass[2].y) * s
+	draw_line(own, goal, CONTOUR, 4.0)
+	draw_line(own, goal, TARGET, 1.5)
+	draw_circle(own, 4.0, view.color)
+	_mark("naechster", goal, "%s: am nächsten %s" % [Ship.TARGETS[ship.target]["name"], view.dist(ship.far_pass[0])], TARGET)
+
+
+## Zeigt die Karte so viel, dass Wege um die Sonne zu erkennen sind?
+func _far_view(s: float) -> bool:
+	return view.ship.body == Bodies.SONNE or minf(size.x, map_low - map_top) * 0.5 / s > Bodies.soi(Bodies.ERDE) * 1.5
+
+
+## Ort eines Himmelskörpers zu einer Weltzeit, von dem aus, um den er kreist.
+func _spot(b: int, when: float) -> Vector2:
+	var st := Ship.body_state(b, when)
+	return Vector2(st[0], st[1])
+
+
+func _mark(id: String, pos: Vector2, text: String, col: Color) -> void:
+	draw_arc(pos, 7.0, 0, TAU, 24, CONTOUR, 5.0)
+	draw_arc(pos, 7.0, 0, TAU, 24, col, 2.0)
+	map_marks[id] = [pos, _label(pos, 13.0, text, col), text]
 
 
 ## Satelliten des Teams, jeder an seinem Ort zur Weltzeit dieses Fluges und in der Farbe dessen, der ihn ausgesetzt hat.

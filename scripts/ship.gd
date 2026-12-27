@@ -155,6 +155,8 @@ var nav_idle := 0                   # so viele Vorhersagen lang ohne Schub im la
 var path_earth := PackedVector2Array()
 var path_moon := PackedVector2Array()  # von der Erde aus: die Bahn nach dem Eintritt. Sonst die Bahn um den eigenen Körper
 var path_next := PackedVector2Array()  # nicht von der Erde aus: die Bahn nach dem Eintritt in den nächsten Bereich
+var path_sun := PackedVector2Array()      # hinter dem Rand des eigenen Bereichs weiter um die Sonne, nur auf dem Weg zu einem Himmelskörper
+var far_pass := []                  # engste Stelle zwischen Bahn und Zielkörper um die Sonne: [Abstand, Ort des Schiffs, Ort des Ziels, Zeitpunkt]
 var encounter: Array = []           # Ort des nächsten Körpers beim Eintritt [x, y]
 var path_impact := false
 var path_moon_pe := INF             # tiefster Punkt über dem letzten Körper der Vorhersage, außer an der Erde
@@ -1407,6 +1409,8 @@ func predict() -> void:
 	path_earth = PackedVector2Array()
 	path_moon = PackedVector2Array()
 	path_next = PackedVector2Array()
+	path_sun = PackedVector2Array()
+	far_pass = []
 	encounter = []
 	path_impact = false
 	path_moon_pe = INF
@@ -1477,7 +1481,15 @@ func predict() -> void:
 			_track_target(px, py, ux, uy, time, dt)
 		if not beyond:
 			_mark_path(px, py)
+		elif encounter.is_empty():
+			path_sun.append(Vector2(px, py))
+		if b == Bodies.SONNE and encounter.is_empty():
+			_track_body(px, py, epoch + time)
 		if leaving() and b == body and r > Bodies.soi(b) * Transfer.EDGE:
+			if not encounter.is_empty():
+				# Heimgekommen und wieder hinaus: So weit rechnet die Vorhersage nicht.
+				_add_closest()
+				return
 			event_list.append([_area(b) + " verlassen", time + 2.0])
 			beyond = true
 			var off := body_state(b, epoch + time)
@@ -1568,6 +1580,17 @@ func _track_target(px: float, py: float, ux: float, uy: float, time: float, dt: 
 		closest_dist = d
 		closest_speed = sqrt(v2)
 		closest_time = time - back
+
+
+## Wie nah die Bahn dem Himmelskörper kommt, der das Ziel ist. Für die Karte genügt der nächste Rechenschritt.
+func _track_body(px: float, py: float, when: float) -> void:
+	var goal: int = TARGETS[target].get("body", Bodies.SONNE)
+	if goal == Bodies.SONNE:
+		return
+	var there := body_state(goal, when)
+	var d := Vector2(px - there[0], py - there[1]).length()
+	if far_pass.is_empty() or d < far_pass[0]:
+		far_pass = [d, Vector2(px, py), Vector2(there[0], there[1]), when]
 
 
 func _add_closest() -> void:
