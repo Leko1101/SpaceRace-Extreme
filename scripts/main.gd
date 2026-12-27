@@ -33,6 +33,7 @@ var draft: Draft
 var volume := 100
 var state := "titel"                # titel, spiel, bericht, auswahl, ende, bilanz, pause
 var paused_state := "spiel"         # wohin es nach der Pause zurückgeht
+var parked := false                 # wartet hinter dem Titelbild eine Runde aus der Pause? Siehe to_title()
 var wait := 0.0
 var has_save := false
 var too_new := false               # der automatische Stand stammt aus einer neueren Version und bleibt liegen
@@ -226,9 +227,26 @@ func resume() -> void:
 		_start()
 
 
+## Weiterspielen auf dem Titelbild. Wer aus der Pause dorthin kam, macht genau da weiter, auch mitten im Flug.
 func continue_game() -> void:
+	if parked:
+		parked = false
+		resume()
+		return
 	_close_menu()
 	_start()
+
+
+## Aus der Pause auf das Titelbild. Die Runde ist gespeichert und bleibt daneben stehen, bis jemand etwas anderes anfängt.
+func to_title() -> void:
+	if not write_save(SAVE_PATH):
+		menu.message = "Speichern hat nicht geklappt!"
+		return
+	has_save = true
+	parked = true
+	state = "titel"
+	Telemetry.note("title", -1, {"from": paused_state})
+	menu.open("titel")
 
 
 func start_new() -> void:
@@ -353,6 +371,7 @@ func new_game() -> void:
 
 ## Setzt eine Kampagne ein, ohne Daten eine neue.
 func _use(data: Dictionary) -> void:
+	parked = false
 	play_time = float(data.get("time", 0.0))
 	camp = Campaign.new()
 	if data.has("campaign"):

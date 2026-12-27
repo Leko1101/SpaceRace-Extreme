@@ -1,6 +1,6 @@
 # Die Flugschule
 
-Für alle, die das Spiel noch nie gespielt haben. Ihr findet sie auf dem Titelbild. Sie dauert etwa 15 Minuten, allein oder zu zweit.
+Für alle, die das Spiel noch nie gespielt haben. Ihr findet sie auf dem Titelbild. Aus einer laufenden Runde kommt ihr mit **Menü und Pause** und dann **Zum Titelbild** dorthin, danach geht es mit **Weiterspielen** in eurer Runde weiter. Sie dauert etwa 15 Minuten, allein oder zu zweit.
 
 Oben steht immer, was als Nächstes zu tun ist, und mit welcher Taste. Es geht erst weiter, wenn ihr es getan habt. In der Werkstatt zeigt ein goldener Rahmen, wohin ihr müsst, im Flug ein goldener Zeiger, wie weit ihr die Rakete neigen sollt.
 
