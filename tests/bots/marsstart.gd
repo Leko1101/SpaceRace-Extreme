@@ -22,10 +22,12 @@ func steer(s, goal: float) -> void:
 	var miss := angle_difference(goal, s.ang); s.turn_input = clampf(miss * 3.0, -1.0, 1.0) if absf(miss) > 0.02 else 0.0
 
 ## Vom Landeplatz in eine sichere Umlaufbahn, nur nach den Ansagen. side -1 = falsch herum. Hört früher auf, sobald ready gilt.
-func climb(s, side := 1.0, ready := func(_s) -> bool: return false) -> Array:
-	var told: Array = []; s.throttle = 1.0; s.sas = 0
+## late: So viele Bilder später hört der Bot auf eine Ansage.
+func climb(s, side := 1.0, ready := func(_s) -> bool: return false, late := 0) -> Array:
+	var told: Array = []; var heard: Array = []; s.throttle = 1.0; s.sas = 0
 	for n in 60 * 1200:
 		var plan: Array = s.nav_plan(); var what: String = plan[0] if not plan.is_empty() else ""
+		if late > 0: heard.append(what); what = heard[0]; if heard.size() > late: heard.pop_front()
 		if ready.call(s): return told
 		if s.outcome != "" or s.orbit()[1] >= s.challenges["mars"].STEADY and not "m/s in Flugrichtung" in what: break
 		if what != "" and (told.is_empty() or told[-1].left(9) != what.left(9)): told.append(what)
@@ -52,6 +54,18 @@ func t_mars_heimflug() -> void:
 		var far := Fern.new(); far.camp = camp
 		far.go(s, "erde"); far.ride(s, Bodies.ERDE); far.home(s); bad.append_array(far.bad)
 	verdict("MARS HEIMFLUG")
+
+## Wer 3 Sekunden zu spät reagiert, kommt in eine schiefe Bahn. Der Rechner sagt weiter an, bis es ein Startfenster gibt.
+func t_mars_spaet() -> void:
+	var lopsided := 0
+	for late in [120, 180, 240]:
+		var s := parked(ROCKET); climb(s, 1.0, func(_s) -> bool: return false, late); say(s, "%d Bilder später, schief %.2f" % [late, s.orbit()[2]]); if s.orbit()[2] > 0.14: lopsided += 1
+		check(s.outcome == "" and s.orbit()[1] >= 15000.0, "Keine sichere Bahn: %s" % s.outcome); if s.outcome != "": continue
+		s.predict(); var plan: Array = s.nav_plan(); check(not plan.is_empty(), "Der Rechner schweigt in einer schiefen Bahn")
+		if s.orbit()[2] > 0.14: check("höchsten Punkt" in plan[0] or plan[0].begins_with("JETZT"), "Niemand sagt, wie die Bahn rund wird: %s" % [plan])
+		for i in 3: if s.orbit()[2] > 0.14: climb(s)
+		s.predict(); plan = s.nav_plan(); say(s, "rund, schief %.2f" % s.orbit()[2]); check(s.orbit()[2] < 0.15 and not plan.is_empty() and plan[0].begins_with("Startfenster Erde"), "Kein Startfenster: %s" % [plan])
+	check(lopsided > 0, "Keine Bahn wurde schief, der Test prüft nichts"); verdict("MARS SPÄT")
 
 ## Ohne offene Stadt und zu weit weg gibt es nichts zu tanken. Wer mehr hat, dem nimmt sie nichts weg.
 func t_mars_tanken() -> void:

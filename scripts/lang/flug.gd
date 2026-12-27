@@ -113,6 +113,7 @@ const TEXTS := {
 	"%d km über der Sonne": ["%d km above the Sun", "a %d km del Sol"],
 	"%d km über der Sonne, %d %% heil": ["%d km above the Sun, %d%% intact", "a %d km del Sol, %d %% intactos"],
 	"Im Schatten abkühlen": ["Cool down in the shade", "Enfriaos a la sombra"],
+	"Nur aus einer runden Bahn gibt es ein Startfenster.": ["Only a round orbit gets a launch window.", "Solo una órbita redonda tiene ventana de lanzamiento."],
 	"Haltet das Heck zur Sonne, bis die Hitze sinkt.": ["Keep the tail to the Sun until the heat drops.", "Mantened la cola hacia el Sol hasta que baje el calor."],
 	"Im Schatten eures Hitzeschilds": ["In the shade of your heat shield", "A la sombra de vuestro escudo térmico"],
 	"Im Schatten des Triebwerks": ["In the shade of the engine", "A la sombra del motor"],

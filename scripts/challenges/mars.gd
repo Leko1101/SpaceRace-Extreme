@@ -34,6 +34,7 @@ var stop := {}                      # so geht es weiter, wenn das Triebwerk ab j
 var corridor: Array = []            # [unten, oben]: Hier darf der tiefste Punkt liegen, in Metern. [] wird noch gerechnet, [0, 0] = es gibt keinen
 var burn: Array = []                # nächster Abstieg zur Stadt: [Sekunden, m/s] oder []
 var climbed := false                # beim Start von der Stadt reicht die Bahn schon hoch genug
+var uneven := false                 # die Bahn um den Mars ist zu schief für ein Startfenster
 var _scan: Array = []               # schon abgesuchte Höhen: [Höhe, Ausgang]
 var _for := Vector2.ZERO            # dafür gilt der Korridor: Energie der Bahn und Masse
 
@@ -348,6 +349,8 @@ func _plan_home(s) -> Array:
 		# Wer schon dabei ist, macht die Bahn gleich rund. Von dort trifft das Startfenster am genauesten
 		if low < STEADY or up[2] and s.thrust_now > 0.0 and _raise_dv(s, high) > 5.0:
 			return up
+	if low >= STEADY and high < ROOF and _lopsided(s):
+		return _plan_round(s, high)
 	if low >= STEADY or high >= ROOF:
 		return ["Heim zur Erde", "Stellt das Ziel auf Erde, dann sagt der Rechner das Startfenster an.", false] if s.target == "mars" else []
 	if s.vertical_speed() < 0.0 and s.thrust_now <= 0.0:
@@ -358,6 +361,20 @@ func _plan_home(s) -> Array:
 		return ["Falsche Seite: nach rechts neigen", "Nur rechtsherum gibt es ein Startfenster zur Erde.", true]
 	var lean := roundi(lean_at(s.altitude()) / 5.0) * 5
 	return ["Senkrecht aufsteigen" if lean == 0 else "%d° nach rechts neigen" % lean, info, false]
+
+
+## Ist die Bahn so schief, dass der Transferrechner kein Startfenster nennt (Grenze 0,15 in _far_window)? Wer schon dabei ist, macht sie fast ganz rund.
+func _lopsided(s) -> bool:
+	uneven = s.orbit()[2] > (0.06 if uneven and s.thrust_now > 0.0 else 0.14)
+	return uneven
+
+
+## Sicher, aber schief: am höchsten Punkt so viel Schub, bis der tiefste genauso hoch liegt.
+func _plan_round(s, high: float) -> Array:
+	var top := Bodies.radius(MARS) + high
+	var dv := maxf(1.0, sqrt(Bodies.mu(MARS) / top) - absf(s.x * s.vy - s.y * s.vx) / top)
+	var near: bool = s.radius() > top * (0.95 if s.thrust_now > 0.0 else 0.985)
+	return ["JETZT %d m/s in Flugrichtung" % int(dv) if near else "Am höchsten Punkt %d m/s in Flugrichtung" % int(dv), "Nur aus einer runden Bahn gibt es ein Startfenster.", near]
 
 
 ## So weit soll sich die Rakete beim Start von der Stadt in dieser Höhe nach rechts neigen, in Grad.
