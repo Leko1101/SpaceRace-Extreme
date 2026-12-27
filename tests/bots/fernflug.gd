@@ -50,7 +50,7 @@ func home(s) -> void:
 		s.ang = atan2(s.vy, s.vx) + (PI / 2 if _miss(s, PI / 2) < _miss(s, -PI / 2) else -PI / 2)
 		s._step(D)
 	off(s); say(s, "auf Heimkurs"); print("  ", skip(s, "Atmos"))
-	# So schnell verglüht das Schiff. Bremsen, bis die Vorhersage unter der Warnung liegt.
+	# So schnell würde das Schiff verglühen: bremsen, bis die Vorhersage unter der Warnung liegt.
 	var tank: float = s.delta_v()
 	s.predict()
 	while s.heat_forecast > 0.6 and s.delta_v() > 0.0: burn(s, atan2(-s.vy, -s.vx)); s.predict()

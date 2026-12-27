@@ -961,7 +961,7 @@ func update(real_dt: float) -> void:
 	var max_step := 1.0 / 60.0
 	if coasting:
 		var r := radius()
-		max_step = clampf(0.004 * sqrt(r * r * r / MU[body]), 0.25, 8.0 if body != Bodies.SONNE else 40.0)      # 59 Tage sollen nicht ruckeln
+		max_step = clampf(0.004 * sqrt(r * r * r / MU[body]), 0.25, 40.0 if body == Bodies.SONNE and TARGETS[target].has("body") else 8.0)      # 59 Tage zum Mars sollen nicht ruckeln
 	var n := maxi(1, ceili(total / max_step - 0.001))
 	var dt := total / n
 	for i in n:
