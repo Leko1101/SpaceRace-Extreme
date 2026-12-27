@@ -56,13 +56,13 @@ const INFO := {
 	"schirm": "Bremst dich in der Erdatmosphäre. Öffnet unter 250 m/s.",
 	"messgeraet": "Misst unterwegs automatisch: bringt Wissen und erfüllt Messaufträge.",
 	"satellit": "Im stabilen Orbit aussetzen: bringt jede Woche Geld. Drei auf ähnlicher Höhe bilden ein Netz.",
-	"fracht": "Zur Raumstation bringen (unter 2 km und 15 m/s). Jede Lieferung macht euer nächstes Modul halb so teuer.",
+	"fracht": "Zur Station (bis 2 km, höchstens 15 m/s): Euer nächstes Modul kostet dann nur die Hälfte.",
 	"modul": "Bringt es zur Station: unter 2 km und 15 m/s heran, dann von Hand an seinen Platz andocken.",
 }
 ## Andere Texte, sobald es die Mondbasis gibt.
 const MOON_INFO := {
-	"fracht": "Zur Raumstation bringen (unter 2 km und 15 m/s). Jede Lieferung bringt 2 Bauteile, daraus entstehen Module ohne Flug.",
-	"modul": "Zur Station: unter 2 km und 15 m/s heran, dann von Hand andocken. Zur Mondbasis: nah am Landeplatz aufsetzen.",
+	"fracht": "Zur Station (bis 2 km, höchstens 15 m/s): 2 Bauteile, daraus entstehen Module ohne Flug.",
+	"modul": "Station: bis 2 km, höchstens 15 m/s, dann von Hand andocken. Mond: nah am Landeplatz aufsetzen.",
 }
 
 const PALETTE := [

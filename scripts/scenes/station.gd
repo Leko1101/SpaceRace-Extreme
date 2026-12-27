@@ -174,7 +174,7 @@ func draw_ship(ship: Ship, cam: Array) -> void:
 	var body := on.call(mid - nose * Station.CELL * 0.5) as Vector2
 	Art.outline(flight, body, rot, s, segs, 0.0, Style.DIM)
 	Art.rocket(flight, body, rot, s, segs, 0.0, 0.0, view.color)
-	_draw_jets(ship, on, s)
+	_draw_jets(ship, d, Station.CELL, on, s)
 	# Das Modul liegt so, wie es nachher an der Station sitzt
 	var m := home().find(d.uid)
 	if not m.is_empty():
@@ -210,11 +210,10 @@ static func best_line(d: Ship.Docking) -> Array:
 	return points
 
 
-## Kleine Gasstöße auf der Gegenseite der Schubrichtung.
-func _draw_jets(ship: Ship, on: Callable, s: float) -> void:
+## Kleine Gasstöße auf der Gegenseite der Schubrichtung. cargo ist die Länge der Last auf der Nase, dort sitzen keine Düsen.
+func _draw_jets(ship: Ship, d: Ship.Docking, cargo: float, on: Callable, _s: float) -> void:
 	if ship.outcome != "":
 		return
-	var d: Ship.Docking = ship.docking
 	var nose := Vector2.from_angle(d.ang)
 	var right := nose.orthogonal()
 	var mid := Vector2(d.x, d.y)
@@ -222,11 +221,11 @@ func _draw_jets(ship: Ship, on: Callable, s: float) -> void:
 	var f := ship.throttle_input
 	var q := ship.turn_input
 	if absf(f) > 0.1:
-		var back := mid - nose * d.length * 0.5 if f > 0.0 else mid + nose * (d.length * 0.5 - Station.CELL)
+		var back := mid - nose * d.length * 0.5 if f > 0.0 else mid + nose * (d.length * 0.5 - cargo)
 		for k in [-1.0, 1.0]:
 			jets.append([back + right * k * 1.1, -nose * signf(f)])
 	if absf(q) > 0.1:
-		var a := mid + nose * (d.length * 0.5 - Station.CELL)
+		var a := mid + nose * (d.length * 0.5 - cargo)
 		var b := mid - nose * d.length * 0.5
 		jets.append([a - right * signf(q) * 1.1, -right * signf(q)])
 		jets.append([b - right * signf(q) * 1.1, -right * signf(q)] if ship.strafe else [b + right * signf(q) * 1.1, right * signf(q)])
@@ -244,15 +243,20 @@ func strip(ship: Ship, x0: float, col: float) -> bool:
 	if not docks(ship):
 		return false
 	var d := ship.docking
+	_values(d, d.reading()["far"], words()["dreht"] % absf(rad_to_deg(d.spin)) if d.spin != 0.0 else words()["still"], x0, col)
+	return true
+
+
+## Die drei Werte für einen Anflug, turning steht klein unter dem Tempo. Bis limit ist es grün.
+func _values(d: Ship.Docking, far: float, turning: String, x0: float, col: float, limit := Ship.Docking.SPEED) -> void:
 	var r := d.reading()
-	hud._value(x0, "Abstand", "%.1f m" % r["far"])
+	hud._value(x0, "Abstand", "%.1f m" % far)
 	W.text(hud.ci, Vector2(x0, 67), "%s %.1f m/s" % ["näher mit" if r["closing"] >= 0.0 else "weg mit", absf(r["closing"])], Style.SMALL, Style.DIM)
-	hud._value(x0 + col, "Tempo", "%.1f m/s" % r["speed"], Style.GOOD if r["speed"] <= Ship.Docking.SPEED else (Style.BAD if r["speed"] > Ship.Docking.CRASH else Style.TEXT))
-	W.text(hud.ci, Vector2(x0 + col, 67), words()["dreht"] % absf(rad_to_deg(d.spin)) if d.spin != 0.0 else words()["still"], Style.SMALL, Style.DIM)
+	hud._value(x0 + col, "Tempo", "%.1f m/s" % r["speed"], Style.GOOD if r["speed"] <= limit else (Style.BAD if r["speed"] > Ship.Docking.CRASH else Style.TEXT))
+	W.text(hud.ci, Vector2(x0 + col, 67), turning, Style.SMALL, Style.DIM)
 	var gas := d.gas / Ship.Docking.GAS
 	hud._value(x0 + 2.0 * col, "Schubgas", "%d %%" % ceili(gas * 100.0) if gas > 0.0 else "Reserve", Style.TEXT if gas > 0.2 else Style.BAD)
 	W.bar(hud.ci, Rect2(x0 + 2.0 * col, 58, col, 10), gas, Style.GOOD if gas > 0.2 else Style.BAD)
-	return true
 
 
 ## Die drei Bedingungen fürs Andocken, jede mit Haken, sobald sie stimmt.
@@ -261,10 +265,14 @@ func bottom(ship: Ship) -> void:
 		return
 	var d := ship.docking
 	var r := d.reading()
-	var list := [
+	_checks([
 		["Versatz %.1f m" % absf(r["off"]), "höchstens %.1f" % 1.0, absf(r["off"]) <= 1.0],
 		["Tempo %.1f m/s" % r["speed"], "höchstens %.1f" % Ship.Docking.SPEED, r["speed"] <= Ship.Docking.SPEED],
-		["Schief %d°" % roundi(absf(r["tilt"])), "höchstens %d" % int(Ship.Docking.ANGLE), absf(r["tilt"]) <= Ship.Docking.ANGLE]]
+		["Schief %d°" % roundi(absf(r["tilt"])), "höchstens %d" % int(Ship.Docking.ANGLE), absf(r["tilt"]) <= Ship.Docking.ANGLE]])
+
+
+## Drei Bedingungen nebeneinander: [Wert, Grenze, erfüllt]
+func _checks(list: Array) -> void:
 	var all: bool = list.all(func(k: Array) -> bool: return k[2])
 	var box: Rect2 = hud._row(52.0, minf(480.0, flight.size.x - 2.0 * Style.GAP), Style.GOOD if all else Color(1, 1, 1, 0.08), 2.0 if all else 1.0)
 	for i in 3:
