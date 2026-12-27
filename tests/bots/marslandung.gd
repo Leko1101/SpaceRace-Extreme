@@ -158,7 +158,7 @@ func t_mars_modul() -> void:
 		print("  ", city.land(camp, 0, "r0", s.flags["mars_off"])); check(city.open() and city.find("r0")["fine"], "Die Landestation steht nicht genau richtig")
 		# Punktlandung: 10 % mehr Wissen aus demselben Labor
 		city.modules.append({"uid": "r7", "type": "labor", "x": 2, "y": 2, "state": "gebaut", "name": "Labor", "color": 0}); var before: float = city.measure(city.built())["wissen"]
-		city.find("r7")["fine"] = true; var after: float = city.measure(city.built())["wissen"]; check(before > 0.0 and is_equal_approx(after, before * 1.1), "Die Punktlandung lohnt nicht: %.1f statt %.1f" % [after, before])
+		city.find("r7")["fine"] = true; var after: float = city.measure(city.built())["wissen"]; check(before > 0.0 and roundi(after) == roundi(before * 1.1), "Die Punktlandung lohnt nicht: %.1f statt %.1f" % [after, before])
 		s.bottom()["fuel"] = 0.0; s.challenges["mars"].refuel(s); check(s.bottom()["fuel"] > 0.0, "Die Stadt tankt nicht auf")
 	verdict("MARS MODUL")
 

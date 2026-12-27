@@ -274,6 +274,8 @@ func land(c, player: int, uid: String, off: float) -> String:
 	c.fix(uid)
 	c.check_project(player, self)
 	check_dilemma(c)
+	if how == 3 and (types[m["type"]].has("wissen") or types[m["type"]].has("geld")):
+		return "Punktlandung! %s arbeitet dafür 10 %% besser." % m["name"]
 	return "Punktlandung! %s steht genau richtig." % m["name"] if how == 3 else "%s steht." % m["name"]
 
 

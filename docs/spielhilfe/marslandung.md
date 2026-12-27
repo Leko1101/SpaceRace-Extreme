@@ -38,7 +38,7 @@ Der Landeplatz liegt rechts neben der Stadt. Wer auf die Stadt stürzt, verliert
 
 | Abstand | Was passiert |
 |---|---|
-| bis 25 m | Punktlandung: Das Modul arbeitet für immer 10 % besser |
+| bis 25 m | Punktlandung: Bringt das Modul Geld oder Wissen, dann für immer 10 % mehr |
 | bis 400 m | Das Modul steht sofort |
 | bis 5 km | Der Rover holt es bis zum Wochenende |
 | weiter weg | Zu weit für den Rover, das Modul wartet wieder in der Werkstatt |
