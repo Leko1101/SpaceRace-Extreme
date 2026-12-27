@@ -300,6 +300,7 @@ const TEXTS := {
 	"Raumwerft": ["Space shipyard", "Astillero"],
 	"Ein Asteroid mit seltenem Erz kommt der Erde sehr nahe. Am Montag entscheidet ihr, was ihr tut.": ["An asteroid with rare ore is coming very close to Earth. On Monday you decide what to do.", "Un asteroide con mineral raro pasa muy cerca de la Tierra. El lunes decidís qué hacer."],
 	"Die Leitstelle bleibt, wo sie ist": ["The control centre stays where it is", "El centro de control se queda donde está"],
+	"Dazu genug Strom und %d freie Felder im Baudock.": ["And enough power and %d free fields in the building dock.", "Y energía suficiente y %d casillas libres en el dique."],
 	"Steht im Baudock: Ein Rumpf braucht %d freie Felder am Stück": ["In the building dock: a hull needs %d free fields in a row", "Está en el dique: un casco necesita %d casillas libres seguidas"],
 	"%s gefangen": ["%s caught", "%s: capturado"],
 	"%s hängt an der Werft: Erz für die Schmelze": ["%s is at the shipyard: ore for the smelter", "%s ya está en el astillero: mineral para la fundición"],
