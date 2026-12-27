@@ -49,6 +49,11 @@ func warmth(_s) -> float:
 	return 0.0
 
 
+## Darf man hier gerade vorspulen? Beim Vorspulen dreht sich das Schiff sofort in die Lage, die in s.sas steht.
+func may_skip(_s) -> bool:
+	return true
+
+
 ## Nach jedem Schritt im freien Flug. Darf s.outcome setzen und so den Flug entscheiden.
 func check(_s, _dt: float) -> void:
 	pass

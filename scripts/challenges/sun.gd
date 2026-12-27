@@ -39,7 +39,11 @@ func begin(s, view) -> void:
 
 ## So viel Sonne trifft das Schiff in dieser Lage: 1 = alles, sonst was Schild oder Heck noch durchlassen.
 static func lit(s) -> float:
-	var off := absf(angle_difference(s.ang, s.up_angle()))
+	return lit_at(s, s.ang)
+
+
+static func lit_at(s, ang: float) -> float:
+	var off := absf(angle_difference(ang, s.up_angle()))
 	return lerpf(shade(s), 1.0, smoothstep(FULL_SHADE, NO_SHADE, off))
 
 
@@ -87,6 +91,18 @@ func warmth(s) -> float:
 	var before: float = s.heat * exp(s.HEAT_COOL * _dt)
 	var after := lerpf(goal(s.radius(), lit(s)), before, exp(-PACE * _dt))
 	return (after - s.heat) / _dt
+
+
+## In voller Sonne nur, wo sie harmlos ist: Ein einziger Schritt beim Vorspulen dauert hier länger, als das Schiff es aushielte.
+func may_skip(s) -> bool:
+	if not near(s) or s.radius() >= hot_zone():
+		return true
+	var ang: float = s.ang
+	match s.sas:
+		1: ang = atan2(s.vy, s.vx)
+		2: ang = atan2(-s.vy, -s.vx)
+		3: ang = s.up_angle()
+	return goal(s.radius(), lit_at(s, ang)) < SCORCH
 
 
 func check(s, dt: float) -> void:

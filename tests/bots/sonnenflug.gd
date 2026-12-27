@@ -83,7 +83,15 @@ func t_sonnenflug_leichtsinn() -> void:
 	s.sas = 3; wait(s, 60 * 60); say(s, "gerade noch zurück"); check(s.outcome == "" and sun.whole < 1.0 and sun.whole > 0.2 and s.heat < Sun.SCORCH, "Zurückdrehen hilft nicht: %.2f" % sun.whole)
 	# Mit eingefrorener Lage vorspulen
 	s = arrive(SHIELDED, 8.0e6); s.sas = 0; n = 0; skip(s, "Heiße"); s.skip_to_event(); while s.skip_left > 0.0: s.update(D)
-	print("  vorgespult ohne Lage: Hitze %.2f, %d km, %s" % [s.heat, s.radius() / 1000.0, s.outcome]); check(s.outcome == "" and s.radius() > 8.1e6 and s.heat >= Sun.SCORCH, "Vorspulen hält nicht an, bevor es zu spät ist")
+	print("  vorgespult ohne Lage: Hitze %.2f, %d km, %s" % [s.heat, s.radius() / 1000.0, s.outcome]); check(s.outcome == "" and s.radius() > 1.5e7 and s.heat < 0.8 and not s.can_warp(), "Vorspulen hält nicht an, bevor es zu spät ist")
+	# In voller Sonne geht weder Vorspulen noch Zeitraffer, im Schatten beides
+	for low: float in [8.0e6, 1.2e7]:
+		for mode in [1, 2, 0]:
+			s = arrive(SHIELDED, low); s.sas = 3; skip(s, "Periapsis"); s.sas = mode; if mode == 0: s.ang = s.up_angle() + 1.5
+			var hot: float = s.heat; check(not s.skip_to_event(), "Vorspulen in voller Sonne, Lage %d" % mode); s.hold_warp = true; s.update(D); s.hold_warp = false
+			check(s.outcome == "" and s.heat < hot + 0.05, "Ein Bild Zeitraffer bei %d km, Lage %d: Hitze %.2f nach %.2f" % [low / 1000.0, mode, s.heat, hot])
+		s = arrive(SHIELDED, low); s.sas = 3; skip(s, "Periapsis"); s.heat = 0.6; s.hold_warp = true; for i in 40: s.update(D)
+		s.hold_warp = false; print("  Zeitraffer im Schatten bei %d km: Hitze 0.60 auf %.2f" % [low / 1000.0, s.heat]); check(s.heat < 0.35, "Abkühlen im Zeitraffer geht nicht: %.2f" % s.heat)
 	# Ohne Hitzeschild
 	s = arrive(BARE, 8.0e6); s.sas = 3; s.predict(); say(s, "ohne Schild, zu nah"); check("Zu nah" in s.nav_plan()[0], "Keine Warnung: %s" % [s.nav_plan()]); skip(s, "Periapsis"); wait(s, 60 * 60); check(s.challenges["sun"].whole < 1.0 or s.outcome != "", "Ohne Schild ganz nah und nichts passiert")
 	s = arrive(BARE, 1.05e7); s.sas = 3; skip(s, "Periapsis"); wait(s, 600); say(s, "ohne Schild, weiter weg"); check(s.outcome == "" and s.challenges["sun"].whole == 1.0, "Auch weiter weg zu heiß")

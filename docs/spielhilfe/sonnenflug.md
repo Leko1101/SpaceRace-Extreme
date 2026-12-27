@@ -20,7 +20,9 @@ Dreht ihr euch weg, steigt die Hitze. Genau das müsst ihr aber, wenn ihr bremse
 1. Nehmt einen Hitzeschild mit. Ohne ihn wird es unter 5600 km selbst im Schatten zu heiß.
 2. Legt den tiefsten Punkt der Bahn weit draußen fest. Dort kostet es wenig, und ihr habt alle Zeit.
 3. Spult bis zur **Heißen Zone** vor. Stellt dort die Lage auf Senkrecht, bevor ihr weiterspult.
-4. Teilt jeden Schub in kurze Stücke: wegdrehen, Schub, zurück in den Schatten, abkühlen.
+4. Teilt jeden Schub in kurze Stücke: wegdrehen, Schub, zurück in den Schatten, abkühlen. Mit der Taste für den **Zeitraffer** kühlt ihr im Schatten in einem Augenblick ab.
+
+Vorspulen und Zeitraffer gehen in der Heißen Zone nur im Schatten.
 
 ## Wenn es zu heiß wird
 
