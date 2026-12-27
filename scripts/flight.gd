@@ -43,6 +43,12 @@ var landing := false                # Landeanflug: Rakete und Boden bleiben zusa
 var landing_zoom := 1.0             # eigener Zoom während Landeanflug, Fallschirm und Docken
 var map_zoom := 1.0
 var map_pan := Vector2.ZERO         # in Metern
+var map_reach := 140000.0           # so weit reicht die Karte bei map_zoom 1, vom Himmelskörper aus
+var map_body := 0                   # von diesem Körper aus galt map_focus im letzten Bild
+var map_focus := Vector2.ZERO       # Mitte der Karte ohne map_pan
+var map_ship := Vector2.ZERO        # hier steht das eigene Schiff auf dem Schirm
+var map_names := {}                 # Körper -> Feld seines Namens im letzten Bild
+var map_slip := Vector2.ZERO        # springt die Mitte beim Wechsel des Körpers, gleitet sie um so viel nach
 var map_scale := 0.001
 var map_top := MAP_TOP              # Oberkante der Karte, weicht Meldungen aus
 var map_low := 620.0                # bis hier darf die Karte reichen, darunter liegen Ansagen
@@ -79,6 +85,8 @@ func begin() -> void:
 	show_map = false
 	map_zoom = 1.0
 	map_pan = Vector2.ZERO
+	map_body = view.ship.body
+	map_slip = Vector2.ZERO
 	skips = 0
 	end_timer = 0.0
 	abort_hold = 0.0
@@ -262,7 +270,7 @@ func spot_targets() -> Array:
 func _camera_input(delta: float) -> void:
 	var z := Controls.axis(view.player, "zoom_out", "zoom_in")
 	if show_map:
-		map_zoom = clampf(map_zoom * exp(z * 1.8 * delta), 0.3, 400.0)
+		_map_zoom_by(exp(z * (1.8 if map_zoom > 0.3 else 3.2) * delta))      # der weite Weg zur Sonne geht schneller
 		var pan := Vector2(Controls.axis(view.player, "pan_left", "pan_right"), Controls.axis(view.player, "pan_down", "pan_up"))
 		map_pan += pan * delta * 420.0 / map_scale
 	else:
@@ -278,6 +286,11 @@ func _zoom_by(f: float) -> void:
 		zoom = clampf(zoom * f, 0.02, 4.0)
 
 
+## Die Karte reicht von einer Station bis zur Bahn des Mars. Um die Sonne ist bei CLOSE Schluss, dort sind die Zahlen zu groß für mehr.
+func _map_zoom_by(f: float) -> void:
+	map_zoom = clampf(map_zoom * f, minf(0.3, map_reach / WIDE), 400.0 if view.ship.body != Bodies.SONNE else map_reach / CLOSE)
+
+
 ## Maus für Spieler 1: Rad zoomt, Ziehen verschiebt die Karte.
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
@@ -287,7 +300,7 @@ func _gui_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			f = 1.0 / 1.15
 		if show_map:
-			map_zoom = clampf(map_zoom * f, 0.3, 400.0)
+			_map_zoom_by(f)
 		else:
 			_zoom_by(f)
 	elif event is InputEventMouseMotion and event.button_mask & (MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT) and show_map:
@@ -600,60 +613,168 @@ const CONTOUR := Color(Style.SPACE, 0.85)  # hinter Bahnen und Marken der Karte,
 const MAP_TOP := 160.0              # Platz für die Felder der Anzeige
 
 
-## Karte. Beim Hineinzoomen wandert der Mittelpunkt vom Himmelskörper zur Rakete.
+const WIDE := 1.0e8                 # weiter hinaus geht die Karte nicht: Darin liegt die Bahn des Mars
+const CLOSE := 20000.0
+const TINY := 14.0                  # kleinere Bahnen sind auf der Karte nur noch ein Fleck und fallen weg, in Pixeln
+const DOTS := {Bodies.SONNE: 7.0, Bodies.ERDE: 4.5, Bodies.MARS: 4.0, Bodies.MOND: 3.0, Bodies.ASTEROID: 3.0}      # so groß bleibt jeder Körper mindestens
+
+
+## Karte von der Station bis zum Mars. Beim Hineinzoomen wandert die Mitte vom Himmelskörper zur Rakete, beim Herauszoomen zur Sonne.
 func _draw_map() -> void:
 	var ship: Ship = view.ship
 	draw_rect(Rect2(Vector2.ZERO, size), Style.SPACE)
 	world.draw_stars(0.0)
-	var reach: float = Bodies.radius(ship.body) * 1.4
-	for p in (ship.path_earth if Bodies.is_home(ship.body) else ship.path_moon):
-		reach = maxf(reach, p.length())
-	if ship.target != "mond" and ship.at_target_body():
-		reach = maxf(reach, Ship.TARGETS[ship.target]["r"] * 1.05)
-	elif Bodies.is_home(ship.body) and reach > Bodies.dist(Bodies.MOND) * 0.4:
-		reach = maxf(reach, Bodies.dist(Bodies.MOND) * 1.05)      # auch für Ziele, die um den Mond kreisen
-	reach = minf(reach, Bodies.dist(Bodies.MOND) * 1.3)
+	map_reach = _map_reach()
+	_map_zoom_by(1.0)
 	var room := map_low - map_top
-	var want := minf(size.x, room) * 0.46 / reach * map_zoom
-	map_scale = exp(lerpf(log(map_scale), log(want), 0.2))
+	var half := minf(size.x, room) * 0.5
+	map_scale = exp(lerpf(log(map_scale), log(half * 0.92 / map_reach * map_zoom), 0.2))
 	var s := map_scale
-	var follow := smoothstep(1.3, 4.0, map_zoom)
-	var focus := Vector2(ship.x, ship.y) * follow + map_pan
-	var c := Vector2(size.x * 0.5, map_top + room * 0.5) + Vector2(-focus.x, focus.y) * s
+	if map_body != ship.body:
+		var was := Ship.body_offset(map_body, ship.body, ship.now())
+		map_slip = map_focus + Vector2(was[0], was[1]) - _map_middle(half / s)
+		map_body = ship.body
+	map_slip = (map_slip * 0.9).limit_length(half / s * 0.4)
+	map_focus = _map_middle(half / s) + map_slip
+	var focus := map_focus + map_pan
+	var mid := Vector2(size.x * 0.5, map_top + room * 0.5)
+	var c := mid + Vector2(-focus.x, focus.y) * s
 
-	if Bodies.is_home(ship.body):
-		# Lufthülle bis zur Grenze zum Weltraum, nach innen dichter
-		_air_ring(c, s)
-		_ring(c, (Bodies.radius(Bodies.ERDE) + Bodies.atmo(Bodies.ERDE)) * s, Color(Style.AIR_GLOW, 0.3))
-		world.disc(c, Bodies.radius(Bodies.ERDE) * s, Tex.earth())
-		var moon := Ship.moon_state(ship.now())
-		_ring(c, Bodies.dist(Bodies.MOND) * s, Color(1, 1, 1, 0.15))
-		var mp := c + Vector2(moon[0], -moon[1]) * s
-		world.disc(mp, maxf(Bodies.radius(Bodies.MOND) * s, 3.0), Tex.moon())
-		_ring(mp, Bodies.soi(Bodies.MOND) * s, Color(1, 1, 1, 0.2))
-		_draw_contract_rings(c, s)
-		_draw_sats(c, s)
-		_draw_targets(c, s)
-		_path(ship.path_earth, c, s, view.color, true)
-		_draw_window(c, s)
-		if not ship.encounter.is_empty():
-			var ep := c + Vector2(ship.encounter[0], -ship.encounter[1]) * s
-			_circle(ep, maxf(Bodies.radius(Bodies.MOND) * s, 3.0), Color(1, 1, 1, 0.35))
-			_ring(ep, Bodies.soi(Bodies.MOND) * s, GOOD, true)
-			_path(ship.path_moon, ep, s, GOOD)
-	else:
-		world.disc(c, Bodies.radius(Bodies.MOND) * s, Tex.moon())
-		_draw_contract_rings(c, s)
-		_draw_sats(c, s)
-		_draw_targets(c, s)
-		_path(ship.path_moon, c, s, view.color, true)
-		_draw_window(c, s)
+	_draw_bodies(c, s)
+	_draw_contract_rings(c, s)
+	_draw_sats(c, s)
+	_draw_targets(c, s)
+	_path(ship.path_earth if ship.at_home() else ship.path_moon, c, s, view.color, true)
+	_draw_window(c, s)
+	if not ship.encounter.is_empty():
+		var met := _met_body()
+		var ep := _map_at(Bodies.LIST[met]["parent"], c, s) + Vector2(ship.encounter[0], -ship.encounter[1]) * s
+		_circle(ep, maxf(Bodies.radius(met) * s, 3.0), Color(1, 1, 1, 0.35))
+		_ring(ep, Bodies.soi(met) * s, GOOD, true)
+		_path(ship.path_moon if ship.at_home() else ship.path_next, ep, s, GOOD)
 
-	var pos := c + Vector2(ship.x, -ship.y) * s
+	var pos := mid + Vector2(ship.x - focus.x, focus.y - ship.y) * s
+	map_ship = pos
+	_draw_names(c, s, pos)
 	var dir := Vector2(cos(ship.ang), -sin(ship.ang))
 	draw_line(pos, pos + dir * 22.0, CONTOUR, 6.5)
 	draw_line(pos, pos + dir * 20.0, TEXT, 2.5)
 	Widgets.player_sign(self, pos, 8.0, view.player, true, TEXT)
+
+
+## So weit muss die Karte ohne eigenen Zoom reichen: die Bahn und das Ziel.
+func _map_reach() -> float:
+	var ship: Ship = view.ship
+	var reach: float = Bodies.radius(ship.body) * 1.4
+	for p in (ship.path_earth if ship.at_home() else ship.path_moon):
+		reach = maxf(reach, p.length())
+	if ship.target != "mond" and ship.at_target_body():
+		reach = maxf(reach, Ship.TARGETS[ship.target]["r"] * 1.05)
+	elif ship.at_home() and reach > Bodies.dist(Bodies.MOND) * 0.4:
+		reach = maxf(reach, Bodies.dist(Bodies.MOND) * 1.05)      # auch für Ziele, die um den Mond kreisen
+	return minf(reach, Bodies.dist(Bodies.MOND) * 1.3 if ship.body != Bodies.SONNE else WIDE)
+
+
+## Mitte der Karte, vom Körper des Schiffs aus. half ist die halbe Breite in Metern. Je weiter man herauszoomt, desto mehr rückt sie zum
+## nächsthöheren Körper, aber nie so weit, dass das eigene Schiff aus dem Bild fällt.
+func _map_middle(half: float) -> Vector2:
+	var ship: Ship = view.ship
+	var here := Vector2(ship.x, ship.y)
+	if ship.body == Bodies.SONNE:
+		return here * (1.0 - clampf((half - CLOSE * 8.0) * 0.92 / here.length(), 0.0, 1.0))
+	var out := here * maxf(smoothstep(1.3, 4.0, map_zoom), 1.0 - half * 0.85 / here.length())
+	var b := ship.body
+	while Bodies.LIST[b]["parent"] >= 0:
+		var up: int = Bodies.LIST[b]["parent"]
+		var way := Ship.body_offset(up, b, ship.now())
+		out += Vector2(way[0], way[1]) * clampf((half - Bodies.soi(b) * 1.5) * 0.92 / Bodies.dist(b), 0.0, 1.0)
+		b = up
+	return out
+
+
+## Wo ein Körper auf der Karte steht. c ist der Ort des Körpers, um den das Schiff gerade fliegt.
+func _map_at(b: int, c: Vector2, s: float) -> Vector2:
+	var off := Ship.body_offset(b, view.ship.body, view.ship.now())
+	return c + Vector2(off[0], -off[1]) * s
+
+
+## Der Körper, dessen Bereich die Bahn als nächstes erreicht. Der Ort in ship.encounter gilt von dem aus, um den er kreist. Das ist der
+## Körper des Schiffs oder, wenn die Bahn erst dort hinausführt, der nächsthöhere.
+func _met_body() -> int:
+	var far := Vector2(view.ship.encounter[0], view.ship.encounter[1]).length()
+	var out: int = Bodies.MOND
+	var best := INF
+	for b in Bodies.LIST.size():
+		var miss := absf(Bodies.dist(b) - far)
+		if Bodies.LIST[b]["parent"] in [view.ship.body, Bodies.LIST[view.ship.body]["parent"]] and b != view.ship.body and miss < best:
+			best = miss
+			out = b
+	return out
+
+
+## Alle Himmelskörper mit ihren Bahnen. Was von hier aus zu klein ist, bleibt ein Punkt. Die Bahnen um die Sonne und die des
+## eigenen Körpers erscheinen erst, wenn man weit genug weg ist, sonst lägen sie als Strich über ihm.
+func _draw_bodies(c: Vector2, s: float) -> void:
+	var half := minf(size.x, map_low - map_top) * 0.5 / s
+	for b: int in [Bodies.SONNE, Bodies.ASTEROID, Bodies.MARS, Bodies.ERDE, Bodies.MOND]:
+		var pos := _map_at(b, c, s)
+		var up: int = Bodies.LIST[b]["parent"]
+		var path := Bodies.dist(b) * s
+		if up >= 0 and b != view.ship.body and path < TINY:
+			continue
+		if up == Bodies.SONNE:
+			_ring(_map_at(up, c, s), path, Color(1, 1, 1, 0.22 * smoothstep(1.0, 3.0, half / Bodies.soi(Bodies.ERDE))))
+		elif up >= 0:
+			_ring(_map_at(up, c, s), path, Color(1, 1, 1, 0.15 * (smoothstep(1.0, 3.0, half / Bodies.soi(b)) if b == view.ship.body else 1.0)))
+		_draw_body(b, pos, s)
+		if up >= 0 and Bodies.soi(b) * s > TINY:
+			_ring(pos, Bodies.soi(b) * s, Color(1, 1, 1, 0.2 if b == Bodies.MOND else 0.12))
+
+
+func _draw_body(b: int, pos: Vector2, s: float) -> void:
+	var r := maxf(Bodies.radius(b) * s, DOTS[b])
+	if b == Bodies.ERDE and Bodies.radius(b) * s > DOTS[b]:
+		# Lufthülle bis zur Grenze zum Weltraum, nach innen dichter
+		_air_ring(pos, s)
+		_ring(pos, (Bodies.radius(b) + Bodies.atmo(b)) * s, Color(Style.AIR_GLOW, 0.3))
+	if b == Bodies.ERDE:
+		world.disc(pos, r, Tex.earth())
+	elif b == Bodies.MOND:
+		world.disc(pos, r, Tex.moon())
+	else:
+		for k in ([1.7, 1.3] if b == Bodies.SONNE else [(Bodies.radius(b) + Bodies.atmo(b)) / Bodies.radius(b)]):
+			if k > 1.0:
+				_circle(pos, r * k, Color(Bodies.LIST[b]["glow"], 0.18))
+		_circle(pos, r, Bodies.LIST[b]["ground"])
+
+
+## Namen der Himmelskörper, aber nur dort, wo sie weder das Schiff noch einander verdecken. Das gewählte Ziel kommt zuerst.
+func _draw_names(c: Vector2, s: float, ship_at: Vector2) -> void:
+	map_names.clear()
+	var close: bool = minf(size.x, map_low - map_top) * 0.5 / s < Bodies.dist(Bodies.MOND) * 1.8 and view.ship.body != Bodies.SONNE
+	var goal: int = Ship.TARGETS[view.ship.target].get("body", -1)
+	var order: Array = [Bodies.SONNE, Bodies.ERDE, Bodies.MARS, Bodies.ASTEROID, Bodies.MOND]
+	order.sort_custom(func(a: int, b: int) -> bool: return a == goal and b != goal)
+	var taken: Array[Rect2] = [Rect2(ship_at - Vector2(14, 14), Vector2(28, 28))]
+	var free := Rect2(4.0, map_top, size.x - 8.0, map_low - map_top)
+	for b: int in order:
+		if close and (b != view.ship.body or Bodies.radius(b) * s > 12.0):
+			continue                    # so nah erkennt man Erde und Mond am Bild
+		if Bodies.LIST[b]["parent"] >= 0 and Bodies.dist(b) * s < TINY * 2.0:
+			continue
+		var pos := _map_at(b, c, s)
+		var r := maxf(Bodies.radius(b) * s, DOTS[b]) + 6.0
+		if pos.distance_to(ship_at) < 14.0:
+			r = maxf(r, 16.0 + pos.distance_to(ship_at))
+		var name: String = Bodies.LIST[b]["name"]
+		var plate := Vector2(Widgets.text_width(name, Style.SMALL) + 12.0, 22.0)
+		for spot: Vector2 in [Vector2(r, -11.0), Vector2(-r - plate.x, -11.0), Vector2(-plate.x * 0.5, r), Vector2(-plate.x * 0.5, -r - 22.0)]:
+			var box := Rect2(pos + spot, plate)
+			if free.encloses(box) and not taken.any(func(t: Rect2) -> bool: return t.intersects(box)):
+				Widgets.plate(self, box.position, name, TARGET if b == goal else TEXT)
+				taken.append(box)
+				map_names[b] = box
+				break
 
 
 ## Anflugziele mit ihrer Bahn, jedes um seinen Himmelskörper. c ist der Körper in der Mitte der Karte, dazu zählen auch die,
@@ -662,8 +783,8 @@ func _draw_targets(c: Vector2, s: float) -> void:
 	var ship: Ship = view.ship
 	for id in ship.targets.slice(1):
 		var around := Ship.target_body(id)
-		if around != ship.body and Bodies.LIST[around]["parent"] != ship.body:
-			continue
+		if around != ship.body and Bodies.LIST[around]["parent"] != ship.body or Ship.TARGETS[id].has("body") or Ship.TARGETS[id]["r"] * s < (TINY if ship.target != id else TINY * 0.3):
+			continue                    # Himmelskörper stehen schon auf der Karte, das gewählte Ziel bleibt länger zu sehen
 		var off := Ship.body_offset(around, ship.body, ship.now())
 		var mid := c + Vector2(off[0], -off[1]) * s
 		var st := Ship.target_state(id, ship.now())
@@ -684,7 +805,7 @@ func _draw_targets(c: Vector2, s: float) -> void:
 func _draw_window(c: Vector2, s: float) -> void:
 	var ship: Ship = view.ship
 	var window := ship.window_time() if ship.computer_level() >= 2 else INF
-	if window == INF:
+	if window == INF or ship.radius() * s < TINY:
 		return
 	var o := ship.orbit()
 	var r1: float = (o[0] + o[1]) * 0.5 + Bodies.radius(ship.body)
@@ -698,7 +819,7 @@ func _draw_window(c: Vector2, s: float) -> void:
 ## Satelliten des Teams, jeder an seinem Ort zur Weltzeit dieses Fluges und in der Farbe dessen, der ihn ausgesetzt hat.
 func _draw_sats(c: Vector2, s: float) -> void:
 	for o in view.prog.sat_orbits:
-		if int(o[0]) != view.ship.body:
+		if int(o[0]) != view.ship.body or (Bodies.radius(view.ship.body) + o[1]) * s < TINY:
 			continue
 		var col: Color = Style.PLAYERS[int(o[4])]
 		_ring(c, (Bodies.radius(view.ship.body) + o[1]) * s, Color(col, 0.22))
@@ -717,7 +838,7 @@ func _sat_state(o: Array) -> Array:
 func _draw_contract_rings(c: Vector2, s: float) -> void:
 	for id in view.prog.pins:
 		var k: Dictionary = view.camp.find(id)
-		if k.is_empty() or k["type"] != "sat" or not view.camp.is_open(k) or k["body"] != view.ship.body:
+		if k.is_empty() or k["type"] != "sat" or not view.camp.is_open(k) or k["body"] != view.ship.body or (Bodies.radius(view.ship.body) + k["hi"]) * s < TINY:
 			continue
 		for h in [k["lo"], k["hi"]]:
 			_ring(c, (Bodies.radius(view.ship.body) + h) * s, Color(GOLD, 0.5), true)
