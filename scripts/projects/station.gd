@@ -4,6 +4,7 @@ extends "res://scripts/projects/project.gd"
 const PLAYABLE := true
 
 ## need = Strombedarf, base = Ertrag je Woche bei voller Leistung, job = braucht jemanden, der dort arbeitet.
+## big = groß und schwer, siehe big().
 const TYPES := {
 	"kern": {"name": "Kern", "mass": 1.5, "cost": 0, "need": 0, "desc": "Mitte der Station: 2 Strom, 2 Plätze, 1 Dock."},
 	"dock": {"name": "Dock", "mass": 0.5, "cost": 170, "need": 1, "desc": "Platz für eine Frachtlinie. Laut: stört Labor und Wohnen daneben."},
@@ -13,9 +14,9 @@ const TYPES := {
 	"werk": {"name": "Werk", "mass": 0.9, "cost": 280, "need": 2, "job": true, "geld": 180, "desc": "180 € je Woche, mit Tank daneben 25 % mehr. Laut."},
 	"tank": {"name": "Tank", "mass": 0.6, "cost": 200, "need": 1, "fuel": 0.5, "desc": "Füllt beim Ankommen die halbe Stufe auf, neben einem Dock drei Viertel."},
 	"garten": {"name": "Garten", "mass": 0.6, "cost": 170, "need": 1, "job": true, "geld": 60, "desc": "60 € je Woche. Wohnen daneben bekommt einen Platz mehr."},
-	"sternwarte": {"name": "Sternwarte", "mass": 1.0, "cost": 400, "need": 2, "job": true, "wissen": 22, "only": "forschung", "desc": "22 Wissen je Woche. Will Ruhe. Nur beim Projekt Forschung."},
-	"raffinerie": {"name": "Raffinerie", "mass": 1.1, "cost": 400, "need": 2, "job": true, "geld": 260, "fuel": 0.5, "only": "industrie", "desc": "260 € je Woche und eine halbe Tankfüllung. Laut. Nur beim Projekt Industrie."},
-	"kuppel": {"name": "Kuppel", "mass": 0.9, "cost": 400, "need": 1, "job": true, "geld": 200, "seats": 1, "only": "menschen", "desc": "200 € je Woche von Gästen und 1 Platz. Nur beim Projekt Menschen."},
+	"sternwarte": {"name": "Sternwarte", "mass": 1.0, "cost": 400, "need": 2, "job": true, "wissen": 22, "only": "forschung", "desc": "22 Wissen je Woche. Will Ruhe. Nur beim Projekt Forschung. Groß: Fangt es zu zweit mit dem Greifarm.", "big": true},
+	"raffinerie": {"name": "Raffinerie", "mass": 1.1, "cost": 400, "need": 2, "job": true, "geld": 260, "fuel": 0.5, "only": "industrie", "desc": "260 € je Woche und eine halbe Tankfüllung. Laut. Nur beim Projekt Industrie. Groß: Fangt es zu zweit mit dem Greifarm.", "big": true},
+	"kuppel": {"name": "Kuppel", "mass": 0.9, "cost": 400, "need": 1, "job": true, "geld": 200, "seats": 1, "only": "menschen", "desc": "200 € je Woche von Gästen und 1 Platz. Nur beim Projekt Menschen. Groß: Fangt es zu zweit mit dem Greifarm.", "big": true},
 }
 const ORDER: Array[String] = ["solar", "wohnen", "labor", "dock", "werk", "tank", "garten", "sternwarte", "raffinerie", "kuppel"]
 const LOUD := ["dock", "werk", "raffinerie"]
@@ -56,6 +57,13 @@ func question(c) -> Dictionary:
 	if out.is_empty() and c.idle() and c.find("s_orbit").get("done", 0) > 0:
 		return {"stage": "projekt", "options": KINDS, "rank": AGAIN}
 	return out
+
+
+## Ist dieses Modul groß? Dann fängt es der Greifarm, den die andere Person steuert, siehe challenges/arm.gd.
+## Groß ist je Richtung nur das eine besondere Modul, so übt ihr vorher an kleinen. Die ersten beiden von Hand gehen immer wie
+## gewohnt, und ab dann bringt eine Frachtlinie auch ein großes: Niemand muss den Arm benutzen, um weiterzukommen.
+func big(uid: String) -> bool:
+	return manual >= LINE_AFTER and types[find(uid).get("type", "kern")].has("big")
 
 
 # --- Der alte Satellit --------------------------------------------------------------------
