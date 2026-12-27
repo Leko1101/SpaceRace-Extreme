@@ -154,7 +154,7 @@ func workshop(p: int, v) -> void:
 	if c.used[p] >= goal[p]: key(p, "abort", c.used[p] < c.STARTS and not c.ready[p]); return
 	if p == 0 and bought < c.week:                          # einmal je Woche ins Labor, das Billigste kaufen, was geht
 		if h.front() != h.tabs["lab"]: tap(p, "tab_next"); return
-		var can: Array = range(Parts.RESEARCH.size()).filter(func(i: int) -> bool: var cost: Array = c.price(Parts.RESEARCH[i]); return not cost.is_empty() and cost[0] <= c.team.money - 200 and cost[1] <= c.team.wissen)
+		var can: Array = range(Parts.RESEARCH.size()).filter(func(i: int) -> bool: var cost: Array = c.price(Parts.RESEARCH[i]); return v.prog.research_problem(Parts.RESEARCH[i]) == "" and not cost.is_empty() and cost[0] <= c.team.money - 200 and cost[1] <= c.team.wissen)
 		if can.is_empty(): bought = c.week; return
 		can.sort_custom(func(a: int, b: int) -> bool: return c.price(Parts.RESEARCH[a])[0] < c.price(Parts.RESEARCH[b])[0])
 		if h.lab_cursor == can[0]: var money: int = c.team.money; bought = c.week; await tap(p, "ok"); await frames(2); say(c.team.money < money, "Forschen geht nicht")

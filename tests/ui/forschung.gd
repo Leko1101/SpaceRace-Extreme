@@ -2,6 +2,7 @@ extends "res://tests/ui/helfer.gd"
 ## Das Labor mit den Zweigen der Richtungen: volles Bild ohne Überlappung, jede Forschung mit Tastatur, Controller, Ersatztasten und Maus.
 ## lauf: takt bild
 const W = preload("res://scripts/widgets.gd")
+const Lang = preload("res://scripts/lang.gd")
 const STEPS := {"down": [0, 1], "up": [0, -1], "right": [1, 0], "left": [-1, 0]}
 
 ## Werkstatt im Labor, kind ist die Richtung des laufenden Projekts oder "".
@@ -37,13 +38,27 @@ func fits(what: String) -> void:
 					for r in rects: check(not r.intersects(e[1]), "%s: %s liegt auf %s" % [what, e[1], r])
 					rects.append(e[1]); seen.append(e[0]); check(e[1].size.y >= 14.0 and Rect2(0, lab.TOP, h.size.x, h._bottom() - 96.0 - lab.TOP).encloses(e[1]), "%s: Feld %d passt nicht, %s" % [what, e[0], e[1]])
 		seen.sort(); check(seen == range(Parts.RESEARCH.size()), "%s: nicht jede Forschung genau einmal" % what)
+	var before := Lang.now
+	for lang: String in Lang.LANGS: Lang.choose(lang); words(lang)
+	Lang.choose(before)
+
+## Alle Texte der Zweige sind übersetzt und passen: Name neben dem Preis, Beschreibung in zwei Zeilen, Grund der Sperre neben dem Namen.
+func words(lang: String) -> void:
+	var wide: float = main.views[0].hangar.size.x - 24.0; var cell := (wide + 8.0) / 3.0 - 8.0
+	for group in main.views[0].hangar.tabs["lab"].LAB_BRANCHES: check(W.text_width(group[1], 14) <= cell, "%s: Überschrift zu lang: %s" % [lang, group[1]])
 	for r in Parts.RESEARCH.slice(25):      # der höchste Preis steht neben dem Namen, der dafür nicht zu schmal werden darf
-		var price: String = "%d%d" % [r["costs"][0][0], r["costs"][0][1]]; var room := 200.0 - 26.0 - 6.0 - 4.0 - W.text_width(price, 14) - 2.0 * (14 * 0.84 + 4.0) - 8.0
-		check(W.text_width(r["name"], 14) * W.SLIMMEST / 100.0 <= room, "Name zu lang: %s braucht %.0f, Platz %.0f" % [r["name"], W.text_width(r["name"], 14), room])
+		var price: String = "%d%d" % [r["costs"][0][0], r["costs"][0][1]]; var room := cell - 26.0 - 6.0 - 4.0 - W.text_width(price, 14) - 2.0 * (14 * 0.84 + 4.0) - 8.0
+		check(W.text_width(r["name"], 14) * W.SLIMMEST / 100.0 <= room, "%s: Name zu lang: %s braucht %.0f, Platz %.0f" % [lang, r["name"], W.text_width(r["name"], 14), room])
+		check(W.para_lines(r["desc"], wide - 98.0) <= 2, "%s: Beschreibung zu lang: %s" % [lang, r["id"]])
+		var reasons := ["Erst mit einem Projekt der Richtung %s" % r["branch"].capitalize()] + (["Erst %s erforschen" % Parts.research(r["after"])["name"]] if r.has("after") else [])
+		for reason: String in reasons: check(86.0 + W.text_width(r["name"], 18) + 16.0 + W.value_width(reason) + 12.0 <= wide, "%s: Grund neben %s zu lang: %s" % [lang, r["id"], reason])
+		if lang != "de": for s: String in [r["name"], r["desc"]] + reasons: check(Lang.t(s) != s, "%s: ohne Übersetzung: %s" % [lang, s])
 
 func test() -> void:
-	var had: int = C.pad; await open(); fits("Anfang"); await shot("forschung_1_anfang")
+	var had: int = C.pad; await open(); check(not "kapsel_xl" in main.views[0].hangar.tabs["build"].palette_rows()[3][1], "Reisekapsel ohne Forschung in der Werkstatt"); fits("Anfang"); await shot("forschung_1_anfang")
 	main.camp.team.levels = {}; await frames(4); fits("nichts erforscht"); await shot("forschung_2_voll")
+	for lang in ["en", "es"]: Lang.choose(lang); await frames(4); await shot("forschung_2_voll_" + lang)
+	Lang.choose("de")
 	for run in [[0, 0, "Tastatur"], [1, 0, "Controller"], [1, -1, "Ersatztasten"]]:
 		C.pad = run[1]; C.setup(); await open("industrie"); var p: int = run[0]; var c = main.camp; var h = main.views[p].hangar
 		for b in h.lab_layout():
@@ -66,7 +81,7 @@ func test() -> void:
 	c.team.levels["kapsel_l"] = 1; await frames(3); await spot_click(h, "kapsel_xl"); check(c.team.level("kapsel_xl") == 1, "Maus kauft nicht")
 	await spot_click(h, "bordschule"); await spot_click(h, "bordschule"); check(c.team.level("bordschule") == 1, "Maus kauft Bordschule nicht")
 	# Werkstatt: Die Reisekapsel lässt sich aufsetzen, ein Prototyp anbauen
-	h.set_tab(0); h.tabs["build"].add_part("kapsel_xl"); h.on_launch = false; h.in_palette = true; h.row = 3; h.col = 6; await frames(4); check(main.views[0].prog.stack[0] == "kapsel_xl", "Reisekapsel fehlt in der Werkstatt"); await shot("forschung_6_werkstatt")
+	h.set_tab(0); h.tabs["build"].add_part("kapsel_xl"); h.on_launch = false; h.in_palette = true; h.row = 3; h.col = 6; await frames(4); check(h.tabs["build"].palette_rows()[3][1][-1] == "kapsel_xl" and main.views[0].prog.stack[0] == "kapsel_xl", "Reisekapsel fehlt in der Werkstatt"); await shot("forschung_6_werkstatt")
 	await open("forschung"); c = main.camp; c.team.levels["eigenbau"] = 1; c.team.levels["prototyp"] = 1; await walk(0, index("tank_l")); await frames(3); await shot("forschung_7_eigenbau")
 	check(main.views[0].hangar.tabs["lab"].entry(index("tank_l"))["costs"][0] == [2660, 68], "Eigenbau steht nicht im Labor"); await press(0, "ok"); check(c.team.money == 87340 and c.team.level("tank_l") == 1, "Eigenbau: %d €" % c.team.money)
 	for r in Parts.RESEARCH.slice(0, 25): c.team.levels[r["id"]] = r["costs"].size()

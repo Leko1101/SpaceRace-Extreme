@@ -32,7 +32,8 @@ const PARTS := {
 
 const INFO := {
 	"kapsel": "Mit Besatzung: nötig für Rückkehraufträge, Touristen und die Mondlandung.",
-	"kapsel_l": "Zwei freie Plätze, als Reisekapsel fünf: nötig für Rettungen, Touristen zahlen 50 % mehr.",
+	"kapsel_l": "Zwei freie Plätze: nötig für Rettungen, Touristen zahlen 50 % mehr.",
+	"kapsel_xl": "Wie die Große Kapsel, aber mit fünf Plätzen und 20 % mehr Geld aus jedem Auftrag.",
 	"hitzeschild": "Lässt nur 30 % der Hitze durch. Nötig für die Rückkehr vom Mond, gut bei schweren Rückflügen.",
 	"greifarm": "Holt Bergungsgut vom Wrack (120 km). Heil zur Erde bringen, gern auch mit einer Sonde.",
 	"sonde": "Leicht, aber unbemannt: keine Rückkehraufträge, keine Touristen, keine große Mondlandung.",
