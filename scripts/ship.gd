@@ -697,7 +697,8 @@ func transfer_dv() -> float:
 
 ## Merkt sich, dass der Transfer begonnen hat: Danach zeigt window_time schon auf das nächste Fenster.
 func _track_transfer() -> void:
-	if computer_level() < 2 or not (at_target_body() or leaving()) or in_atmosphere():
+	# Beim Ziel angekommen ist der Transfer vorbei, auch wenn beim Abflug noch etwas Schub fehlte
+	if computer_level() < 2 or not (at_target_body() or leaving()) or in_atmosphere() or TARGETS[target].get("body", -1) == body:
 		nav_burn = false
 		return
 	if nav_burn:

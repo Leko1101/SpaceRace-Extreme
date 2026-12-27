@@ -41,7 +41,7 @@ Je näher ihr sie aussetzt, desto mehr Strom liefern sie: bei 4000 km doppelt so
 Der Flugcomputer legt die Bahn so, dass ihr nach **zwei Runden** um die Sonne von selbst wieder bei der Erde ankommt. Dafür müsst ihr beim Abflug genau bei 0 abschalten.
 
 1. Stellt nach dem Aussetzen das Ziel auf **Erde** und spult bis zur **Apoapsis** vor, dem fernsten Punkt.
-2. Öffnet die Karte. Steht dort „Erde: am nächsten …“, geht ihr vorbei. Gebt ein wenig Schub in Flugrichtung oder dagegen, je nachdem, wobei die Zahl kleiner wird. Meist genügen 20 bis 200 m/s.
+2. Öffnet die Karte. Steht dort „Erde: am nächsten …“, geht ihr vorbei. Gebt ein wenig Schub in Flugrichtung oder dagegen, je nachdem, wobei die Zahl kleiner wird. Vergleicht sie erst nach 5 bis 20 m/s, bei ganz kleinen Schüben springt sie. Meist genügen 20 bis 200 m/s.
 3. Führt die Bahn zur Erde, spult weiter, bis ihr dort seid. Schiebt dann quer zur Erde, bis der tiefste Punkt in der Luft liegt, und landet wie immer.
 
 ## Wenn es zu heiß wird
