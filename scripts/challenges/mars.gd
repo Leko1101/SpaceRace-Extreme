@@ -23,6 +23,9 @@ const DIVE := -3000.0               # so tief unter den Boden zielt die Bahn bei
 const BRAKE_AT := 7000.0            # in dieser Höhe soll das Bremsen mit dem Triebwerk beginnen
 const CHUTE_BELOW := 8000.0         # wie in ship.gd: Darüber öffnet der Schirm nicht
 const STEADY := 15000.0             # so hoch liegt der tiefste Punkt einer sicheren Umlaufbahn mindestens
+const CLIMB := 25000.0              # so hoch soll die Bahn beim Start von der Stadt reichen, bevor der Schub ausgeht
+const LEAN_BY := 9000.0             # bis zu dieser Höhe hat sich die Rakete dabei ganz zur Seite geneigt. An der Erde dauert es länger
+const LEAN := 85.0                  # so weit, in Grad
 const ROOF := 1.9e6                 # so hoch darf sie höchstens reichen, sonst verliert der Mars das Schiff bei der kleinsten Störung
 
 var city := Callable()              # fragt die Stadt: city() -> {"open", "boxes", "tank"}
@@ -30,6 +33,7 @@ var way := {}                       # so geht es ohne Schub weiter, siehe fly(),
 var stop := {}                      # so geht es weiter, wenn das Triebwerk ab jetzt bis zum Schirm bremst
 var corridor: Array = []            # [unten, oben]: Hier darf der tiefste Punkt liegen, in Metern. [] wird noch gerechnet, [0, 0] = es gibt keinen
 var burn: Array = []                # nächster Abstieg zur Stadt: [Sekunden, m/s] oder []
+var climbed := false                # beim Start von der Stadt reicht die Bahn schon hoch genug
 var _scan: Array = []               # schon abgesuchte Höhen: [Höhe, Ausgang]
 var _for := Vector2.ZERO            # dafür gilt der Korridor: Energie der Bahn und Masse
 
@@ -276,7 +280,11 @@ func brake_in(s) -> float:
 
 
 func plan(s) -> Array:
-	if s.body != MARS or s.target != "mars":
+	if s.body != MARS:
+		return []
+	if s.flags.has("at_mars"):
+		return _plan_home(s)
+	if s.target != "mars":
 		return []
 	if s.altitude() < Bodies.atmo(MARS):
 		return _plan_air(s)
@@ -318,18 +326,55 @@ func _tail_first(s) -> bool:
 
 ## Nach dem Bremsen in der Luft führt die Bahn wieder hinein: am höchsten Punkt anheben.
 func _plan_raise(s, high: float) -> Array:
-	var mu := Bodies.mu(MARS)
-	var top := Bodies.radius(MARS) + high
-	var goal := Bodies.radius(MARS) + maxf(STEADY, minf(high, STEADY * 2.0))
-	var now: float = absf(s.x * s.vy - s.y * s.vx) / top
-	var dv := sqrt(2.0 * mu * goal / (top * (top + goal))) - now
-	var near: bool = s.radius() > top * 0.985
+	var dv := _raise_dv(s, high)
+	# Ein langer Schub hebt den höchsten Punkt mit an, deshalb gilt er beim Brennen länger als nah
+	var near: bool = s.radius() > (Bodies.radius(MARS) + high) * (0.95 if s.thrust_now > 0.0 else 0.985)
+	# Beim Start von der Stadt ist der höchste Punkt vorbei: Ein zweites Mal kommt er erst hinter dem Boden
+	if s.flags.has("at_mars") and s.vertical_speed() < 0.0 and s.orbit()[1] < Bodies.atmo(MARS):
+		near = true
 	return ["JETZT %d m/s in Flugrichtung" % int(dv) if near else "Am höchsten Punkt %d m/s in Flugrichtung" % int(dv), "Lage Prograd. Sonst fallt ihr wieder in die Luft.", near]
 
 
+## Von der Stadt nach Hause: erst in eine sichere Umlaufbahn, ab da sagt der Transferrechner das Startfenster zur Erde an.
+func _plan_home(s) -> Array:
+	var high: float = s.orbit()[0]
+	var low: float = s.orbit()[1]
+	# Einmal hoch genug, darf die Luft wieder etwas davon nehmen, sonst springt die Ansage hin und her
+	climbed = high >= (CLIMB - 3000.0 if climbed else CLIMB)
+	if high < ROOF and climbed:
+		if s.thrust_now > 0.0 and s.vertical_speed() > 0.0 and low < 0.0 and s.altitude() < high * 0.7:
+			return ["Hoch genug: Schub aus", "Am höchsten Punkt geht es weiter.", true]
+		var up := _plan_raise(s, high)
+		# Wer schon dabei ist, macht die Bahn gleich rund. Von dort trifft das Startfenster am genauesten
+		if low < STEADY or up[2] and s.thrust_now > 0.0 and _raise_dv(s, high) > 5.0:
+			return up
+	if low >= STEADY or high >= ROOF:
+		return ["Heim zur Erde", "Stellt das Ziel auf Erde, dann sagt der Rechner das Startfenster an.", false] if s.target == "mars" else []
+	if s.vertical_speed() < 0.0 and s.thrust_now <= 0.0:
+		return _plan_air(s) if s.in_atmosphere() else _plan_raise(s, high)
+	var info := "Vollgas, bis die Bahn %d km hoch reicht. Jetzt sind es %d km." % [int(CLIMB / 1000.0), int(high / 1000.0)]
+	# Rückwärts herum gibt es kein Startfenster: Alle Körper kreisen im Uhrzeigersinn
+	if s.x * s.vy - s.y * s.vx > 40.0 * s.radius():
+		return ["Falsche Seite: nach rechts neigen", "Nur rechtsherum gibt es ein Startfenster zur Erde.", true]
+	var lean := roundi(lean_at(s.altitude()) / 5.0) * 5
+	return ["Senkrecht aufsteigen" if lean == 0 else "%d° nach rechts neigen" % lean, info, false]
+
+
+## So weit soll sich die Rakete beim Start von der Stadt in dieser Höhe nach rechts neigen, in Grad.
+static func lean_at(high: float) -> float:
+	return LEAN * smoothstep(0.0, LEAN_BY, high)
+
+
+## So viel Schub in Flugrichtung fehlt am höchsten Punkt noch bis zu einer sicheren Umlaufbahn.
+func _raise_dv(s, high: float) -> float:
+	var mu := Bodies.mu(MARS)
+	var top := Bodies.radius(MARS) + high
+	var goal := Bodies.radius(MARS) + maxf(STEADY, minf(high, STEADY * 2.0))
+	return sqrt(2.0 * mu * goal / (top * (top + goal))) - absf(s.x * s.vy - s.y * s.vx) / top
+
+
 func _plan_air(s) -> Array:
-	# Wer von der Stadt aufsteigt, will nicht bremsen
-	if way.is_empty() or s.flags.has("at_mars") and s.vertical_speed() > 0.0:
+	if way.is_empty():
 		return []
 	if s.chute_open <= 0.0 and not _tail_first(s):
 		return ["Dreht das Triebwerk nach vorn", "Lage Retrograd, sonst bremst die Luft zu wenig.", true]
@@ -358,6 +403,10 @@ func landed(s) -> bool:
 	if d == INF or Mars.rating(d) == 0:
 		return false
 	s.flags["at_mars"] = true
+	if not "erde" in s.targets:
+		s.targets.append("erde")
+	climbed = false
+	s.target = "erde"               # von hier geht es nach Hause
 	s.chute_open = 0.0
 	s.chute_armed = false
 	s.sas = 0                       # mit „Retrograd“ kippte das Schiff beim nächsten Start um
