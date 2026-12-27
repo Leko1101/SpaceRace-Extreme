@@ -19,6 +19,7 @@ class Haelfte:
 	var mission
 	var joint
 	var player := 0
+	var pilot := ""
 	var simulation := false
 
 ## Ein Mensch am Steuer: schaut hin, drückt kurz, wartet ab. Er kennt nur Schub, Drehen und Schieben, jede Taste ganz oder gar nicht.

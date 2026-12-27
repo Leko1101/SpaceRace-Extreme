@@ -10,6 +10,7 @@ class Haelfte:
 	var mission
 	var joint
 	var player := 0
+	var pilot := ""
 	var simulation := false
 
 func copy(c: Campaign) -> Campaign:

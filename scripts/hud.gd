@@ -98,7 +98,7 @@ func help_of(name: String) -> Array:
 func docking(ship: Ship) -> bool:
 	if flight.stage() != null:
 		return true
-	if not ship.at_target_body() or ship.target == "mond" or ship.in_atmosphere():
+	if not ship.at_target_body() or ship.target == "mond" or ship.in_atmosphere() or flight.landing:
 		return false
 	return ship.target_relative(ship.target)[4] < 20000.0
 
