@@ -63,10 +63,15 @@ const STORM := {
 const HALF := 3                     # so viele Module nach der Landestation gilt das Projekt als halb fertig
 const STORM_WEEKS := 2
 const STORM_RISK := 0.5             # so oft geht beim Weiterarbeiten ein Modul kaputt
+const SEARCH_WEEKS := 2.0           # so viele volle Arbeitswochen im Eislabor dauert die Suche nach Leben
+const DISCOVERY := 150              # Wissen für die Entdeckung, es gibt sie nur einmal
+const GROW_WEEKS := 2.0             # so oft baut eine Baufabrik ein Modul
 
 var founded := 0                    # Woche des Baubeginns, danach richten sich die Startfenster
 var window_week := 0                # in dieser Woche hat zuletzt jemand das Startfenster getroffen, 0 = noch nie
 var storm_left := 0                 # so viele Wochen dauert der Sturm noch
+var search := 0.0                   # so weit ist die Suche nach Leben unter dem Eis, 0 bis 1
+var growth := 0.0                   # so weit ist die Baufabrik mit dem nächsten Modul, 0 bis 1
 
 
 func _init() -> void:
@@ -178,6 +183,19 @@ func hit_window(c, player: int) -> void:
 	c.log_events.append(["mars_window", player, {"week": c.week}])
 
 
+## Module fliegen nur in einer Woche mit Startfenster los.
+func flight_problem(c) -> String:
+	if window_open(c.week):
+		return ""
+	var next := next_window(c.week)
+	return "Zum Mars geht es erst wieder in Woche %d" % next if next <= c.WEEKS else "Bis zum Ende geht es nicht mehr zum Mars"
+
+
+## Bauteile kommen wie alles andere nur mit dem Startfenster an. Ohne liegt auf dem Mars nichts zum Bauen.
+func stock(c) -> Dictionary:
+	return super.stock(c) if window_hit(c) else {"bauteile": 0}
+
+
 ## Hat diese Woche jemand das Startfenster getroffen?
 func window_hit(c) -> bool:
 	return window_week == c.week
@@ -233,6 +251,7 @@ func land(c, player: int, uid: String, off: float) -> String:
 	var how := rating(off)
 	if m.get("state", "") != "bereit" or how == 0:
 		return ""
+	hit_window(c, player)
 	m["by"] = player
 	m["fine"] = how == 3
 	manual += 1
@@ -248,6 +267,52 @@ func land(c, player: int, uid: String, off: float) -> String:
 	c.check_project(player, self)
 	check_dilemma(c)
 	return "Punktlandung! %s steht genau richtig." % m["name"] if how == 3 else "%s steht." % m["name"]
+
+
+# --- Suche unter dem Eis und Fabriken, die sich selbst erweitern --------------------------------------------
+
+## Haben eure Eislabore Leben unter dem Eis gefunden?
+func found_life() -> bool:
+	return search >= 1.0
+
+
+## So viel kommt diese Woche zur Suche dazu. out kommt aus measure(). Wer im Eislabor arbeitet, sucht schneller als die Geräte allein.
+func search_rate(out: Dictionary) -> float:
+	return built().filter(func(m: Dictionary) -> bool: return m["type"] == "eislabor").reduce(func(sum: float, m: Dictionary) -> float: return sum + out["yield"].get(m["uid"], 0.0), 0.0) * storm_factor() / SEARCH_WEEKS
+
+
+## Gibt das Wissen für die Entdeckung zurück, 0 solange noch gesucht wird und danach.
+func _search(out: Dictionary, made: Array) -> int:
+	if found_life():
+		return 0
+	search = minf(1.0, search + search_rate(out))
+	if search > 0.999:              # Bruchteile ergeben als Kommazahl nicht genau 1
+		search = 1.0
+	if not found_life():
+		return 0
+	made.append(["Große Entdeckung auf dem Mars", "Leben unter dem Eis"])
+	return DISCOVERY
+
+
+## So viel kommt diese Woche zum nächsten geschenkten Modul dazu. Mehrere Fabriken teilen sich eine Baustelle.
+func growth_rate(out: Dictionary) -> float:
+	return storm_factor() / GROW_WEEKS if built().any(func(m: Dictionary) -> bool: return m["type"] == "baufabrik" and not m["uid"] in out["dark"]) else 0.0
+
+
+## Die Fabrik stellt das nächste eingezeichnete Modul gleich auf, ohne Geld und ohne Flug. Was schon in der Werkstatt liegt, fliegt
+## ihr selbst. Ist nichts eingezeichnet, schenkt sie euch das nächste Modul.
+func _grow(c, out: Dictionary, made: Array) -> void:
+	growth += growth_rate(out)
+	while growth >= 1.0:
+		growth -= 1.0
+		var next := modules.filter(func(m: Dictionary) -> bool: return m["state"] == "plan" and approach(m["uid"]) >= 0)
+		if next.is_empty():
+			gifts += 1
+			made.append(["Die Baufabrik hat vorgearbeitet", "das nächste Modul kostet nichts"])
+			continue
+		c.fix(next[0]["uid"])
+		made.append(["Die Baufabrik hat gebaut", next[0]["name"]])
+		c.check_project(next[0]["by"], self)
 
 
 # --- Fusionstreibstoff -------------------------------------------------------------------------
@@ -316,6 +381,8 @@ func week(c, staff: Dictionary, lines_out: Array, made: Array) -> int:
 	var factor := storm_factor()
 	if out["geld"] * factor > 0:
 		lines_out.append([name, int(out["geld"] * factor)])
+	var science := int(out["wissen"] * factor) + _search(out, made)
+	_grow(c, out, made)
 	if storm():
 		storm_left -= 1
 		if not storm():
@@ -324,9 +391,10 @@ func week(c, staff: Dictionary, lines_out: Array, made: Array) -> int:
 		if m["state"] == "unterwegs" and approach(m["uid"]) >= 0:
 			c.fix(m["uid"])
 			made.append(["Der Rover hat gebracht", m["name"]])
+			c.check_project(m["by"], self)
 	freight(c, lines_out)
 	check_dilemma(c)
-	return int(out["wissen"] * factor)
+	return science
 
 
 ## Der Fusionsantrieb fürs Sternenschiff, mit eigenem Fusionswerk ein besserer.
@@ -337,11 +405,13 @@ func ship_part(_c) -> Dictionary:
 
 
 func to_dict() -> Dictionary:
-	return super.to_dict().merged({"founded": founded, "window_week": window_week, "storm_left": storm_left})
+	return super.to_dict().merged({"founded": founded, "window_week": window_week, "storm_left": storm_left, "search": search, "growth": growth})
 
 
 func from_dict(d: Dictionary) -> void:
 	founded = int(d.get("founded", 0))
 	window_week = int(d.get("window_week", 0))
 	storm_left = int(d.get("storm_left", 0))
+	search = float(d.get("search", 0.0))
+	growth = float(d.get("growth", 0.0))
 	super.from_dict(d)
