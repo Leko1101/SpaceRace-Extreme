@@ -823,7 +823,7 @@ func skip_to_event() -> bool:
 
 ## Zeit bis zum Zündpunkt für einen Hohmann-Transfer zum Ziel, INF wenn nicht sinnvoll.
 func window_time() -> float:
-	if not at_target_body() or in_atmosphere():
+	if not at_target_body() or in_atmosphere() or challenges.values().any(func(c) -> bool: return c.quiet(self, target)):
 		return INF
 	var o := orbit()
 	if o[2] > 0.15 or x * vy - y * vx > 0.0 or o[1] < Bodies.atmo(body):

@@ -16,11 +16,13 @@ const SPECKS := 9                   # so viele Erzadern hat der seltene
 const SIGHT := Vector2(280.0, 200.0)  # von hier an rückt die Werft mit ins Bild, und bis hier ist sie ganz drin, in Metern
 const ROPE := 3.0                   # so weit hängt der gefangene Asteroid neben der Ecke der Werft
 const RIM := 5.0                    # halbe Diagonale eines Moduls
+const AIMED := 15.0                 # so genau soll die Nase beim Schieben zeigen, in Grad
 const ROOM := 4.0                   # so viel Rand bleibt um Schiff und Asteroid, in Metern
 
 const KEYS := {
 	"asteroid": HELP["andocken"],
-	"gegriffen": [["thr", "zurück: loslassen"], ["zoom", "Zoom"]],
+	"gegriffen": [["thr", "vor: schieben, zurück: loslassen"], ["zoom", "Zoom"]],
+	"schieben": [["turn", "gegenlenken"], ["thr", "Schub"], ["skip", "Vorspulen"], ["payload", "loslassen"], ["map", "Karte"], ["zoom", "Zoom"]],
 }
 ## Warum es nicht gehalten hat, siehe Flight.problem()
 const MISSED := {
@@ -61,6 +63,11 @@ func grab(ship: Ship) -> Asteroid.Flight:
 	return _rule(ship).flight if _rule(ship) != null else null
 
 
+## Der Asteroid, den das Schiff gerade schiebt, sonst null.
+func tow(ship: Ship) -> Asteroid.Load:
+	return _rule(ship).load if _rule(ship) != null else null
+
+
 ## Der Asteroid, dessen Erz noch an der Werft hängt, null ohne.
 func _moored() -> Asteroid.Rock:
 	var y = home()
@@ -73,7 +80,7 @@ func _moored() -> Asteroid.Rock:
 
 
 static func _facts(rock: Asteroid.Rock) -> Dictionary:
-	return Shipyard.ASTEROIDS[rock.id.rstrip("0123456789")]
+	return Shipyard.ASTEROIDS[Asteroid.Rock.size_of(rock.id)]
 
 
 ## Ein fester Wert zwischen 0 und 1 je Asteroid und Zweck, nur für Krater und Adern.
@@ -121,6 +128,15 @@ func _draw_rock(a: Asteroid.Rock, pos: Vector2, k: float, rot: float) -> void:
 			flight.draw_line(at - long, at + long, Style.GOLD, maxf(far * 0.035, 1.0))
 
 
+## Wo er schwerer ist: ein Punkt im Ring. Wer genau gegenüber aufsetzt, wird beim Schieben kaum gedreht.
+func _draw_heavy(a: Asteroid.Rock, pos: Vector2, k: float, rot: float) -> void:
+	var p := pos + (a.heavy * Vector2(1, -1)).rotated(rot) * k
+	var r := maxf(a.radius * k * 0.16, 3.0)
+	flight.draw_circle(p, r, Color(Style.SPACE, 0.75))
+	flight.draw_arc(p, r, 0.0, TAU, 24, Style.TARGET, 1.5)
+	flight.draw_circle(p, r * 0.35, Style.TARGET)
+
+
 ## Winkel im Raum -> Drehung auf dem Schirm.
 func _on_screen(a: float) -> float:
 	return view.ship.up_angle() - PI / 2.0 - a
@@ -150,7 +166,11 @@ func _spot(m: Dictionary) -> Vector2:
 func draw_target(target: String, pos: Vector2, k: float) -> bool:
 	if _rocks().has(target):
 		var f := grab(view.ship)
-		_draw_rock(_rocks()[target], pos, k, _on_screen(f.turn if f != null and _rule(view.ship).at == target else _rocks()[target].turn(view.ship.now())))
+		var near := f != null and _rule(view.ship).at == target
+		var rot := _on_screen(f.turn if near else _rocks()[target].turn(view.ship.now()))
+		_draw_rock(_rocks()[target], pos, k, rot)
+		if near:
+			_draw_heavy(f.rock, pos, k, rot)
 		return true
 	if target != "shipyard":
 		return false
@@ -178,6 +198,10 @@ func draw_target(target: String, pos: Vector2, k: float) -> bool:
 # --- Kamera ----------------------------------------------------------------------------
 
 func center(ship: Ship) -> Array:
+	var haul := tow(ship)
+	if haul != null:
+		var mid := Vector2((haul.spot.x + haul.rock.radius - haul.long(ship)) * 0.5 + haul.long(ship), haul.spot.y * 0.5).rotated(ship.ang)
+		return [ship.x + mid.x, ship.y + mid.y]
 	var f := grab(ship)
 	if f == null:
 		return super.center(ship)
@@ -186,6 +210,9 @@ func center(ship: Ship) -> Array:
 
 
 func aim(ship: Ship) -> Array:
+	var haul := tow(ship)
+	if haul != null:
+		return _aim_whole(Vector2.ONE * ((haul.long(ship) + haul.spot.x + haul.rock.radius) * 0.5 + ROOM))
 	var f := grab(ship)
 	if f != null:
 		return _aim_grab(ship, f)
@@ -198,6 +225,11 @@ func aim(ship: Ship) -> Array:
 ## Schiff und Asteroid bleiben beide ganz im Bild und unter den Meldungen, je näher, desto größer.
 func _aim_grab(ship: Ship, f: Asteroid.Flight) -> Array:
 	var gap := Vector2(f.x, f.y).rotated(PI / 2.0 - ship.up_angle()).abs() * 0.5 + Vector2.ONE * (maxf(f.rock.radius * 1.15, f.length * 0.5) + ROOM)
+	return _aim_whole(gap)
+
+
+## Ein Feld mit diesen halben Seiten in Metern, so groß wie möglich im freien Teil des Bildes.
+func _aim_whole(gap: Vector2) -> Array:
 	var low := maxf(hud.bottom_y - 8.0, flight.FREE_TOP + 160.0)
 	var high := clampf(hud.toast_y + 8.0, flight.FREE_TOP, low - 160.0)
 	flight.framed = true
@@ -227,11 +259,14 @@ func _fit(ship: Ship, gap: Vector2, reach: float, much: float) -> Array:
 # --- Asteroiden greifen: Bild -----------------------------------------------------------------
 
 func owns(ship: Ship) -> bool:
-	return grab(ship) != null or super.owns(ship)
+	return grab(ship) != null or tow(ship) != null or super.owns(ship)
 
 
 ## Das Schiff, die Stelle am Rand vor der Nase und wohin beides treibt.
 func draw_ship(ship: Ship, cam: Array) -> void:
+	if tow(ship) != null:
+		_draw_tow(ship, tow(ship), cam)
+		return
 	var f := grab(ship)
 	if f == null:
 		super.draw_ship(ship, cam)
@@ -247,7 +282,7 @@ func draw_ship(ship: Ship, cam: Array) -> void:
 		_draw_way(ship, f, on, tone)
 	Art.outline(flight, on.call(mid), rot, cam[4], ship.segs, 0.0, Style.DIM)
 	Art.rocket(flight, on.call(mid), rot, cam[4], ship.segs, 0.0, 0.0, view.color)
-	_draw_clamps(f, on, cam[4])
+	_draw_clamps(f.tip(), f.ang, f.docked, on, cam[4])
 	if not f.docked:
 		_draw_jets(ship, f, 0.0, on, cam[4])
 		var r := f.reading()
@@ -274,19 +309,44 @@ func _draw_way(ship: Ship, f: Asteroid.Flight, on: Callable, tone: Color) -> voi
 
 
 ## Zwei Klammern an der Nase, offen im Anflug, geschlossen am Asteroiden.
-func _draw_clamps(f: Asteroid.Flight, on: Callable, k: float) -> void:
-	var nose := Vector2.from_angle(f.ang)
+func _draw_clamps(tip: Vector2, ang: float, shut: bool, on: Callable, k: float) -> void:
+	var nose := Vector2.from_angle(ang)
 	var side := nose.orthogonal()
-	var root := f.tip() - nose * 1.4
+	var root := tip - nose * 1.4
 	for s: float in [-1.0, 1.0]:
-		var knee := root + side * s * (1.5 if f.docked else 2.2) + nose * (0.6 if f.docked else 0.2)
-		var claw := knee + nose * 1.5 - side * s * (0.7 if f.docked else -0.3)
+		var knee := root + side * s * (1.5 if shut else 2.2) + nose * (0.6 if shut else 0.2)
+		var claw := knee + nose * 1.5 - side * s * (0.7 if shut else -0.3)
 		flight.draw_polyline(PackedVector2Array([on.call(root), on.call(knee), on.call(claw)]), Style.METAL, maxf(0.3 * k, 1.5))
+
+
+## Schiff und Asteroid als ein Körper. Der Pfeil zeigt, wohin die Nase soll, grün, sobald sie dorthin zeigt.
+func _draw_tow(ship: Ship, haul: Asteroid.Load, cam: Array) -> void:
+	var nose := Vector2.from_angle(ship.ang)
+	var on := func(p: Vector2) -> Vector2: return at(cam, ship.x + p.x, ship.y + p.y)
+	var tip := nose * haul.long(ship)
+	var rock: Vector2 = on.call(tip + haul.spot.rotated(ship.ang))
+	var spin := _on_screen(ship.ang + haul.lie)
+	_draw_rock(haul.rock, rock, cam[4], spin)
+	_draw_heavy(haul.rock, rock, cam[4], spin)
+	var rot: float = -angle_difference(ship.up_angle(), ship.ang)
+	var mid: Vector2 = on.call(tip * 0.5)
+	Art.outline(flight, mid, rot, cam[4], ship.segs, 0.0, Style.DIM)
+	Art.rocket(flight, mid, rot, cam[4], ship.segs, maxf(0.3, ship.throttle) if ship.thrust_now > 0.0 else 0.0, 0.0, view.color)
+	_draw_clamps(tip, ship.ang, true, on, cam[4])
+	W.player_sign(flight, on.call(-nose * 2.0), 7.0, view.player)
+	var next: Dictionary = _rule(ship).next_push(ship)
+	if next["way"] == 0.0 or ship.skip_left > 0.0:
+		return
+	var way: Vector2 = Vector2(ship.vx, ship.vy).normalized() * next["way"]
+	var start: Vector2 = on.call(nose * (haul.long(ship) + haul.spot.x) * 0.5)
+	flight._arrow(start, (on.call(way) - on.call(Vector2.ZERO)).angle(), (haul.long(ship) + haul.spot.x + haul.rock.radius) * 0.5 * cam[4] + 4.0, Style.GOOD if absf(_rule(ship).aside(ship)) <= AIMED else Style.TARGET, "")
 
 
 # --- Asteroiden greifen: Tasten und Meldungen -------------------------------------------------------
 
 func phase(ship: Ship) -> String:
+	if tow(ship) != null:
+		return "schieben"
 	var f := grab(ship)
 	return super.phase(ship) if f == null else "gegriffen" if f.docked else "asteroid"
 
@@ -296,16 +356,48 @@ func help() -> Dictionary:
 
 
 func hint(ship: Ship, l: Dictionary) -> Array:
+	if tow(ship) != null:
+		return _hint_tow(ship, l)
 	var f := grab(ship)
 	if f == null:
 		return super.hint(ship, l)
 	if ship.outcome != "":
 		return []
-	return ["", "Die Klammern halten. Rückwärts lässt los"] if f.docked else ["", "Zieh mit der Drehung mit und setz sanft auf"]
+	return ["", "Die Klammern halten. Vorwärts schiebt, rückwärts lässt los"] if f.docked else ["", "Zieh mit der Drehung mit und setz sanft auf"]
+
+
+## Ist gerade die falsche Stelle zum Schieben, hilft Vorspulen. Ohne Flugcomputer steht hier nur das Ziel.
+func _hint_tow(ship: Ship, l: Dictionary) -> Array:
+	if ship.outcome != "":
+		return []
+	if ship.skip_left > 0.0:
+		return ["", "Vorspulen ..."]
+	var stop := _rule(ship).next_stop(ship)
+	if not _rule(ship).next_push(ship)["now"] and ship.can_warp() and not stop.is_empty():
+		return [l["skip"], "vorspulen zu %s (%d:%02d)" % [stop[0], int(stop[1]) / 60, int(stop[1]) % 60]]
+	return ["", "Bringt den Asteroiden auf die Höhe der Werft" if ship.computer_level() < 2 else ""]
+
+
+## Beim Schieben ruht die Lagehilfe, und die Taste für die Fracht öffnet die Klammern.
+func _input_tow(ship: Ship) -> bool:
+	if view.pressed("payload"):
+		_rule(ship).let_go(ship)
+	elif view.pressed("skip"):
+		if _rule(ship).skip(ship):
+			flight.skips += 1
+		elif ship.thrust_now > 0.0:
+			view.toast("Zum Vorspulen erst den Schub auf 0 stellen", 5.0, Messages.ANTWORT)
+	elif view.pressed("sas"):
+		view.toast("Die Lagehilfe schafft den Asteroiden nicht. Lenk selbst", 5.0, Messages.ANTWORT)
+	else:
+		return false
+	return true
 
 
 ## Lenken, Schieben und Schub gehen über die üblichen Eingaben, siehe flight.gd. Hier schaltet die Lagehilfe das Mitdrehen.
 func input(ship: Ship) -> bool:
+	if tow(ship) != null:
+		return _input_tow(ship)
 	var f := grab(ship)
 	if f == null:
 		return super.input(ship)
@@ -341,6 +433,22 @@ func event(ship: Ship, what: String) -> bool:
 		"asteroid_off":
 			view.toast("Losgelassen. Für einen neuen Versuch erst wegfliegen", 6.0)
 			view.sound("click")
+		"asteroid_tow":
+			view.toast("Er hängt fest. Lenk gegen, die markierte Seite ist schwerer!", 7.0, Messages.ANTWORT)
+			view.sound("stage")
+		"asteroid_home":
+			view.toast("Geschafft! Die Schlepper bringen ihn zur Werft.", 7.0)
+			view.sound("win")
+			Controls.rumble(view.player, 0.6, 0.9, 0.4)
+		"asteroid_moved":
+			view.toast("Losgelassen. Er kreist jetzt in %s Höhe weiter" % view.dist(Ship.TARGETS[_rule(ship).at]["r"] - Ship.RADIUS[Ship.ERDE]), 7.0)
+			view.sound("click")
+		"asteroid_burned":
+			view.toast("Der Asteroid ist verloren: Er verglüht in der Luft", 7.0)
+			view.sound("boom")
+		"asteroid_gone":
+			view.toast("Der Asteroid ist verloren: Er fliegt davon", 7.0)
+			view.sound("click")
 		_: return super.event(ship, what)
 	return true
 
@@ -360,6 +468,9 @@ func rows(ship: Ship) -> Array:
 
 
 func strip(ship: Ship, x0: float, col: float) -> bool:
+	if tow(ship) != null:
+		_strip_tow(ship, x0, col)
+		return true
 	var f := grab(ship)
 	if f == null:
 		return super.strip(ship, x0, col)
@@ -369,6 +480,9 @@ func strip(ship: Ship, x0: float, col: float) -> bool:
 
 ## Die drei Bedingungen fürs Aufsetzen. Halten die Klammern, sind sie erledigt.
 func bottom(ship: Ship) -> void:
+	if tow(ship) != null:
+		_bottom_tow(ship, tow(ship))
+		return
 	var f := grab(ship)
 	if f == null:
 		super.bottom(ship)
@@ -380,6 +494,32 @@ func bottom(ship: Ship) -> void:
 		["Tempo %.1f m/s" % maxf(r["closing"], 0.0), "höchstens %.1f" % f.TOUCH, r["closing"] <= f.TOUCH],
 		["Rutscht %.1f m/s" % absf(r["slide"]), "höchstens %.1f" % f.SLIDE, absf(r["slide"]) <= f.SLIDE],
 		["Schief %d°" % roundi(absf(r["tilt"])), "höchstens %d" % int(f.LEAN), absf(r["tilt"]) <= f.LEAN]])
+
+
+## Beim Schieben zählen nur die beiden Punkte der Bahn. Grün heißt: auf der Höhe der Werft.
+func _strip_tow(ship: Ship, x0: float, col: float) -> void:
+	var o := ship.orbit()
+	var room := Asteroid.band(ship)
+	for i in 2:
+		var h: float = o[1 - i]
+		hud._value(x0 + i * col, ["Periapsis", "Apoapsis"][i], view.dist(h), Style.GOOD if h >= room[0] and h <= room[1] else Style.TEXT)
+		W.text(hud.ci, Vector2(x0 + i * col, 67), "Ziel %d bis %d km" % [roundi(room[0] / 1000.0), roundi(room[1] / 1000.0)], Style.SMALL, Style.DIM)
+	var left := ship.delta_v()
+	hud._value(x0 + 2.0 * col, "Δv übrig", "%d m/s" % int(left), Style.TEXT if left > 20.0 else Style.BAD)
+	W.text(hud.ci, Vector2(x0 + 2.0 * col, 67), "%s, %s t" % [_wide(tow(ship).rock), _number(tow(ship).rock.mass)], Style.SMALL, Style.DIM)
+
+
+## Was beim Schieben stimmen muss. Mehr Schub als angegeben lässt sich nicht gegenlenken.
+func _bottom_tow(ship: Ship, haul: Asteroid.Load) -> void:
+	if ship.outcome != "" or ship.skip_left > 0.0:
+		return
+	var off := absf(_rule(ship).aside(ship))
+	var spin := absf(rad_to_deg(haul.rate))
+	var most := haul.most(ship)
+	_checks([
+		["Nase %d° daneben" % roundi(off), "höchstens %d" % int(AIMED), off <= AIMED],
+		["Dreht %s°/s" % _number(spin), "höchstens %d" % int(Asteroid.CALM), spin <= Asteroid.CALM],
+		["Schub %d %%" % roundi(ship.throttle * 100.0), "höchstens %d %%" % roundi(most * 100.0), ship.throttle <= most]])
 
 
 static func _wide(rock: Asteroid.Rock) -> String:

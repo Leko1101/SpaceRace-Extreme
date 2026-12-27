@@ -67,6 +67,7 @@ var hull := 0.0                     # so weit ist der nächste Rumpf, 0 bis 1
 var hulls := 0                      # fertige Rümpfe
 var rare_week := 0                  # in dieser Woche lässt sich der Asteroid der Zwickmühle fangen, 0 = nie
 var caught: Array = []              # Kennungen gefangener Asteroiden, siehe asteroids()
+var drift := {}                     # Kennung -> neue Bahn [Radius in m, Winkel zur Weltzeit 0], wenn jemand ihn unterwegs losließ. [] = verloren
 var orbit_week := 0                 # Woche des letzten Starts von der Werft
 var orbit_used := 0                 # und so viele waren es in dieser Woche
 
@@ -174,9 +175,14 @@ func asteroids(c) -> Array:
 	var out: Array = []
 	for size in ASTEROIDS:
 		var id := "%s%d" % [size, c.week]
-		if not id in caught and (size != "selten" or rare_week == c.week):
+		if not is_gone(id) and (size != "selten" or rare_week == c.week):
 			out.append(ASTEROIDS[size].merged({"id": id, "size": size, "seed": hash([c.seed_value, "asteroid", id])}))
 	return out
+
+
+## Ist er gefangen oder verloren? Dann gibt es ihn nicht mehr.
+func is_gone(id: String) -> bool:
+	return id in caught or drift.get(id) == []
 
 
 ## Dieser Asteroid ist an der Werft angekommen, id kommt aus asteroids(). Gibt die Meldung zurück, "" wenn es ihn nicht mehr gibt.
@@ -282,6 +288,7 @@ func solve(c, choice: String) -> void:
 func week(c, staff: Dictionary, lines_out: Array, made: Array) -> int:
 	if modules.is_empty():
 		return 0
+	drift.clear()                   # nächste Woche ziehen andere vorbei
 	hull += hull_rate(here(staff), c.team.crew)
 	while hull >= 1.0:
 		hull -= 1.0                 # was übrig ist, gehört schon zum nächsten
@@ -300,7 +307,7 @@ func summary() -> Array:
 
 
 func to_dict() -> Dictionary:
-	return super.to_dict().merged({"ore": ore, "hull": hull, "hulls": hulls, "rare_week": rare_week, "caught": caught, "orbit_week": orbit_week, "orbit_used": orbit_used})
+	return super.to_dict().merged({"ore": ore, "hull": hull, "hulls": hulls, "rare_week": rare_week, "caught": caught, "drift": drift, "orbit_week": orbit_week, "orbit_used": orbit_used})
 
 
 func from_dict(d: Dictionary) -> void:
@@ -309,6 +316,7 @@ func from_dict(d: Dictionary) -> void:
 	hulls = int(d.get("hulls", 0))
 	rare_week = int(d.get("rare_week", 0))
 	caught = d.get("caught", [])
+	drift = d.get("drift", {})
 	orbit_week = int(d.get("orbit_week", 0))
 	orbit_used = int(d.get("orbit_used", 0))
 	super.from_dict(d)
