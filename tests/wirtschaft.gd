@@ -9,8 +9,8 @@ const Projects = preload("res://scripts/projects/index.gd")
 const Advisor = preload("res://scripts/advisor.gd")
 
 const ORDER := ["satellit", "effizienz", "computer", "sponsoren", "booster", "leichtbau", "effizienz", "wespe", "fracht", "hitzeschild", "tank_l", "sonde", "kapsel_l", "duesen", "greifarm", "seitentank", "computer", "luna", "beine", "sponsoren", "effizienz", "leichtbau", "computer", "tank_xl", "rampe", "titan"]
-## Erfolgschance je Schwierigkeit: [Hüpfer, Orbit, Station, Mond, Landung]. "partie" ist an der Partie vom 24.12.2026 geschätzt.
 const WAYS := ["forschung", "industrie", "menschen"]      # die Richtungen der Zukunftsprojekte, sie wechseln von Runde zu Runde
+## Erfolgschance je Schwierigkeit: [Hüpfer, Orbit, Station, Mond, Landung]. "partie" ist an der Partie vom 24.12.2026 geschätzt.
 const SKILL := {"perfekt": [0.97, 0.95, 0.9, 0.9, 0.9], "mensch": [0.8, 0.55, 0.35, 0.35, 0.3], "partie": [0.85, 0.75, 0.65, 0.7, 0.75]}
 
 ## Alle Dateien aus tests/wirtschaft/ in der Reihenfolge ihrer Namen.
