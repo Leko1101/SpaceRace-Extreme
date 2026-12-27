@@ -441,7 +441,9 @@ func _plan_air(s) -> Array:
 		return ["Langsam genug für den Fallschirm", "Er öffnet sich von selbst." if s.chute_armed else "Schaltet ihn mit der Taste für die Stufe scharf.", not s.chute_armed]
 	var wait := brake_in(s)
 	var warn := "Lage Retrograd, bis der Fallschirm aufgeht." if s.segs[0]["chute"] else "Lage Retrograd, ohne Schirm bis zum Boden."
-	if stop["end"] == "boden" and stop["speed"] > 60.0 or wait <= 0.5:
+	# Auch wer zu kurz hereinkommt, soll noch hoch genug langsam genug für den Schirm sein
+	var late: bool = stop["speed"] > 60.0 or s.segs[0]["chute"] and stop["slow_at"] < SLOWED
+	if stop["end"] == "boden" and late or wait <= 0.5:
 		return ["JETZT VOLLGAS gegen die Flugrichtung", warn, true]
 	return ["Bremsen in %d s" % int(wait), warn, wait < 5.0]
 
