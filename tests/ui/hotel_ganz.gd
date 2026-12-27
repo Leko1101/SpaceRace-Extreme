@@ -58,7 +58,11 @@ func draw(p: int, what: Array) -> String:
 func climb(p: int, top: Array) -> void:
 	var v = main.views[p]; v.hangar.set_tab(0); v.prog.stack = top + ["hitzeschild", "trenner", "tank_m", "luna"] + UNTEN; var problem: String = main.camp.launch_problem(p); check(problem == "", "Spieler %d darf nicht starten: %s" % [p + 1, problem])
 	await press(p, "start"); await frames(2); check(v.mode == "flug" and not v.simulation, "Spieler %d fliegt nicht: %s" % [p + 1, v.mode])
-	var s = v.ship; for i in 8: if s.target != "hotel": await press(p, "target")
+	await to_ring(p)
+
+## Von der Rampe bis zum Beginn des Anflugs am Ring.
+func to_ring(p: int) -> void:
+	var s = main.views[p].ship; for i in 8: if s.target != "hotel": await press(p, "target")
 	check(s.target == "hotel" and bot.orbit(s), "Kein Orbit: %s, Ziel %s" % [s.outcome, s.target]); bot.skip(s, "Startfenster")
 	while s.delta_v() > 0 and s.orbit()[0] <= away - 92000.0:
 		if s.orbit()[0] > away - 100500.0 and bot.pred(s) < 1500.0: break
