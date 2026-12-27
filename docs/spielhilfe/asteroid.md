@@ -1,6 +1,6 @@
 # Einen Asteroiden zur Raumwerft holen
 
-Asteroiden stecken voller Erz. Eure Schmelze macht daraus Metall für Bauteile. Den Brocken holt ihr selbst: hinfliegen, greifen, nach Hause schieben. Das geht allein, und der Computer fliegt nie für euch.
+Asteroiden stecken voller Erz. Eure Schmelze macht daraus Metall für Bauteile. Den Brocken holt ihr selbst: hinfliegen, greifen, nach Hause schieben. Das geht allein, zu zweit ist das Greifen leichter, und der Computer fliegt nie für euch.
 
 ## Welche gibt es?
 
@@ -29,6 +29,22 @@ Nehmt genug Treibstoff mit. Nach dem Greifen wiegt alles viel mehr, und ihr komm
 Der Punkt im Ring zeigt, wo der Brocken schwerer ist. Setzt so auf, dass eure Nase genau auf diesen Punkt zeigt. Dann dreht euch der Schub später kaum zur Seite.
 
 Halten die Klammern, habt ihr die Wahl: **Schub vor** schiebt, **Schub zurück** lässt los.
+
+### Zu zweit: der Anker
+
+Kommt ihr dem Asteroiden nahe, wird die andere Person in der Werkstatt gerufen. Mitmachen kostet keinen Start. Sie wirft einen Anker vom Schiff auf den Asteroiden und holt das Seil ein.
+
+| Taste | Was sie tut |
+|---|---|
+| Links, rechts | zielen |
+| Fracht | werfen, noch einmal drücken löst den Anker |
+| Schub | Seil einholen, Schub zurück lässt es nach |
+
+1. Das Seil reicht 30 m. Ist die Linie grün, trifft der Wurf.
+2. Sitzt der Anker, zieht das Seil das Schiff mit der Drehung mit. Am Rand darf es dann 0,5 statt 0,2 m/s rutschen.
+3. Holt das Seil ein, während die fliegende Person die Nase gerade hält und sanft aufsetzt.
+
+Geht ein Wurf daneben, ist der Anker nach gut einer Sekunde zurück. Halten die Klammern, ist die Aufgabe fertig, und die helfende Person ist wieder in der Werkstatt.
 
 ## Nach Hause schieben
 
