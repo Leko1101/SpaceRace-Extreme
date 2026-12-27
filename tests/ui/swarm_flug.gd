@@ -66,6 +66,8 @@ func test() -> void:
 		if i == 2: for k in 3: y.find(y.add("spiegel", Vector2i(3 + k, 0)))["state"] = "gebaut"
 		for p in 2: place(p, FAR[i])
 		await frames(100); calm(); await frames(2); fits("Abstand %d" % i); await shot("swarm_flug_%d" % (i + 1)); await steady("Abstand %d" % i)
+	# Ohne Schild reicht bei diesem Abstand auch der Schatten nicht: Die Ansage schickt weg von der Sonne, nicht ins Heck
+	check(ship(1).radius() < Sun.nearest(ship(1)) and ship(0).radius() > Sun.nearest(ship(0)), "Abstände"); check("Zu nah" in ship(1).nav_plan()[0] and not "Zu nah" in ship(0).nav_plan()[0], "Ansage ganz nah: %s, %s" % [ship(1).nav_plan(), ship(0).nav_plan()])
 	# Herausgedreht: Die Anzeige wechselt, die Kante glüht
 	place(0, FAR[1], 1); place(1, FAR[2] * 1.3, 1); await frames(130); calm(); await frames(2); fits("in der Sonne"); await shot("swarm_flug_4_sonne")
 	for p in 2: check(scene(p).cover(ship(p)) < 0.1 and scene(p).rows(ship(p))[0][2] == Style.BAD, "Person %d gilt noch als im Schatten" % [p + 1])
