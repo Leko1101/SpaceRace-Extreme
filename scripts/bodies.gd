@@ -4,7 +4,9 @@ extends RefCounted
 ## um die Erde der Mond. Schiffe rechnen immer vom nächsten Körper aus, siehe body_at() in ship.gd.
 ##
 ## Der Maßstab ist fürs Spiel gemacht: Die Erde hat 100 km Radius, der Mond ist 1200 km weg, ein Jahr dauert 84 Tage.
-## Die Wege zu Mars, Asteroid und Sonne fehlen noch, ihre Bahnen sind Startwerte.
+## Von der Erde zum Mars sind es 59 Tage, zum Asteroiden 50, alle 181 und 280 Tage öffnet sich ein Fenster. Im Spiel vergeht das beim
+## Vorspulen: Ein Flug dorthin kostet wie jeder andere einen Start. Aus einer niedrigen Bahn braucht er rund 350 m/s, weniger als der Mond
+## samt Landung. SUN_PASS ist so gewählt, dass zwei Runden um die Sonne genau ein Jahr dauern: Dann steht die Erde wieder da.
 
 const Style = preload("res://scripts/style.gd")
 
@@ -13,6 +15,8 @@ const MOND := 1
 const MARS := 2
 const ASTEROID := 3
 const SONNE := 4
+
+const SUN_PASS := 1.5595e7           # tiefster Punkt einer Bahn, die in einem halben Jahr um die Sonne führt, vom Mittelpunkt aus
 
 ## radius, dist, soi (Einflussbereich) und atmo (Höhe der Luft, 0 = keine) in Metern, mu = Schwerkraft mal Radius².
 ## scale_height: in dieser Höhe hat die Luft noch 37 % ihrer Dichte am Boden, density: diese Dichte, Erde = 1.

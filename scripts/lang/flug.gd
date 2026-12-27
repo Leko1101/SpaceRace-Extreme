@@ -78,6 +78,7 @@ const TEXTS := {
 	"gegen die Flugrichtung": ["against the flight path", "contra el sentido del vuelo"],
 	"JETZT VOLLGAS %s: noch %d m/s": ["FULL THROTTLE NOW %s: %d m/s to go", "A TOPE YA %s: faltan %d m/s"],
 	"Lage %s. Bei 0 den Schub aus.": ["Attitude %s. At 0 cut the thrust.", "Modo %s. Al llegar a 0, corta el empuje."],
+	"Startfenster %s in %d Stunden": ["Launch window %s in %d hours", "Ventana %s en %d horas"],
 	"Startfenster %s in %d:%02d": ["Launch window %s in %d:%02d", "Ventana %s en %d:%02d"],
 	"Dann %d m/s %s. Du hast noch %d m/s.": ["Then %d m/s %s. You have %d m/s left.", "Luego %d m/s %s. Te quedan %d m/s."],
 	"Abstand %.1f km, Tempo zum Ziel %d m/s": ["Distance %.1f km, speed to target %d m/s", "Distancia %.1f km, velocidad al objetivo %d m/s"],
