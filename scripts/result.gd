@@ -172,6 +172,13 @@ func _draw_wreck(r: Rect2, foot: float) -> void:
 		Art.piece(view, at, turn, s, ids[i], view.color)
 
 
+## Farbe für eine Zeile ohne Betrag. Verlorenes und Abzüge sind schlechte Nachrichten.
+static func tone(what: String, s: String) -> Color:
+	if s.begins_with("verloren") or s == "ungültig" or s.begins_with("misslungen") or s.begins_with("bis Sonntag −") or what.begins_with("Zum ersten Orbit"):
+		return Style.BAD
+	return Style.TEXT if s.begins_with("Zweites") else Style.GOOD
+
+
 func _gap(r: Rect2) -> float:
 	return minf(28.0, (r.size.y - 42.0) / view.result_lines.size())
 
@@ -200,7 +207,7 @@ func _draw_lines(r: Rect2) -> void:
 		if not sum.is_empty():
 			rows.append([sum[0], sum[1], y])
 		if sum.is_empty():
-			var col := Style.BAD if s in ["verloren", "ungültig"] or s.begins_with("misslungen") or lines[i][0].begins_with("Zum ersten Orbit") else (Style.TEXT if s.begins_with("Zweites") else Style.GOOD)
+			var col := tone(lines[i][0], s)
 			left -= W.text_width(s, px)
 			W.text(view, Vector2(left, y), s, px, col)
 		else:

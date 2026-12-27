@@ -1,6 +1,8 @@
 extends "res://tests/bots/helfer.gd"
 ## Luxushotel: der runde Bauplatz, die fünf Sterne mit ihren Begründungen, alle Richtungen, der berühmte Gast und das Speichern.
 const Hotel = preload("res://scripts/projects/hotel.gd")
+const Result = preload("res://scripts/result.gd")
+const Style = preload("res://scripts/style.gd")
 const Projects = preload("res://scripts/projects/index.gd")
 
 ## Deutlich verschiedene Hotels, je Richtung mehrere. Jedes ist fertig und kommt ohne Schmuck und eigene Gästeflüge auf vier Sterne.
@@ -18,6 +20,9 @@ const PLANS := {
 		"Poolhotel": [["wohnen", 4, 1], ["kugelpool", 5, 1], ["wohnen", 2, 1], ["garten", 1, 1], ["wohnen", 1, 2]],
 		"viele Zimmer": [["wohnen", 2, 1], ["kugelpool", 1, 1], ["wohnen", 0, 1], ["bar", 4, 1], ["wohnen", 5, 1], ["wohnen", 4, 2]]},
 }
+
+## Ein Ring, der nur leicht taumelt
+const SLIGHT := [["wohnen", 2, 1], ["garten", 1, 1], ["wohnen", 0, 1], ["wohnen", 4, 1]]
 
 func hotel(list: Array, kind := "forschung", c = null) -> Hotel:
 	var h: Hotel = Hotel.new() if c == null else c.team.projects["hotel"]
@@ -87,7 +92,10 @@ func t_hotel_sterne() -> void:
 	# Aussicht und Ruhe
 	var h := hotel([["wohnen", 4, 1], ["wohnen", 2, 1]]); check([star(h, "aussicht")["wert"], star(h, "ruhe")["wert"]] == [1.0, 1.0], "Freie, ruhige Zimmer")
 	h = hotel([["wohnen", 4, 1], ["wohnen", 2, 1], ["garten", 4, 2]]); check(star(h, "aussicht")["wert"] == 0.5 and star(h, "aussicht")["fehlt"][0]["uid"] == "h1", "Garten verstellt die Sicht")
-	for loud in Hotel.LOUD: h = hotel([["wohnen", 4, 1], ["wohnen", 2, 1], [loud, 5, 1]], "industrie"); check(star(h, "ruhe")["wert"] == 0.5 and star(h, "ruhe")["fehlt"][0]["uid"] == "h1", "%s ist nicht laut" % loud)
+	for loud in ["dock", "kueche", "technik", "tanzsaal", "anleger"]: h = hotel([["wohnen", 4, 1], ["wohnen", 2, 1], [loud, 5, 1]], "industrie"); check(star(h, "ruhe")["wert"] == 0.5 and star(h, "ruhe")["fehlt"][0]["uid"] == "h1", "%s ist nicht laut" % loud)
+	for quiet in ["garten", "bar", "kugelpool", "kurbad"]: h = hotel([["wohnen", 4, 1], ["wohnen", 2, 1], [quiet, 5, 1]], "menschen" if quiet == "kugelpool" else "forschung"); check(star(h, "ruhe")["wert"] == 1.0, "%s ist laut" % quiet)
+	# Schwerkraft: rund ein ganzer Stern, leichtes Taumeln ein halber, starkes keiner
+	for k in [[PLANS["menschen"]["Gartenhotel"], 1.0], [SLIGHT, 0.5], [[["technik", 4, 1]], 0.0]]: h = hotel(k[0], "menschen"); check(star(h, "schwerkraft")["wert"] == k[1], "Taumelt %s Grad: %s Sterne statt %s" % [h.wobble(), star(h, "schwerkraft")["wert"], k[1]])
 	h = hotel([["wohnen", 4, 1]]); check([star(h, "aussicht")["wert"], star(h, "ruhe")["wert"]] == [0.5, 0.5] and explained(h), "Ein Zimmer ist schon ein Hotel")
 	h = hotel([["wohnen", 4, 1], ["wohnen", 5, 1], ["garten", 0, 1]]); var crew := Crew.new(); crew.join("emeka"); var snore: Dictionary = h.measure(h.built(), {"h3": "emeka"}, crew)
 	check(star(h, "ruhe")["wert"] == 1.0 and snore["liste"][1]["wert"] == 0.5 and snore["liste"][1]["fehlt"][0]["uid"] == "h2", "Emeka schnarcht nicht: %s" % snore["liste"][1])
@@ -103,6 +111,8 @@ func t_hotel_sterne() -> void:
 	h.week(c, {}, [], []); check(h.measure(h.built())["sterne"] == full and h.spin() == Hotel.RING_SPIN, "Ärger bleibt über den Sonntag")
 	# Schwerelos nur an der Nabe
 	h = hotel([["kurbad", 3, 0]]); check(h.measure(h.built())["wissen"] == 30, "Schwebebad an der Nabe"); h = hotel([["kurbad", 4, 1]]); check(h.measure(h.built())["wissen"] == 15, "Schwebebad im Ring")
+	# Abzüge und Verlorenes sind in der Abrechnung schlechte Nachrichten
+	for k in [["Grob angedockt", "bis Sonntag −0,5 Stern", Style.BAD], ["Garten", "verloren, Ersatz zum halben Preis", Style.BAD], ["Angedockt", "Garten", Style.GOOD], ["Komfort eurer Gäste", "100 %", Style.GOOD]]: check(Result.tone(k[0], k[1]) == k[2], "Falsche Farbe: %s" % [k])
 	# Schmuck aus dem Lager
 	c.team.goods["schmuck"] = 1; check(h.decorate(c) == "" and c.team.goods["schmuck"] == 0 and h.decorate(c) != "" and h.luxury() == "Schmuck", "Schmücken")
 	for i in Hotel.LUXURY_WEEKS: check(h.luxury() != "", "Schmuck hält nur %d Wochen" % i); h.week(c, {}, [], [])
@@ -144,7 +154,10 @@ func t_hotel_projekt() -> void:
 			else: check(c.team.money == money and absi(now["geld"] - roundi(usual * Hotel.REGULARS)) <= 1, "Stammgäste: %s statt %s" % [now["geld"], usual * Hotel.REGULARS])
 		check(asked > 1 and asked < plan.size(), "Der Star kommt nicht mittendrin, sondern nach %d Modulen" % asked)
 		check(h.finished.size() == 1 and h.project.is_empty() and h.measure(h.built())["abzug"].is_empty(), "%s nicht fertig: %s" % [run[0], h.checklist(h.built())])
-		var gift := h.ship_part(c); check(gift["geld"] > 0 and gift["passagiere"] > 0, "Kein Beitrag zum Schiff: %s" % gift); h.welcome(1.0); check(h.ship_part(c)["geld"] > gift["geld"], "Mehr Sterne bringen nicht mehr")
+		var gift := h.ship_part(c); check(gift["geld"] > 0 and gift["passagiere"] > 0, "Kein Beitrag zum Schiff: %s" % gift)
+		# Bis 3 Sterne eine Person, dann zwei, ab 4,5 drei. Mehr gibt kein Projekt
+		for k in [[0.0, 1], [2.0, 1], [3.0, 1], [3.5, 2], [4.0, 2], [4.5, 3], [5.0, 3]]: check(Hotel.seats(k[0]) == k[1], "%s Sterne bringen %d Passagiere statt %d" % [k[0], Hotel.seats(k[0]), k[1]])
+		check(gift["passagiere"] == Hotel.seats(h.measure(h.built())["sterne"]), "Passagiere: %s" % gift); h.welcome(1.0); check(h.ship_part(c)["geld"] > gift["geld"], "Mehr Sterne bringen nicht mehr")
 		print("  %s: Star nach %d von %d Modulen, Beitrag %s, %s" % [run[0], asked, plan.size(), gift, h.summary()])
 		for w in 3:
 			c.agree(0); c.agree(1); var rent := h.closed > 0; var before: int = c.team.money; var r := c.next_week(); var own: Array = r["shares"].filter(func(s): return s["name"] == "Luxushotel")[0]["lines"]

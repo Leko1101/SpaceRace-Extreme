@@ -21,7 +21,9 @@ func copy(c) -> Campaign:
 	var e := Campaign.new(1); e.from_dict(JSON.parse_string(JSON.stringify(c.to_dict()))); return e
 
 ## Runde in Woche 9 mit gewählter Richtung. have sind die fertigen Zukunftsprojekte, built heißt: der ganze Grundriss steht.
+## Die echten Zukunftsprojekte sind solange aus, sonst käme vor dem Schiff die Wahl der Route.
 func with_ship(kind: String, have := [], built := false) -> Campaign:
+	for k in Projects.future: Parts.playable[k] = false
 	var c := with_base("ebene"); c.team.base.project = {}; c.team.base.finished = [["forschung", 5]]; c.team.money = 50000; c.week = Schiff.OPENS - 1; next(c)
 	check(c.plan["stage"] == "schiff" and c.choices() == Schiff.KINDS, "Woche %d fragt nicht nach dem Schiff: %s" % [c.week, c.plan])
 	c.vote(0, kind); c.vote(1, kind)
