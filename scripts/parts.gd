@@ -62,7 +62,14 @@ const INFO := {
 ## Andere Texte, sobald es die Mondbasis gibt.
 const MOON_INFO := {
 	"fracht": "Zur Station (bis 2 km, höchstens 15 m/s): 2 Bauteile, daraus entstehen Module ohne Flug.",
-	"modul": "Station: bis 2 km, höchstens 15 m/s, dann von Hand andocken. Mond: nah am Landeplatz aufsetzen.",
+}
+## Wohin ein Modul gehört und was dort zu tun ist, nach dem Anfang seiner Kennung (prefix in projects/). Ohne Eintrag gilt INFO.
+const PLACE_INFO := {
+	"l": "Bringt es zum Mond: nah am Landeplatz eurer Basis aufsetzen.",
+	"h": "Bringt es zum Hotel: mit dem Ring mitfliegen, dann von Hand an seinen Platz andocken.",
+	"y": "Bringt es zur Raumwerft: unter 2 km und 15 m/s heran, dann von Hand an seinen Platz andocken.",
+	"r": "Bringt es zum Mars: nah am Landeplatz eurer Stadt aufsetzen.",
+	"s": "Bringt es zur Sonne und setzt es dort aus. Mit Hitzeschild und dem Heck zur Sonne bleibt es kühl.",
 }
 
 const PALETTE := [
@@ -372,6 +379,11 @@ static func stage_stats(stack: Array, levels: Dictionary) -> Array:
 	return out
 
 
-## Was ein Teil kann, in einem Satz.
+## Was ein Teil kann, in einem Satz. Bei Modulen steht dort, wohin sie gehören.
 static func info(id: String) -> String:
+	if not PARTS.has(id):
+		var place: String = part(id).get("place", "")
+		if PLACE_INFO.has(place):
+			return PLACE_INFO[place]
+		id = base_of(id)
 	return MOON_INFO[id] if moon and MOON_INFO.has(id) else INFO.get(id, "")
