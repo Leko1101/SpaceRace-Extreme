@@ -10,7 +10,7 @@ func _start(c: Campaign, p: int, stack: Array, sim := false) -> Dictionary:
 	if not sim: c.launch(p, [])
 	var s := Ship.new(stack, c.team.levels.duplicate()); s.epoch = c.time if sim else c.aloft[p]["start"]
 	var m := Mission.new(c, p); s.on_step = func(dt: float) -> void: m.step(s, dt)
-	s.challenges["rescue"] = Rescue.new(); s.challenges["rescue"].begin(s, v)      # im Spiel noch aus, siehe READY
+	s.challenges["rescue"].begin(s, v)
 	v["ship"] = s; v["mission"] = m
 	return v
 
@@ -63,14 +63,14 @@ func t_gestrandet() -> void:
 	check(n.team.crew.pilot(0, n.week) == who and _start(n, 1, SMALL)["ship"].targets.size() == 3, "Danach ist nicht alles wie vorher"); Ship.TARGETS.erase(id)
 	verdict("GESTRANDET")
 
-## Am Mond gilt dasselbe. Anwählbar wird die Kapsel dort erst, wenn Karte und Nahansicht Mondziele zeichnen.
+## Am Mond gilt dasselbe.
 func t_gestrandet_mond() -> void:
 	var c := _fresh(); var v := _start(c, 1, ["kapsel", "tank_s", "funke"]); var s = v["ship"]; var rule = s.challenges["rescue"]
 	moon_orbit(s, 20000.0, 1.0); _drain(s); check(rule.can_call(s), "Am Mond geht der Notruf nicht: %s" % [s.orbit()])
 	rule.call_help(s); _settle(v); var o: Dictionary = c.team.crew.stranded[v["pilot"]]
 	check(o["body"] == Bodies.MOND and o["player"] == 1 and "Mond" in c.team.crew.away(v["pilot"], c.week), "Falscher Himmelskörper: %s" % o)
 	var there := Ship.circle_state(o["body"], o["r"], o["start"], s.now()); check(Vector2(there[0] - s.x, there[1] - s.y).length() < 2000.0, "Die Kapsel steht woanders")
-	check(_start(c, 0, SMALL)["ship"].targets.size() == 3, "Ein Mondziel stünde auf der Karte an der Erde")
+	var id: String = "kapsel_" + v["pilot"]; check(id in _start(c, 0, SMALL)["ship"].targets and Ship.target_body(id) == Bodies.MOND, "Die Kapsel am Mond ist kein Ziel"); Ship.TARGETS.erase(id)
 	verdict("GESTRANDET_MOND")
 
 ## Wer nicht rufen darf, und was mit Geld, Rundenende und alten Ständen ist.

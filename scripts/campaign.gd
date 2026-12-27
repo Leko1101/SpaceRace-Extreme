@@ -286,7 +286,7 @@ func next_week() -> Dictionary:
 	log_events.append(["week_income", -1, {"week": week, "money": total, "wissen": science}])
 	var missed: Array = []
 	for c in taken() + extras():
-		if c["done"] == 0:
+		if c["done"] == 0 and c["expires"] <= week:
 			missed.append(c["name"])
 			log_events.append(["contract_missed", -1, {"id": c["id"], "type": c["type"], "week": week}])
 	var report := {"week": week, "lines": lines, "own": own, "shares": shares, "total": total, "wissen": science, "goods": made, "done": week_log, "missed": missed, "flights": used.duplicate()}
@@ -396,7 +396,8 @@ func _plan_week() -> void:
 		while events.has(day):
 			day = first_day + rng.randi_range(1, 6)
 		events[day] = kind
-	contracts = contracts.filter(func(c: Dictionary) -> bool: return c["expires"] == 0)
+	# Eine Rettung bleibt stehen, solange die Kapsel wartet
+	contracts = contracts.filter(func(c: Dictionary) -> bool: return c["expires"] == 0 or c["done"] == 0 and c["expires"] >= week)
 	var tiers := ["low", "mid", "mid", "mid", "high", "high"]
 	if week == 1:
 		tiers = ["easy", "easy", "easy", "low", "low"]
@@ -506,7 +507,7 @@ func vote(player: int, what: String) -> bool:
 	return true
 
 
-## Ein Sonderauftrag nur für diese Woche, etwa aus einer Zwickmühle. Er ist gleich angenommen und zählt nicht zu den Wochenaufträgen.
+## Ein Sonderauftrag für diese Woche oder bis zu der in "expires", etwa aus einer Zwickmühle. Er ist gleich angenommen und zählt nicht zu den Wochenaufträgen.
 ## item: [Seltenheit, mögliche Teile] für ein Spezialteil dazu, [] ohne.
 func add_extra(contract: Dictionary, item := []) -> void:
 	var c := _open(contract.merged({"req": [], "expires": week, "extra": true}))
