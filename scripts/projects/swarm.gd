@@ -46,11 +46,11 @@ const ORDER: Array[String] = ["spiegel", "wohnen", "labor", "dock", "sender", "t
 const LOUD := ["dock", "sender", "erdsender"]
 
 const PROJECTS := {
-	"forschung": {"name": "Forschung", "title": "Riesenteleskop", "special": "teleskop", "goal": {"wissen": 80}, "extra": {},
+	"forschung": {"name": "Forschung", "title": "Riesenteleskop", "special": "teleskop", "goal": {"wissen": 120}, "extra": {},
 		"desc": "Tausende Spiegel sehen zusammen bis zum Anfang der Welt.", "reward": "Zum Abschluss: 120 Wissen, und die günstigste offene Teileforschung geschenkt", "pay": {"wissen": 120, "teil": true}},
-	"industrie": {"name": "Industrie", "title": "Strom für die Erde", "special": "erdsender", "goal": {"geld": 850}, "extra": {},
+	"industrie": {"name": "Industrie", "title": "Strom für die Erde", "special": "erdsender", "goal": {"geld": 1200}, "extra": {},
 		"desc": "Genug Strom für alle Menschen, und sie zahlen gut dafür.", "reward": "Zum Abschluss: 3000 €", "pay": {"geld": 3000}},
-	"menschen": {"name": "Menschen", "title": "Schwebende Städte", "special": "lichtstadt", "goal": {"platz": 14}, "extra": {},
+	"menschen": {"name": "Menschen", "title": "Schwebende Städte", "special": "lichtstadt", "goal": {"platz": 18}, "extra": {},
 		"desc": "Städte im ewigen Sonnenschein.", "reward": "Zum Abschluss: noch jemand für eure Besatzung und 1000 €", "pay": {"geld": 1000, "leute": 1}},
 }
 
