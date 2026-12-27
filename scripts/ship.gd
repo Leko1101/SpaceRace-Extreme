@@ -503,12 +503,12 @@ func has_shield() -> bool:
 
 
 ## Aufheizung je Sekunde durch die Luftreibung.
-static func heating(v: float, density: float, shield: bool, climbing := false) -> float:
-	return HEAT_RATE * sqrt(density) * pow(v / 1000.0, 5.0) * (SHIELD_FACTOR if shield else 1.0) * (NOSE_FACTOR if climbing else 1.0)
+static func heating(v: float, density: float, shield: bool, climbing := false, b := ERDE) -> float:
+	return HEAT_RATE * Bodies.LIST[b].get("heat", 1.0) * sqrt(density) * pow(v / 1000.0, 5.0) * (SHIELD_FACTOR if shield else 1.0) * (NOSE_FACTOR if climbing else 1.0)
 
 
 func _heat_up(dt: float) -> void:
-	heat = (heat + (heating(speed(), air(), has_shield(), vertical_speed() > 0.0) * dt if Bodies.has_air(body) else 0.0)) * exp(-HEAT_COOL * dt)
+	heat = (heat + (heating(speed(), air(), has_shield(), vertical_speed() > 0.0, body) * dt if Bodies.has_air(body) else 0.0)) * exp(-HEAT_COOL * dt)
 	for c in challenges.values():
 		heat += c.warmth(self) * dt
 	max_heat = maxf(max_heat, heat)
@@ -1388,7 +1388,7 @@ func _fall(b: int, px: float, py: float, ux: float, uy: float, hot: float) -> Ar
 			if chute and falling and alt < 8000.0 and v < segs[0]["chute_speed"] and pull < _chute_limit(v, alt):
 				open = minf(1.0, open + dt / 3.0)
 			var cda: float = (1.6 if falling else 0.4) + 400.0 * segs[0]["chute_size"] * open * open
-			hot = (hot + heating(v, thick, shield, not falling) * dt) * exp(-HEAT_COOL * dt)
+			hot = (hot + heating(v, thick, shield, not falling, b) * dt) * exp(-HEAT_COOL * dt)
 			peak = maxf(peak, hot)
 			var f := 1.0 / (1.0 + 0.6 * thick * cda / mass * v * dt)
 			pull = v * (1.0 - f) / dt / 9.81

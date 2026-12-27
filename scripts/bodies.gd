@@ -20,6 +20,7 @@ const SUN_PASS := 1.5595e7           # tiefster Punkt einer Bahn, die in einem h
 
 ## radius, dist, soi (Einflussbereich) und atmo (Höhe der Luft, 0 = keine) in Metern, mu = Schwerkraft mal Radius².
 ## scale_height: in dieser Höhe hat die Luft noch 37 % ihrer Dichte am Boden, density: diese Dichte, Erde = 1.
+## heat: so viel mal stärker heizt die Luft als auf der Erde. Zum Mars kommt man langsam, sonst könnte man dort nicht verglühen.
 ## parent: Körper, um den er kreist, -1 = keiner. omega in rad/s, negativ = im Uhrzeigersinn, start = Winkel am Anfang.
 ## Aussehen: ground = Boden, far = Boden bis zum Horizont, glow = Schein am Rand. solid: Man kann darauf landen.
 ## biome: Wetter, Wälder und Felder nach Ort, craters: Krater, home: Startrampe, Station und Landeorte der Aufträge.
@@ -30,7 +31,7 @@ const LIST: Array[Dictionary] = [
 	{"name": "Mond", "radius": 25000.0, "mu": 1.0125e9, "soi": 193000.0, "atmo": 0.0, "scale_height": 0.0, "density": 0.0,
 		"parent": ERDE, "dist": 1200000.0, "omega": -2.3827e-4, "start": -3.3,
 		"ground": Style.MOON_GROUND, "far": Style.MARE, "glow": Style.MOON, "solid": true, "biome": false, "craters": true, "home": false},
-	{"name": "Mars", "radius": 53000.0, "mu": 1.0421e10, "soi": 2400000.0, "atmo": 10000.0, "scale_height": 2500.0, "density": 0.05,
+	{"name": "Mars", "radius": 53000.0, "mu": 1.0421e10, "soi": 2400000.0, "atmo": 10000.0, "scale_height": 2500.0, "density": 0.05, "heat": 11.0,
 		"parent": SONNE, "dist": 9.1e7, "omega": -1.1124e-5, "start": -1.2,
 		"ground": Style.MARS_GROUND, "far": Style.MARS_FAR, "glow": Style.MARS_GLOW, "solid": true, "biome": false, "craters": true, "home": false},
 	{"name": "Asteroid", "radius": 800.0, "mu": 6400.0, "soi": 6500.0, "atmo": 0.0, "scale_height": 0.0, "density": 0.0,
