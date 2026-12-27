@@ -66,6 +66,12 @@ const SKIES := [
 	[0.0, Color("4793d6"), Color("a5d1ee")], [3000.0, Color("2f73b8"), Color("86bce4")], [7000.0, Color("163c6e"), Color("4a86bd")],
 	[12000.0, Color("0a1a36"), Color("25517f")], [20000.0, SPACE, Color("0a1a30")], [30000.0, SPACE, SPACE],
 ]
+# Der Mars: gelber Staub in dünner Luft, schnell dunkel nach oben. Wo die Sonne tief steht, wird der Rand blau.
+const MARS_SKIES := [
+	[0.0, Color("a87256"), Color("dcae88")], [2000.0, Color("7d4f3f"), Color("cb9473")], [5000.0, Color("3a2526"), Color("93604c")],
+	[8000.0, Color("120e16"), Color("4c3230")], [12000.0, SPACE, Color("1c1315")], [18000.0, SPACE, SPACE],
+]
+const MARS_DUSK := Color("7fa3c4")
 const STORM_HIGH := Color("333b48")
 const STORM_LOW := Color("6d7784")
 const AIR_GLOW := Color("7cc4ff")
