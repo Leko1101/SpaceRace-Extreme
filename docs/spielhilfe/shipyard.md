@@ -8,9 +8,9 @@ Ihr fangt Asteroiden, macht aus ihrem Erz ganze Rumpfstücke, und wenn die Werft
 
 | Richtung | Werft | Ziel | Besonderes Modul | Belohnung |
 |---|---|---|---|---|
-| Forschung | Versuchswerft | 40 Wissen je Woche, 2 Docks | Prüfstand | 80 Wissen und das Triebwerk Nova |
-| Industrie | Schmelze | 450 € je Woche, 2 Docks | Gießerei | 2500 € |
-| Menschen | Werft für Passagierschiffe | 8 Plätze, 200 € je Woche | Kabinenbau | 800 € und noch jemand für die Besatzung |
+| Forschung | Versuchswerft | 60 Wissen je Woche, 2 Docks | Prüfstand | 80 Wissen und das Triebwerk Nova |
+| Industrie | Schmelze | 650 € je Woche, 2 Docks | Gießerei | 2500 € |
+| Menschen | Werft für Passagierschiffe | 12 Plätze, 300 € je Woche | Kabinenbau | 800 € und noch jemand für die Besatzung |
 
 Dazu braucht jede Richtung genug Strom und fünf freie Felder am Stück im Baudock.
 

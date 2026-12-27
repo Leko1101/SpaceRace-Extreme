@@ -38,11 +38,11 @@ const ORDER: Array[String] = ["solar", "wohnen", "labor", "dock", "kran", "schme
 const LOUD := ["dock", "kran", "schmelze", "pruefstand", "giesserei"]
 
 const PROJECTS := {
-	"forschung": {"name": "Forschung", "title": "Versuchswerft", "special": "pruefstand", "goal": {"wissen": 40, "docks": 2}, "extra": {},
+	"forschung": {"name": "Forschung", "title": "Versuchswerft", "special": "pruefstand", "goal": {"wissen": 60, "docks": 2}, "extra": {},
 		"desc": "Ein Prüfstand für Triebwerke, die es noch nirgends gibt.", "reward": "Zum Abschluss: 80 Wissen und ein neues Triebwerk", "pay": {"wissen": 80}},
-	"industrie": {"name": "Industrie", "title": "Schmelze", "special": "giesserei", "goal": {"geld": 450, "docks": 2}, "extra": {},
+	"industrie": {"name": "Industrie", "title": "Schmelze", "special": "giesserei", "goal": {"geld": 650, "docks": 2}, "extra": {},
 		"desc": "Aus Asteroiden werden Metall und Bauteile, mehr als irgendwo sonst.", "reward": "Zum Abschluss: 2500 €", "pay": {"geld": 2500}},
-	"menschen": {"name": "Menschen", "title": "Werft für Passagierschiffe", "special": "kabinen", "goal": {"platz": 8, "geld": 200}, "extra": {},
+	"menschen": {"name": "Menschen", "title": "Werft für Passagierschiffe", "special": "kabinen", "goal": {"platz": 12, "geld": 300}, "extra": {},
 		"desc": "Schiffe, in denen viele Leute bequem reisen.", "reward": "Zum Abschluss: noch jemand für eure Besatzung und 800 €", "pay": {"geld": 800, "leute": 1}},
 }
 

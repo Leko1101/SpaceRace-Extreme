@@ -109,7 +109,8 @@ func evening() -> void:
 	# Woche 9: Rumpfstücke liegen im Lager. Das Schiff fragt, obwohl an der Werft noch gebaut wird
 	c = main.camp; check(c.team.goods["bauteile"] == parts + 4 and h().ore_left() == 10, "Aus dem Erz: %d Bauteile, %d Erz" % [c.team.goods["bauteile"] - parts, h().ore_left()]); check(c.plan["stage"] == "schiff", "In Woche 9 fragt niemand nach dem Schiff: %s" % c.plan); await choose("schiff", "menschen"); await begin()
 	check(h().finished.is_empty() and h().ship_part(c).is_empty() and h().orbit_start_problem(c) != "", "Lohn vor dem Abschluss"); check(not main.views[1].hangar.tabs["build"].has_yard(), "Start von der Werft vor dem Abschluss")
-	money = c.team.money; if not await to_yard(0, uid[4]): return
+	for i in [4, 5]: c.dock_module(i % 2, uid[i])      # zwei Module kommen ohne eigenen Flug, sonst dauert der Test zu lange
+	check(h().finished.is_empty(), "Ohne das letzte Modul fertig"); money = c.team.money; if not await to_yard(0, uid[6]): return
 	await dock_yard([0]); check(h().finished == [["industrie", 9]] and h().project.is_empty() and c.team.money >= money + 2500, "Projekt nicht fertig: %s" % [h().checklist(h().built())]); await shot("w14_fertig"); await home(0)
 	# Die andere Person startet von der Werft, ohne erste Stufe. Der Rumpf fürs Schiff wächst mit jedem Rumpf im Dock
 	await assemble(1, ["kapsel", "schirm", "tank_m", "luna"]); var v = main.views[1]; for i in 8: if not v.hangar.tabs["build"].on_launch: await press(1, "down")
