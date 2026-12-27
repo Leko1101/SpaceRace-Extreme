@@ -44,8 +44,7 @@ func foot(y, r: Rect2, _now: Dictionary, then: Dictionary) -> void:
 	W.slim(y.ci, r.position + Vector2(17, 18), "Baudock: %d Felder frei" % then["bucht"] if fits else "Baudock: nur %d von %d Feldern frei" % [then["bucht"], Shipyard.HULL_LENGTH], Style.SMALL, tone, wide - 17.0)
 	W.slim(y.ci, r.position + Vector2(0, 37), hull_text(st, y.hangar.view.camp), Style.SMALL, Style.TEXT, wide)
 	W.bar(y.ci, Rect2(r.position + Vector2(0, 42), Vector2(wide, 6)), st.hull_progress(), Style.GOLD)
-	var last := "Linien: %d. " % st.lines
-	last += "Erz für die Schmelze: %d" % st.ore_left() if st.ore_left() > 0 else "Erträge gelten, wenn überall jemand arbeitet."
+	var last := "Linien: %d. Erz für die Schmelze: %d" % [st.lines, st.ore_left()] if st.ore_left() > 0 else line_note(st)
 	W.para(y.ci, Vector2(r.position.x, r.end.y - 41.0), wide, last, Style.DIM, HORIZONTAL_ALIGNMENT_LEFT, 2)
 
 
