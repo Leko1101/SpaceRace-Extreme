@@ -21,7 +21,7 @@ jobs:
   tests:
     # Ein einziger Job: GitHub rundet jeden Job auf ganze Minuten auf, und jeder richtet Godot neu ein.
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45      # ein Lauf dauert 15 bis 30 Minuten
     steps:
       - uses: actions/checkout@v7
         with:
