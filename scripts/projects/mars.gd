@@ -45,10 +45,10 @@ const ORDER: Array[String] = ["solar", "kuppel", "wohnen", "garten", "labor", "d
 const LOUD := ["dock", "bohrer", "fusionswerk", "baufabrik"]
 
 const PROJECTS := {
-	"forschung": {"name": "Forschung", "title": "Leben unter dem Eis", "special": "eislabor", "goal": {"wissen": 45, "platz": 4}, "extra": {},
+	"forschung": {"name": "Forschung", "title": "Leben unter dem Eis", "special": "eislabor", "goal": {"wissen": 30, "platz": 4}, "extra": {},
 		"desc": "Unter dem Eis könnte etwas leben. Ein Eislabor sucht danach.", "reward": "Zum Abschluss: 120 Wissen, und die günstigste offene Teileforschung geschenkt", "pay": {"wissen": 120, "teil": true}},
 	"industrie": {"name": "Industrie", "title": "Wachsende Fabrikstadt", "special": "baufabrik", "goal": {"geld": 350, "docks": 2}, "extra": {},
-		"desc": "Fabriken, die sich selbst erweitern.", "reward": "Zum Abschluss: 3000 €", "pay": {"geld": 3000}},
+		"desc": "Fabriken, die sich selbst erweitern.", "reward": "Zum Abschluss: 2500 €", "pay": {"geld": 2500}},
 	"menschen": {"name": "Menschen", "title": "Kuppelstadt", "special": "stadtkuppel", "goal": {"platz": 12, "geld": 200}, "extra": {},
 		"desc": "Gärten und Wohnungen unter leuchtenden Kuppeln.", "reward": "Zum Abschluss: noch jemand für eure Besatzung und 1000 €", "pay": {"geld": 1000, "leute": 1}},
 }
@@ -61,7 +61,7 @@ const STORM := {
 const HALF := 3                     # so viele Module nach der Landestation gilt das Projekt als halb fertig
 const STORM_WEEKS := 2
 const STORM_RISK := 0.5             # so oft geht beim Weiterarbeiten ein Modul kaputt
-const SEARCH_WEEKS := 2.0           # so viele volle Arbeitswochen im Eislabor dauert die Suche nach Leben
+const SEARCH_WEEKS := 1.0           # so viele volle Arbeitswochen im Eislabor dauert die Suche nach Leben
 const DISCOVERY := 150              # Wissen für die Entdeckung, es gibt sie nur einmal
 const GROW_WEEKS := 2.0             # so oft baut eine Baufabrik ein Modul
 
