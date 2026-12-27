@@ -8,9 +8,9 @@ Ihr setzt Tausende Spiegel an der Sonne aus. Ist der Schwarm fertig, läuft eine
 
 | Richtung | Schwarm | Ziel | Besonderes Modul | Belohnung |
 |---|---|---|---|---|
-| Forschung | Riesenteleskop | 80 Wissen je Woche | Riesenteleskop | 120 Wissen und die günstigste offene Teileforschung |
-| Industrie | Strom für die Erde | 850 € je Woche | Erdsender | 3000 € |
-| Menschen | Schwebende Städte | 14 Plätze | Schwebende Stadt | 1000 € und noch jemand für die Besatzung |
+| Forschung | Riesenteleskop | 120 Wissen je Woche | Riesenteleskop | 120 Wissen und die günstigste offene Teileforschung |
+| Industrie | Strom für die Erde | 1200 € je Woche | Erdsender | 3000 € |
+| Menschen | Schwebende Städte | 18 Plätze | Schwebende Stadt | 1000 € und noch jemand für die Besatzung |
 
 Dazu braucht jede Richtung genug Strom, und den liefern nur die Spiegel.
 

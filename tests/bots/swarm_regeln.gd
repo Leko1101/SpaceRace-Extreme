@@ -7,14 +7,14 @@ const FAR := Swarm.RELEASE_FAR
 ## Je Richtung zwei verschiedene Schwärme in der Reihenfolge, in der die Module ankommen: [Art, Spalte, Reihe]
 const PLANS := {
 	"forschung": {
-		"zwei Teleskope": [["spiegel", 3, 0], ["spiegel", 2, 0], ["teleskop", 3, 2], ["spiegel", 4, 0], ["teleskop", 2, 2]],
-		"mit Labor": [["spiegel", 3, 0], ["spiegel", 2, 0], ["labor", 1, 2], ["spiegel", 4, 0], ["teleskop", 3, 2], ["spiegel", 5, 0]]},
+		"drei Teleskope": [["spiegel", 3, 0], ["spiegel", 2, 0], ["teleskop", 3, 2], ["spiegel", 4, 0], ["teleskop", 2, 2], ["spiegel", 5, 0], ["teleskop", 5, 2]],
+		"mit Labor": [["spiegel", 3, 0], ["spiegel", 2, 0], ["labor", 1, 2], ["spiegel", 4, 0], ["teleskop", 3, 2], ["spiegel", 5, 0], ["teleskop", 5, 2], ["spiegel", 6, 0]]},
 	"industrie": {
-		"zwei Erdsender": [["spiegel", 3, 0], ["spiegel", 2, 0], ["erdsender", 3, 2], ["spiegel", 4, 0], ["erdsender", 2, 2]],
-		"mit Sender": [["spiegel", 3, 0], ["spiegel", 2, 0], ["sender", 1, 2], ["spiegel", 4, 0], ["erdsender", 3, 2], ["spiegel", 5, 0]]},
+		"drei Erdsender": [["spiegel", 3, 0], ["spiegel", 2, 0], ["erdsender", 3, 2], ["spiegel", 4, 0], ["erdsender", 2, 2], ["spiegel", 5, 0], ["erdsender", 5, 2]],
+		"mit Sender": [["spiegel", 3, 0], ["spiegel", 2, 0], ["sender", 1, 2], ["spiegel", 4, 0], ["erdsender", 3, 2], ["spiegel", 5, 0], ["erdsender", 5, 2], ["spiegel", 6, 0]]},
 	"menschen": {
-		"zwei Städte": [["spiegel", 3, 0], ["lichtstadt", 3, 2], ["spiegel", 2, 0], ["lichtstadt", 2, 2], ["wohnen", 5, 2]],
-		"eine Stadt": [["spiegel", 3, 0], ["lichtstadt", 3, 2], ["spiegel", 2, 0], ["wohnen", 0, 2], ["wohnen", 1, 3], ["wohnen", 5, 2], ["wohnen", 6, 3]]},
+		"zwei Städte": [["spiegel", 3, 0], ["lichtstadt", 3, 2], ["spiegel", 2, 0], ["lichtstadt", 2, 2], ["wohnen", 5, 2], ["wohnen", 6, 3], ["wohnen", 0, 2]],
+		"drei Städte": [["spiegel", 3, 0], ["lichtstadt", 3, 2], ["spiegel", 2, 0], ["lichtstadt", 2, 2], ["spiegel", 4, 0], ["lichtstadt", 5, 2], ["wohnen", 0, 2]]},
 }
 
 ## Eine Runde, in der ihr den Sonnenschwarm über die Wahl der Route begonnen habt.
@@ -99,7 +99,7 @@ func t_swarm_richtungen() -> void:
 			check(c.plan["stage"] == Swarm.CHAIN_STAGE and c.choices() == ["treibstoff", "bauteile", "schmuck"], "%s: Keine Frage nach der Kette: %s" % [where, c.plan]); for p in 2: c.vote(p, "bauteile")
 			check(y.chain_alone() == "bauteile" and y.lent == 2 and y.ask_again() == "" and y.ask_again() != "" and y.chain_alone() == "bauteile", "%s: Kette %s" % [where, y.free_chain]); print("  %s: %d Module, %s" % [where, plan.size(), y.summary()])
 	# Lauter Spiegel im Schatten reichen nicht: Die Form entscheidet
-	var y := bare("industrie"); for l in PLANS["industrie"]["zwei Erdsender"]: put(y, [l[0], 6, int(l[1]) % 3] if l[0] == "spiegel" else l)
+	var y := bare("industrie"); for l in PLANS["industrie"]["drei Erdsender"]: put(y, [l[0], 6, int(l[1]) - 2] if l[0] == "spiegel" else l)
 	check(not y.complete(), "Auch ein Turm aus Spiegeln genügt"); verdict("SWARM RICHTUNGEN")
 
 ## Der Winter: zwei Wochen kein Ertrag, dafür sofort Geld und jemand für die Besatzung, oder zwei geschenkte Module.
@@ -112,9 +112,9 @@ func t_swarm_winter() -> void:
 ## Alle eigenen Werte überstehen das Speichern, ältere Stände ohne sie laden weiter.
 func t_swarm_speichern() -> void:
 	var c := round_with_swarm("forschung"); var y: Swarm = c.team.projects["swarm"]; for l in PLANS["forschung"]["mit Labor"]: put(y, l)
-	y.find("s2")["close"] = 0.7; y.find("s4")["whole"] = 0.9; put(y, ["spiegel", 6, 0], "bereit"); y.lent = 1; y.free_chain = "schmuck"; y.rethink = true; y.finished = [["forschung", 8]]
-	var e := again(c); var z: Swarm = e.team.projects["swarm"]; check(JSON.stringify(z.to_dict()) == JSON.stringify(y.to_dict()), "Nach dem Laden anders"); check(z.mirrors() == y.mirrors() and z.mirrors() == 10 + 40 + 144 + 640 and z.measure(z.built()) == y.measure(y.built()) and z.lent is int and z.chain_alone() == "schmuck" and Parts.special.has("s7"), "Werte nach dem Laden: %d" % z.mirrors())
+	y.find("s2")["close"] = 0.7; y.find("s4")["whole"] = 0.9; put(y, ["spiegel", 0, 0], "bereit"); y.lent = 1; y.free_chain = "schmuck"; y.rethink = true; y.finished = [["forschung", 8]]
+	var e := again(c); var z: Swarm = e.team.projects["swarm"]; check(JSON.stringify(z.to_dict()) == JSON.stringify(y.to_dict()), "Nach dem Laden anders"); check(z.mirrors() == y.mirrors() and z.mirrors() == 10 + 40 + 144 + 640 + 2560 and z.measure(z.built()) == y.measure(y.built()) and z.lent is int and z.chain_alone() == "schmuck" and Parts.special.has("s9"), "Werte nach dem Laden: %d" % z.mirrors())
 	var old: Dictionary = JSON.parse_string(JSON.stringify(y.to_dict())); for k in ["lent", "free_chain", "rethink"]: old.erase(k)
 	for m in old["modules"]: m.erase("close"); m.erase("whole")
-	z = Swarm.new(); z.from_dict(old); check(z.mirrors() == 850 and z.lent == 0 and z.chain_alone() == "", "Alter Stand mit Schwarm"); z = Swarm.new(); z.from_dict({}); check(z.modules == [] and z.week(c, {}, [], []) == 0 and z.summary() == [], "Alter Stand ohne Schwarm")
+	z = Swarm.new(); z.from_dict(old); check(z.mirrors() == 3410 and z.lent == 0 and z.chain_alone() == "", "Alter Stand mit Schwarm"); z = Swarm.new(); z.from_dict({}); check(z.modules == [] and z.week(c, {}, [], []) == 0 and z.summary() == [], "Alter Stand ohne Schwarm")
 	var plain: Dictionary = c.to_dict(); plain["team"]["projects"].erase("swarm"); e = Campaign.new(1); e.from_dict(JSON.parse_string(JSON.stringify(plain))); check(e.week == c.week and e.team.projects["swarm"].modules == [], "Runde ohne Schwarm lädt nicht"); verdict("SWARM SPEICHERN")
