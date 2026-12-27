@@ -5,6 +5,7 @@ extends "res://tests/ui/helfer.gd"
 ## Bilder: SHOTS=/ordner setzen und die Datei allein starten, siehe beispiel.gd.
 const Goods = preload("res://scripts/goods.gd")
 const Lang = preload("res://scripts/lang.gd")
+const Projects = preload("res://scripts/projects/index.gd")
 const W = preload("res://scripts/widgets.gd")
 const Style = preload("res://scripts/style.gd")
 const Schiff = preload("res://scripts/projects/starship.gd")
@@ -19,7 +20,7 @@ func ship() -> Schiff: return main.camp.team.projects["starship"]
 
 func test() -> void:
 	var had: int = C.pad; var before: Dictionary = Parts.playable.duplicate()
-	check(Parts.playable["starship"], "Das Sternenschiff ist nicht eingeschaltet"); Parts.playable["hotel"] = false
+	check(Parts.playable["starship"], "Das Sternenschiff ist nicht eingeschaltet"); for k in Projects.future: Parts.playable[k] = false
 	C.pad = 0; C.setup(); await evening("ohne Erfolg", "menschen", 1)
 	C.pad = -1; C.setup(); await evening("mit Mondbasis", "forschung", 2)
 	Parts.playable["hotel"] = true; C.pad = 0; C.setup(); await evening("mit Zukunftsprojekt", "industrie", 3); Parts.playable["hotel"] = false
