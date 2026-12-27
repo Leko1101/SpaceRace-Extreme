@@ -166,7 +166,7 @@ func weeks_left() -> int:
 
 
 func starts_left(player: int) -> int:
-	if ready[player] or last_flown or aloft.any(func(f: Dictionary) -> bool: return f.has("last")):
+	if ready[player] or last_begun():
 		return 0
 	var own := STARTS - used[player]
 	return clampi(2 * STARTS - 1 - used[0] - used[1], 0, own) if keeps_last() else own
@@ -181,6 +181,11 @@ func is_waiting(player: int) -> bool:
 ## wants_last_flight(). Solange keines diese Funktion hat, gehören alle Starts euch. Ist er geflogen, gibt es keine Starts mehr.
 func keeps_last() -> bool:
 	return week >= WEEKS and not over and not last_flown and team.projects.values().any(func(p: Project) -> bool: return p.has_method("wants_last_flight") and p.call("wants_last_flight", self))
+
+
+## Ist der letzte Flug unterwegs oder vorbei? Dann hat niemand mehr einen Start, auch wer welche übrig hat.
+func last_begun() -> bool:
+	return last_flown or aloft.any(func(f: Dictionary) -> bool: return f.has("last"))
 
 
 ## Darf der letzte Flug jetzt beginnen? Erst wenn beide nichts mehr vorhaben. Fliegen darf ihn jeder von beiden.

@@ -122,7 +122,7 @@ func _common(delta: float) -> void:
 	var dir := int(view.pressed("tab_next")) - int(view.pressed("tab_prev"))
 	if dir != 0:
 		set_tab(tab + dir)
-	if view.school == null and view.held("abort") and camp.used[p] < Campaign.STARTS:
+	if view.school == null and view.held("abort") and camp.used[p] < Campaign.STARTS and not camp.last_begun():
 		week_hold += delta
 		if week_hold > 1.2:
 			week_hold = -INF                # erst wieder nach dem Loslassen
@@ -308,7 +308,7 @@ func _starts_line(camp: Campaign, p: int) -> String:
 		return s + (" Letzte Woche!" if camp.weeks_left() == 0 else "")
 	if camp.last_ready():
 		return "Euer Sternenschiff ist startklar!"
-	if camp.ready[p] and camp.used[p] < Campaign.STARTS and not camp.last_flown:
+	if camp.ready[p] and camp.used[p] < Campaign.STARTS:
 		return ("Fertig. %s halten: weiterfliegen" if ship else "Du bist fertig. %s halten: doch noch fliegen") % view.labels()["abort"]
 	if camp.keeps_last() and camp.used[p] < Campaign.STARTS:
 		return "Der letzte Start ist fürs Schiff."
