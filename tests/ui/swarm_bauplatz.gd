@@ -7,9 +7,9 @@ const Craft = preload("res://scripts/craft.gd")
 const Style = preload("res://scripts/style.gd")
 const W = preload("res://scripts/widgets.gd")
 const PLANS := {
-	"forschung": [["spiegel", 3, 0], ["spiegel", 2, 0], ["teleskop", 3, 2], ["spiegel", 4, 0], ["teleskop", 2, 2]],
-	"industrie": [["spiegel", 3, 0], ["spiegel", 2, 0], ["erdsender", 3, 2], ["spiegel", 4, 0], ["erdsender", 2, 2]],
-	"menschen": [["spiegel", 3, 0], ["lichtstadt", 3, 2], ["spiegel", 2, 0], ["lichtstadt", 2, 2], ["wohnen", 5, 2]],
+	"forschung": [["spiegel", 3, 0], ["spiegel", 2, 0], ["teleskop", 3, 2], ["spiegel", 4, 0], ["teleskop", 2, 2], ["spiegel", 5, 0], ["teleskop", 5, 2]],
+	"industrie": [["spiegel", 3, 0], ["spiegel", 2, 0], ["erdsender", 3, 2], ["spiegel", 4, 0], ["erdsender", 2, 2], ["spiegel", 5, 0], ["erdsender", 5, 2]],
+	"menschen": [["spiegel", 3, 0], ["lichtstadt", 3, 2], ["spiegel", 2, 0], ["lichtstadt", 2, 2], ["wohnen", 5, 2], ["wohnen", 6, 3], ["wohnen", 0, 2]],
 }
 const DEEP := [["spiegel", 3, 0], ["spiegel", 3, 1], ["spiegel", 3, 2], ["labor", 0, 2], ["sender", 6, 2]]
 

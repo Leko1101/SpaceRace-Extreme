@@ -6,7 +6,7 @@ func second() -> int: return -1
 func path() -> void:
 	for kind in ["industrie", "menschen"]:
 		await after_base(7); await choose("route", "swarm"); await choose("richtung", kind); check(h().kind == kind, "Richtung %s: %s" % [kind, h().kind]); await begin(); await sites(); var c = main.camp
-		var plan: Array = Schwarm.PLANS[kind][{"industrie": "zwei Erdsender", "menschen": "zwei Städte"}[kind]]; var uid: Array = []
+		var plan: Array = Schwarm.PLANS[kind][{"industrie": "drei Erdsender", "menschen": "zwei Städte"}[kind]]; var uid: Array = []
 		for i in plan.size(): uid.append(await draw(i % 2, plan[i]))
 		for i in 2: h().release(c, i, uid[i], Swarm.RELEASE_FAR)
 		await deliver(1, uid[2]); if not bad.is_empty(): return

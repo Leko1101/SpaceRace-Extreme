@@ -89,7 +89,7 @@ func newcomer() -> void:
 
 func evening() -> void:
 	# Woche 7: Route und Richtung, beide zeichnen ein und bauen
-	var plan: Array = Schwarm.PLANS["forschung"]["zwei Teleskope"]
+	var plan: Array = Schwarm.PLANS["forschung"]["drei Teleskope"]
 	await after_base(7); factory(); check("swarm" in main.camp.choices() and main.camp.choices().size() > 1, "Zur Wahl: %s" % [main.camp.choices()]); await choose_seen("route", "swarm", "s01_route"); await choose_seen("richtung", "forschung", "s02_richtung"); var c = main.camp
 	check(h().kind == "forschung" and h().built().size() == 1 and not c.idle(), "Kein Baubeginn: %s" % h().to_dict()); await begin(); await sites(); await shot("s03_bauplatz")
 	var uid: Array = []
@@ -103,9 +103,10 @@ func evening() -> void:
 	await week_end("s09_bericht"); await reload(); c = main.camp; var money: int = c.team.money; await choose_seen("zwickmuehle_swarm", "geben", "s10_winter"); check(c.team.money == money + 1500 and h().lent == 2, "Kein Geld von der Erde"); await begin(); await deliver(1, uid[3]); await week_end("s11_winterwoche")
 	# Woche 9: Das Schiff fragt, obwohl am Schwarm noch gebaut wird. Das letzte Modul macht das Projekt fertig
 	c = main.camp; var people: int = c.team.crew.members.size(); await newcomer(); check(c.team.crew.members.size() == people + 1, "Nach dem Winter kommt niemand dazu"); check(c.plan["stage"] == "schiff", "In Woche 9 fragt niemand nach dem Schiff: %s" % c.plan); await choose("schiff", "menschen"); await begin(); check(h().finished.is_empty() and h().ship_part(c).is_empty() and h().chain_alone() == "", "Lohn vor dem Abschluss")
-	var before_pay: int = c.team.wissen; if not await to_sun(0, uid[4]): return
+	for i in [4, 5]: h().release(c, 1, uid[i], Swarm.RELEASE_FAR)
+	check(h().finished.is_empty(), "Zu früh fertig: %s" % [h().checklist(h().built())]); var before_pay: int = c.team.wissen; if not await to_sun(0, uid[6]): return
 	await release([0]); check(h().finished == [["forschung", 9]] and h().project.is_empty() and c.team.wissen >= before_pay + 120, "Projekt nicht fertig: %s" % [h().checklist(h().built())]); await shot("s12_fertig"); await home(0); await week_end()
 	# Woche 10: Welche Kette läuft ohne Leute? Zu zweit gewählt, gespeichert, am Sonntag liegt Ware im Lager
 	c = main.camp; await choose_seen(Swarm.CHAIN_STAGE, "bauteile", "s13_kette"); check(h().chain_alone() == "bauteile", "Keine Kette: %s" % h().free_chain); await begin(); await sites(); await frames(4); await shot("s14_schwarm")
-	check(h().ship_part(c) == {"energie": 2} and h().mirrors() == 210, "Beitrag zum Schiff: %s bei %d Spiegeln" % [h().ship_part(c), h().mirrors()]); var parts: float = c.team.base.goods["bauteile"]; await week_end("s15_bericht"); await reload(); c = main.camp
+	check(h().ship_part(c) == {"energie": 2} and h().mirrors() == 850, "Beitrag zum Schiff: %s bei %d Spiegeln" % [h().ship_part(c), h().mirrors()]); var parts: float = c.team.base.goods["bauteile"]; await week_end("s15_bericht"); await reload(); c = main.camp
 	check(c.team.base.goods["bauteile"] > parts, "Ohne Leute entsteht nichts: %s" % c.team.base.goods); check(h().finished.size() == 1 and h().built().size() == plan.size() + 1 and h().dilemma_state == "geben" and h().chain_alone() == "bauteile", "Nach dem Laden: %s" % h().to_dict()); c.decide(); await begin(); check(main.state == "spiel" and c.week == 11, "Es geht nicht weiter: %s" % main.state)
