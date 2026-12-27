@@ -311,7 +311,7 @@ func _draw_pad(r: Rect2, prog: Progress, mass: float) -> void:
 ## Schalter über dem Startknopf: Der nächste Flug tankt ein Stück Treibstoff vom Mond.
 func _draw_fuel(r: Rect2) -> void:
 	var left := str(view.camp.team.goods["treibstoff"])
-	_draw_switch(r, view.prog.moon_fuel, "Mondtreibstoff +%d %%" % roundi(view.prog.fuel_bonus() * 100.0), switch_fuel)
+	_draw_switch(r, view.prog.moon_fuel, ("Fusionstreibstoff +%d %%" if Goods.Fusion.left(view.camp.team) > 0 else "Mondtreibstoff +%d %%") % roundi(view.prog.fuel_bonus() * 100.0), switch_fuel)
 	Widgets.value(ci, r.end.x - 7.0 - Widgets.value_width(left), r.position.y + 19.0, "treibstoff", left)
 
 

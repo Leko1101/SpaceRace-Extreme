@@ -4,6 +4,7 @@ extends RefCounted
 
 const Parts = preload("res://scripts/parts.gd")
 const Team = preload("res://scripts/team.gd")
+const Fusion = preload("res://scripts/production/mars.gd")
 
 const MAX_SLOTS := 16
 const BLUEPRINTS := 5
@@ -171,8 +172,9 @@ func ship_levels() -> Dictionary:
 	return out
 
 
+## So viel weiter kommt der nächste Start mit einem Stück Treibstoff. Fusionstreibstoff vom Mars wird zuerst getankt.
 func fuel_bonus() -> float:
-	return 0.12 if team.base.kind == "forschung" else 0.08
+	return (0.12 if team.base.kind == "forschung" else 0.08) * (team.projects["mars"].FUSION_VALUE if Fusion.left(team) > 0 else 1)
 
 
 ## Module im aktuellen Bauplan.

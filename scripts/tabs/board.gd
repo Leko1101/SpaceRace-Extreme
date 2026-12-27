@@ -203,6 +203,8 @@ func _draw_good(box: Rect2, good: String) -> void:
 	var use: String = {"treibstoff": "Ein Stück im Tank bringt eine Rakete weiter, ihr schaltet es über dem Startknopf ein.", "bauteile": "Damit baut ihr Module für die Station ohne Geld.", "schmuck": "Nur zum Verkaufen, dafür am meisten wert."}[good]
 	if good == "schmuck" and view.camp.team.projects["hotel"].treats["wein"] > 0:
 		use = "Die Hälfte mehr wert als Schmuck, solange in eurem Hotelgarten jemand arbeitet."
+	if good == "treibstoff" and Goods.Fusion.left(camp.team) > 0:
+		use = "%d davon Fusionstreibstoff: Im Tank bringt er doppelt so viel. Raketen nehmen ihn zuerst, verkauft wird er zuletzt." % Goods.Fusion.left(camp.team)
 	var y := box.position.y + 30.0
 	y += Widgets.para(ci, Vector2(x, y), width, use, TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2) + 4.0
 	var hot: bool = camp.wanted() == good
