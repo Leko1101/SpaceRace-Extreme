@@ -203,11 +203,13 @@ func launch_last(player: int) -> bool:
 	return true
 
 
-## Ein Start beginnt zur Weltzeit, frühestens am Morgen des heutigen Tages.
-func launch(player: int, items: Array) -> void:
+## Ein Start beginnt zur Weltzeit, frühestens am Morgen des heutigen Tages. from_yard: Er beginnt an der Raumwerft und verbraucht deren Start.
+func launch(player: int, items: Array, from_yard := false) -> void:
 	var today := day()
 	time = maxf(time, today * DAY)
 	aloft[player] = {"day": today, "start": time, "items": items, "claims": []}
+	if from_yard and team.projects["shipyard"].use_orbit_start(self) == "":
+		aloft[player]["yard"] = true
 	used[player] += 1
 
 
@@ -330,6 +332,10 @@ func item_aloft(uid: String) -> int:
 func launch_problem(player: int) -> String:
 	var p := progs[player]
 	var problem := p.launch_problem()
+	if problem == "" and p.from_yard:
+		problem = team.projects["shipyard"].orbit_start_problem(self)
+		if problem == "" and p.modules_aboard().any(func(id: String) -> bool: return team.home(id) == team.projects["shipyard"]):
+			problem = "Module für die Raumwerft starten vom Boden"
 	if problem == "" and not is_waiting(player):
 		for id in p.stack:
 			if (team.items.has(id) or team.is_module(id)) and item_aloft(id) == 1 - player:
@@ -1156,6 +1162,8 @@ func buy(player: int, r: Dictionary) -> bool:
 func to_dict() -> Dictionary:
 	var shared := team.to_dict()
 	shared["base"]["goods"] = Goods.moon_pile(self)
+	if aloft.any(func(a: Dictionary) -> bool: return a.has("yard")):
+		shared["projects"]["shipyard"]["orbit_used"] -= 1
 	return {"rules": RULES, "week": week, "over": over, "time": time, "seed": seed_value, "ready": ready, "plan": plan,
 		"used": range(2).map(func(i: int) -> int: return used[i] - int(not aloft[i].is_empty() and not aloft[i].has("last"))),
 		"last_flown": last_flown,

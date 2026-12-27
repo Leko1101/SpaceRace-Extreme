@@ -19,6 +19,7 @@ var pins: Array = []                # angeheftete Aufträge für die Fluganzeige
 var stats := STATS.duplicate()
 var best_alt := 0.0
 var moon_fuel := false              # der nächste Start tankt Treibstoff vom Mond
+var from_yard := false              # der nächste Start beginnt an der Raumwerft, schon im Orbit
 
 var money: int:
 	get:
@@ -152,12 +153,12 @@ func launch_problem() -> String:
 		if Parts.crowded(segs[i]):
 			var most := Parts.engines_fit(segs[i])
 			return "Stufe %d: höchstens %d Triebwerk%s nebeneinander" % [segs.size() - i, most, "" if most == 1 else "e"]
-	if Parts.total_mass(segs) > pad_limit() + 0.0001:
+	if not from_yard and Parts.total_mass(segs) > pad_limit() + 0.0001:
 		return "Zu schwer für die Startrampe"
 	var bottom: Dictionary = segs[-1]
 	if (bottom["engines"].is_empty() or Parts.seg_fuel(bottom) <= 0.0) and bottom["boosters"] == 0:
 		return "Unterste Stufe braucht Triebwerk und Tank"
-	if Parts.stage_stats(stack, levels)[0]["twr"] <= 1.05:
+	if not from_yard and Parts.stage_stats(stack, levels)[0]["twr"] <= 1.05:
 		return "Zu wenig Schub zum Abheben"
 	return ""
 
@@ -263,13 +264,14 @@ func drop_item(uid: String) -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"blueprints": blueprints, "slot": slot, "pins": pins, "stats": stats, "best_alt": best_alt, "moon_fuel": moon_fuel}
+	return {"blueprints": blueprints, "slot": slot, "pins": pins, "stats": stats, "best_alt": best_alt, "moon_fuel": moon_fuel, "from_yard": from_yard}
 
 
 func from_dict(d: Dictionary) -> void:
 	pins = d.get("pins", [])
 	best_alt = float(d.get("best_alt", 0.0))
 	moon_fuel = d.get("moon_fuel", false)
+	from_yard = d.get("from_yard", false)
 	slot = clampi(int(d.get("slot", 0)), 0, BLUEPRINTS - 1)
 	var raw: Dictionary = d.get("stats", {})
 	for k in STATS:
