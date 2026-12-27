@@ -2,7 +2,8 @@ extends "res://tests/ui/hotel_flug.gd"
 ## Das Luxushotel von Anfang bis Ende, zu zweit mit Tastatur und Controller: Mondbasis fertig, Route, Richtung, einzeichnen, bauen, vom Boden zum
 ## Ring, der berühmte Gast, Sternenwein, Gäste mit Hilfe am Ring, Projekt fertig, Beitrag zum Schiff. Fliegen tut ein Bot, die letzten Meter mit echten Tasten.
 ## lauf: takt bild
-const PLAN := [["wohnen", 2, 1], ["wohnen", 4, 1], ["garten", 1, 1], ["bar", 5, 1], ["wohnen", 0, 1]]
+const PLAN := [["wohnen", 2, 1], ["wohnen", 4, 1], ["garten", 1, 1], ["wohnen", 5, 1], ["wohnen", 0, 1], ["wohnen", 1, 2]]      # das letzte steht vor dem vorletzten, damit ein Flug das Projekt beendet
+const Rules = preload("res://tests/bots/hotel_regeln.gd")
 const UNTEN := ["trenner", "tank_l", "tank_l", "tank_l", "titan"]
 var away: float = Bot.Ring.GOALS["hotel"]["r"]   # Bahn des Hotels, von der Erdmitte aus
 var bot := Bot.new()
@@ -134,24 +135,26 @@ func evening() -> void:
 	await slow_again(); set_key(0, "thr_down", 0.0); await shot("h11_gaeste"); check(await dock(1, hand(31)), "Die Gäste kommen nicht an"); check(id in main.views[1].mission.done and not s.flags.has("ring_slow"), "Auftrag nicht erfüllt: %s" % [main.views[1].mission.done])
 	await wait(2.4); check(r.can_leave(), "Ablegen geht nicht"); set_key(1, "thr_down", 1.0); await frames(8); set_key(1, "thr_down", 0.0); await wait(3.0); check(r.flight == null and main.views[0].mode == "hangar", "Nicht abgelegt: %s" % main.views[0].mode)
 	await home(1, "h12_gaeste_abrechnung"); check(h().comfort >= 0.0 and c.find(id)["done"] != 0, "Die Anreise zählt nicht: %s" % h().comfort)
+	c.dock_module(-1, uid[5])
+	check(h().finished.is_empty(), "Zu früh fertig: %s" % [h().checklist(h().built())])
 	# Das letzte Modul: Projekt fertig, Belohnung, neue Person am Montag, Beitrag zum Schiff
 	var money: int = c.team.money; var people: int = c.team.crew.members.size(); check(h().ship_part(c).is_empty(), "Beitrag vor dem Abschluss"); await climb(0, ["kapsel", "schirm", uid[4]]); if main.views[0].ship.challenges["ring"].flight == null: return
 	check(await dock(0, hand(41, true)), "Das letzte Zimmer dockt nicht an")
 	check(h().finished == [["menschen", 9]] and h().project.is_empty() and c.team.money >= money + 800, "Projekt nicht fertig: %s" % [h().checklist(h().built())]); await shot("h13_fertig"); await home(0)
 	var gift: Dictionary = h().ship_part(c); var stars: float = h().measure(h().built())["sterne"]; check(gift == {"geld": int(stars * 500), "passagiere": Hotel.seats(stars)} and stars >= 3.5, "Beitrag zum Schiff: %s bei %s Sternen" % [gift, stars])
-	await sites(); await frames(4); await shot("h14_hotel"); await week_end("h15_bericht"); await reload(); c = main.camp; check(h().finished.size() == 1 and h().built().size() == 6 and h().dilemma_state == "stamm" and h().treats["wein"] > 0, "Nach dem Laden: %s" % h().to_dict())
+	await sites(); await frames(4); await shot("h14_hotel"); await week_end("h15_bericht"); await reload(); c = main.camp; check(h().finished.size() == 1 and h().built().size() == PLAN.size() + 1 and h().dilemma_state == "stamm" and h().treats["wein"] > 0, "Nach dem Laden: %s" % h().to_dict())
 	check(c.plan["stage"] == "leute", "Niemand kommt dazu: %s" % c.plan); await shot("h16_danach"); await begin(); check(c.team.crew.members.size() == people + 1 and main.state == "spiel" and c.week == 10, "Es geht nicht weiter: %s, %d Leute" % [main.state, c.team.crew.members.size()])
 
 ## Mit Ersatztasten: die beiden anderen Richtungen, und der Star nimmt das ganze Hotel. Nichts bleibt stecken.
 func other_ways() -> void:
 	for kind in ["forschung", "industrie"]:
 		await after_base(7); await choose("route", "hotel"); await choose("richtung", kind); check(h().kind == kind, "Richtung %s: %s" % [kind, h().kind]); await begin(); await sites(); var c = main.camp
-		var plan: Array = {"forschung": [["wohnen", 2, 1], ["kurbad", 1, 1], ["bar", 0, 1], ["wohnen", 4, 1], ["kurbad", 5, 1]], "industrie": [["wohnen", 2, 1], ["wohnen", 1, 1], ["bar", 0, 1], ["kueche", 0, 0], ["anleger", 4, 1]]}[kind]
+		var plan: Array = Rules.PLANS[kind][{"forschung": "Bäder im Ring", "industrie": "zwei Anleger"}[kind]]
 		var uid: Array = []
 		for i in plan.size(): uid.append(await draw(i % 2, plan[i]))
 		for i in 3: c.dock_module(i % 2, uid[i])
 		await week_end(); await choose("zwickmuehle_hotel", "ganz"); check(h().closed == 2, "Das Hotel ist nicht vermietet"); await begin(); c = main.camp
-		for i in [3, 4]: c.dock_module(i % 2, uid[i])
+		for i in range(3, plan.size()): c.dock_module(i % 2, uid[i])
 		check(h().finished == [[kind, 8]], "%s nicht fertig: %s" % [kind, h().checklist(h().built())])
 		for i in 3: await week_end(); await begin()
 		c = main.camp; check(c.week == 11 and h().closed == 0 and main.state == "spiel", "%s bleibt stecken: Woche %d, %s" % [kind, c.week, main.state])
