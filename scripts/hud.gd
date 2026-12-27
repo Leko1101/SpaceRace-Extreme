@@ -451,7 +451,7 @@ func _warned(ship: Ship) -> bool:
 
 
 func _heat_ahead(ship: Ship) -> bool:
-	return ship.heat_forecast >= 0.5 and not ship.heat_proof and ship.outcome == "" and not (ship.thrust_now > 0.0 and ship.vertical_speed() > 0.0)
+	return ship.heat_forecast >= 0.5 and not ship.challenges["sun"].near(ship) and not ship.heat_proof and ship.outcome == "" and not (ship.thrust_now > 0.0 and ship.vertical_speed() > 0.0)
 
 
 ## Hitzebalken und Warnung vor dem nächsten Eintritt.

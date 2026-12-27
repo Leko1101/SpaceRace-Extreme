@@ -804,7 +804,7 @@ func in_atmosphere() -> bool:
 
 
 func can_warp() -> bool:
-	return outcome == "" and busy == null and not grounded and thrust_now <= 0.0 and not in_atmosphere()
+	return outcome == "" and busy == null and not grounded and thrust_now <= 0.0 and not in_atmosphere() and challenges.values().all(func(c) -> bool: return c.may_skip(self))
 
 
 ## Nichts mehr zu tun: Treibstoff leer oder Schirm draußen, und es geht zurück zur Erde.
