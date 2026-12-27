@@ -6,9 +6,9 @@ Das Luxushotel ist ein Zukunftsprojekt. Ist die Mondbasis fertig, fragt die Besp
 
 | Richtung | Hotel | Ziel | Besonderes Modul | Belohnung |
 |---|---|---|---|---|
-| Forschung | Kurklinik | 6 Plätze, 30 Wissen je Woche, 3 Sterne | Schwebebad | 80 Wissen und die günstigste offene Teileforschung |
-| Industrie | Kreuzfahrthafen | 2 Docks, 700 € je Woche, 3 Sterne | Anleger | 2500 € |
-| Menschen | Ferienort | 10 Plätze, 3,5 Sterne | Kugelpool | 800 € und noch jemand für die Besatzung |
+| Forschung | Kurklinik | 8 Plätze, 60 Wissen je Woche, 3,5 Sterne | Schwebebad | 80 Wissen und die günstigste offene Teileforschung |
+| Industrie | Kreuzfahrthafen | 3 Docks, 1100 € je Woche, 3,5 Sterne | Anleger | 2500 € |
+| Menschen | Ferienort | 14 Plätze, 3,5 Sterne | Kugelpool | 800 € und noch jemand für die Besatzung |
 
 ## Bauen
 
@@ -18,7 +18,8 @@ Der Bauplatz ist ein Ring, aufgeschnitten und flach hingelegt. **Links und recht
 2. Zeichnet Module im Reiter **Bauplätze** ein, das kostet nichts. Jedes muss an einem anderen hängen.
 3. Baut ein Modul und bringt es selbst zum Ring, siehe [Andocken am drehenden Ring](ring.md).
 4. Bringt zuerst, was direkt am fertigen Ring hängt. Steht beim Modul **Kein Weg**, fehlt noch der Nachbar, oder weiter außen steht etwas davor.
-5. Nach zwei Modulen von Hand könnt ihr am Empfang eine **Frachtlinie** einrichten. Sie braucht ein freies Dock.
+5. Ein **Schwebebad** wirkt nur in der obersten Reihe ganz, und über einem fertigen Modul führt dorthin kein Weg. Dockt es weiter unten an und versetzt es danach.
+6. Nach zwei Modulen von Hand könnt ihr am Empfang eine **Frachtlinie** einrichten. Sie braucht ein freies Dock.
 
 ## Die fünf Sterne
 

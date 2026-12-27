@@ -6,19 +6,20 @@ const Style = preload("res://scripts/style.gd")
 const Projects = preload("res://scripts/projects/index.gd")
 
 ## Deutlich verschiedene Hotels, je Richtung mehrere. Jedes ist fertig und kommt ohne Schmuck und eigene Gästeflüge auf vier Sterne.
+## Mit vier Zahlen: Das Modul dockt am zweiten Feld an und zieht dann um, denn an die Nabe über einem Modul führt kein Weg.
 const PLANS := {
 	"forschung": {
-		"kleiner Ring": [["wohnen", 2, 1], ["kurbad", 1, 1], ["bar", 0, 1], ["wohnen", 4, 1], ["kurbad", 5, 1]],
-		"Tanz an der Nabe": [["tanzsaal", 3, 0], ["wohnen", 4, 1], ["wohnen", 5, 1], ["kurbad", 0, 1], ["kurbad", 1, 1]],
-		"zwei Etagen": [["wohnen", 2, 1], ["bar", 4, 1], ["kurbad", 1, 1], ["wohnen", 1, 2], ["kurbad", 5, 1], ["wohnen", 5, 2]]},
+		"Bäder im Ring": [["kurbad", 2, 1], ["kurbad", 4, 1], ["kurbad", 1, 1], ["kurbad", 5, 1], ["wohnen", 2, 2], ["wohnen", 4, 2], ["wohnen", 1, 2], ["wohnen", 5, 2], ["bar", 0, 1]],
+		"Bäder an der Nabe": [["kurbad", 3, 0, 2, 1], ["wohnen", 2, 0], ["wohnen", 1, 0], ["kurbad", 0, 0, 1, 1], ["tanzsaal", 5, 0], ["wohnen", 0, 1]],
+		"Bar gegenüber": [["kurbad", 3, 0, 2, 1], ["wohnen", 4, 0], ["wohnen", 5, 0], ["kurbad", 0, 0, 5, 1], ["wohnen", 0, 1], ["technik", 1, 0], ["bar", 3, 2]]},
 	"industrie": {
-		"kleiner Hafen": [["wohnen", 2, 1], ["wohnen", 1, 1], ["bar", 0, 1], ["kueche", 0, 0], ["anleger", 4, 1]],
-		"alles oben": [["bar", 3, 0], ["wohnen", 4, 0], ["wohnen", 5, 0], ["bar", 0, 0], ["anleger", 1, 0]],
-		"zwei Anleger": [["wohnen", 3, 2], ["kueche", 2, 1], ["anleger", 4, 1], ["dock", 5, 1], ["anleger", 0, 1], ["bar", 0, 2], ["wohnen", 1, 2]]},
+		"zwei Anleger": [["anleger", 4, 1], ["bar", 5, 1], ["anleger", 0, 1], ["wohnen", 2, 1], ["garten", 1, 1], ["wohnen", 1, 2]],
+		"drei Anleger mit Tanz": [["anleger", 2, 1], ["tanzsaal", 1, 1], ["anleger", 0, 1], ["anleger", 5, 1], ["wohnen", 3, 2], ["wohnen", 4, 2]],
+		"drei Anleger mit Bar": [["anleger", 2, 1], ["bar", 1, 1], ["anleger", 0, 1], ["anleger", 5, 1], ["wohnen", 3, 2], ["wohnen", 4, 2]]},
 	"menschen": {
-		"Gartenhotel": [["wohnen", 2, 1], ["garten", 1, 1], ["wohnen", 0, 1], ["wohnen", 4, 1], ["bar", 5, 1]],
-		"Poolhotel": [["wohnen", 4, 1], ["kugelpool", 5, 1], ["wohnen", 2, 1], ["garten", 1, 1], ["wohnen", 1, 2]],
-		"viele Zimmer": [["wohnen", 2, 1], ["kugelpool", 1, 1], ["wohnen", 0, 1], ["bar", 4, 1], ["wohnen", 5, 1], ["wohnen", 4, 2]]},
+		"Gartenhotel": [["wohnen", 4, 1], ["garten", 5, 1], ["wohnen", 0, 1], ["tanzsaal", 2, 1], ["wohnen", 5, 2], ["garten", 1, 1], ["wohnen", 1, 2]],
+		"Poolhotel": [["wohnen", 2, 1], ["wohnen", 1, 1], ["wohnen", 4, 1], ["wohnen", 5, 1], ["kugelpool", 0, 1], ["wohnen", 3, 2], ["wohnen", 0, 2]],
+		"viele Zimmer": [["wohnen", 2, 1], ["wohnen", 1, 1], ["garten", 0, 1], ["wohnen", 5, 1], ["wohnen", 4, 1], ["wohnen", 0, 2], ["tanzsaal", 3, 2]]},
 }
 
 ## Ein Ring, der nur leicht taumelt
@@ -138,12 +139,14 @@ func t_hotel_grundrisse() -> void:
 ## Von der Route bis zum Abschluss in jeder Richtung, dazu der berühmte Gast mit beiden Antworten und das Speichern.
 func t_hotel_projekt() -> void:
 	Parts.playable["hotel"] = true
-	for run in [["forschung", "kleiner Ring", "ganz"], ["industrie", "zwei Anleger", "stamm"], ["menschen", "Poolhotel", "ganz"], ["menschen", "Gartenhotel", "stamm"]]:
+	for run in [["forschung", "Bäder im Ring", "ganz"], ["forschung", "Bäder an der Nabe", "ganz"], ["industrie", "zwei Anleger", "stamm"], ["menschen", "Poolhotel", "ganz"], ["menschen", "Gartenhotel", "stamm"]]:
 		var c := round_with_hotel(run[0]); var h: Hotel = c.team.projects["hotel"]; check(h.kind == run[0] and h.built().size() == 1 and h.offers(c) == [], "Kein Baubeginn: %s" % h.to_dict())
 		check(h.ship_part(c) == {}, "Beitrag zum Schiff vor dem Abschluss"); var plan: Array = PLANS[run[0]][run[1]]; var asked := 0; var money := 0
 		for i in plan.size():
-			var uid := "h%d" % (i + 1); check(c.add_module(i % 2, plan[i][0], Vector2i(plan[i][1], plan[i][2]), h) == "" and c.build_module(i % 2, uid) == "" and Parts.part(uid)["place"] == "h", "Bau %s" % [plan[i]])
+			var moves: bool = plan[i].size() > 3; var at := Vector2i(plan[i][3], plan[i][4]) if moves else Vector2i(plan[i][1], plan[i][2])
+			var uid := "h%d" % (i + 1); check(c.add_module(i % 2, plan[i][0], at, h) == "" and c.build_module(i % 2, uid) == "" and Parts.part(uid)["place"] == "h", "Bau %s" % [plan[i]])
 			check(h.approach(uid) >= 0, "Kein Weg für %s" % [plan[i]]); c.dock_module(i % 2, uid)
+			if moves: check(c.move_module(i % 2, uid, Vector2i(plan[i][1], plan[i][2])) == "", "Umzug an die Nabe geht nicht: %s" % [plan[i]])
 			if h.dilemma_state != "wartet": continue
 			asked = i + 1; c.agree(0); c.agree(1); c.next_week(); check(c.plan["stage"] == "zwickmuehle_hotel" and c.choices() == ["ganz", "stamm"], "Der Star fragt nicht: %s" % c.plan)
 			var due := h.rent(c); var usual: int = h.measure(h.built())["geld"]; money = c.team.money; var stars: float = h.measure(h.built())["sterne"]

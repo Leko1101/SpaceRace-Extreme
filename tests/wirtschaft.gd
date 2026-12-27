@@ -5,9 +5,11 @@ extends SceneTree
 ## Aufruf: godot --headless --path . -s tests/wirtschaft.gd   (einzelne Spielstärken laufen auch nebeneinander: -- mensch)
 const Campaign = preload("res://scripts/campaign.gd")
 const Parts = preload("res://scripts/parts.gd")
+const Projects = preload("res://scripts/projects/index.gd")
 const Advisor = preload("res://scripts/advisor.gd")
 
 const ORDER := ["satellit", "effizienz", "computer", "sponsoren", "booster", "leichtbau", "effizienz", "wespe", "fracht", "hitzeschild", "tank_l", "sonde", "kapsel_l", "duesen", "greifarm", "seitentank", "computer", "luna", "beine", "sponsoren", "effizienz", "leichtbau", "computer", "tank_xl", "rampe", "titan"]
+const WAYS := ["forschung", "industrie", "menschen"]      # die Richtungen der Zukunftsprojekte, sie wechseln von Runde zu Runde
 ## Erfolgschance je Schwierigkeit: [Hüpfer, Orbit, Station, Mond, Landung]. "partie" ist an der Partie vom 24.12.2026 geschätzt.
 const SKILL := {"perfekt": [0.97, 0.95, 0.9, 0.9, 0.9], "mensch": [0.8, 0.55, 0.35, 0.35, 0.3], "partie": [0.85, 0.75, 0.65, 0.7, 0.75]}
 
@@ -45,7 +47,7 @@ func play(skill: String, sd: int, verbose: bool) -> Dictionary:
 				if out[k[0]] == 99 and k[1]: out[k[0]] = c.week - 1      # über das Wochenende, mit Rover oder Frachtlinie
 			if c.over: break
 			# Richtung und Ort der Mondbasis wechseln von Runde zu Runde, damit keine Strategie unbemerkt feststeckt
-			c.decide(kinds[(sd / 3 if c.plan["stage"] == "basis" else c.team.station.finished.size()) % 5], ["suedpol", "ebene", "hoehle"][sd % 3])
+			c.decide(WAYS[(sd + sd / 3) % 3] if not c.team.base.finished.is_empty() else kinds[(sd / 3 if c.plan["stage"] == "basis" else c.team.station.finished.size()) % 5], ["suedpol", "ebene", "hoehle"][sd % 3])
 			deal(c, skill)
 		var i := 0 if c.starts_left(0) >= c.starts_left(1) else 1
 		var p = c.progs[i]
@@ -94,6 +96,10 @@ func play(skill: String, sd: int, verbose: bool) -> Dictionary:
 			if out[q[0]] == 99 and c.find(q[1])["done"] > 0: out[q[0]] = c.week
 	out["done"] = c.contracts.filter(func(k): return k["expires"] == 0 and k["done"] > 0).size()
 	out["earned"] = c.team.earned; out["modules"] = c.team.station.built().size() - 1; out["projects"] = c.team.station.finished.size()
+	# Je begonnenem Zukunftsprojekt: Richtung, Wochen seit der Mondbasis und die Woche, 99 = nicht fertig geworden
+	out["future"] = Projects.future.filter(func(k): return c.team.projects[k].picked).map(func(k):
+		var p = c.team.projects[k]; var done: int = 99 if p.finished.is_empty() else p.finished[0][1]
+		return {"key": k, "kind": p.kind, "after": 99 if done == 99 else done - c.team.base.finished[0][1], "week": done, "earned": c.team.earned, "modules": p.built().size() - 1})
 	out["goods"] = c.log_events.filter(func(e): return e[0] == "sell").reduce(func(sum, e): return sum + e[2]["money"], 0)
 	return out
 
@@ -102,8 +108,14 @@ func _initialize() -> void:
 	for skill in (Array(only) if only.size() > 0 else SKILL.keys()):
 		print("== ", skill); play(skill, 3, true)
 		var all: Array = range(1, 41).map(func(sd): return play(skill, sd, false))
-		var mid := func(k: String) -> String:
-			var v: Array = all.map(func(r): return r[k]); v.sort()
-			return "%d (%d bis %d)" % [v[20], v[4], v[35]]
+		var span := func(rows: Array, k: String) -> String:
+			var v: Array = rows.map(func(r): return r[k]); v.sort()
+			return "%d (%d bis %d)" % [v[v.size() / 2], v[v.size() / 10], v[v.size() * 7 / 8]]
+		var mid := func(k: String) -> String: return span.call(all, k)
 		print("  40 Runden, Mitte (übliche Spanne), 99 = nie: Orbit W%s | Station W%s | Mondlandung W%s | Technik fertig W%s | Flüge %s | Meilensteine %s von 20 | verdient %s | erstes Projekt W%s | Module %s | Projekte %s | Basislager W%s | Mondbasis fertig W%s | Module auf dem Mond %s | Abholungen %s | Waren verkauft für %s" % ["orbit", "station", "moon", "tech", "flights", "done", "earned", "project", "modules", "projects", "base", "basedone", "landed", "pickups", "goods"].map(func(k): return mid.call(k)))
+		var future: Array = all.reduce(func(sum, r): return sum + r["future"], [])
+		for key in Projects.future:
+			for way in WAYS:
+				var rows: Array = future.filter(func(f): return f["key"] == key and f["kind"] == way)
+				if not rows.is_empty(): print("  %s, %s: in %d Runden begonnen, in %d fertig | Wochen nach der Mondbasis %s | fertig W%s | Module %s | verdient %s" % ([key, way, rows.size(), rows.filter(func(f): return f["week"] < 99).size()] + ["after", "week", "modules", "earned"].map(func(k): return span.call(rows, k))))
 	quit()
