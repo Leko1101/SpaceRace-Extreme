@@ -1,25 +1,34 @@
 extends RefCounted
 ## Zeichenbausteine für alle Ansichten. Alles wird mit _draw() auf ein CanvasItem gemalt.
+## Texte kommen deutsch herein und werden hier übersetzt, beim Messen genauso wie beim Zeichnen, siehe lang.gd.
 
 const Style = preload("res://scripts/style.gd")
 const Symbols = preload("res://scripts/symbols.gd")
+const Lang = preload("res://scripts/lang.gd")
 
 
 static func text(ci: CanvasItem, pos: Vector2, s: String, px := 16, col := Style.TEXT, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
-	ci.draw_string(ThemeDB.fallback_font, pos, s, align, width, px, col)
+	ci.draw_string(ThemeDB.fallback_font, pos, Lang.t(s), align, width, px, col)
 
 
 static func text_width(s: String, px: int) -> float:
+	return _width(Lang.t(s), px)
+
+
+static func _width(s: String, px: int) -> float:
 	return ThemeDB.fallback_font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 
 
 ## Kürzt mit Auslassungspunkten, bis der Text in width passt.
 static func fit(s: String, px: int, width: float) -> String:
-	if text_width(s, px) <= width:
+	s = Lang.t(s)
+	if _width(s, px) <= width:
 		return s
-	while s != "" and text_width(s + "…", px) > width:
+	while s != "" and _width(s + "…", px) > width:
 		s = s.left(-1)
-	return s.rstrip(" ,") + "…"
+	s = s.rstrip(" ,") + "…"
+	Lang.own(s)
+	return s
 
 
 static var _slim_fonts := {}         # schmale Schriften nach Breite in Prozent, einmal angelegt
@@ -40,7 +49,8 @@ static func slim_font(percent: int) -> Font:
 ## Text, der ganz in die Breite muss: Reicht der Platz nicht, werden die Buchstaben schmaler, höchstens bis SLIMMEST.
 ## Gibt [Prozent, gezeichnete Breite] zurück. Ist sie größer als width, hat der Platz nicht gereicht.
 static func slim(ci: CanvasItem, pos: Vector2, s: String, px: int, col: Color, width: float) -> Array:
-	var w := text_width(s, px)
+	s = Lang.t(s)
+	var w := _width(s, px)
 	if w <= width:
 		text(ci, pos, s, px, col)
 		return [100, w]
@@ -183,6 +193,7 @@ const LINE := 18.0                  # Zeilenabstand für umbrochenen Text in SMA
 
 ## Zahl und Einheit sollen beim Umbruch zusammenbleiben.
 static func glue(s: String) -> String:
+	s = Lang.t(s)
 	for unit in ["€", "%", "km", "m/s", "kN", "t ", "s "]:
 		s = s.replace(" " + unit, char(0xa0) + unit)
 	return s
@@ -253,7 +264,7 @@ static func pips(ci: CanvasItem, pos: Vector2, have: int, all: int, col := Style
 ## Meldung am Rand, bricht lange Texte um. Gibt die Höhe zurück.
 static func toast(ci: CanvasItem, pos: Vector2, width: float, s: String, col: Color, alpha: float) -> float:
 	var font := ThemeDB.fallback_font
-	s = s.replace(" €", char(0xa0) + "€")
+	s = Lang.t(s).replace(" €", char(0xa0) + "€")
 	var h := font.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, width - 20.0, Style.SMALL).y + 10.0
 	ci.draw_rect(Rect2(pos, Vector2(width, h)), Color(Style.FIELD, Style.FIELD.a * alpha))
 	ci.draw_rect(Rect2(pos, Vector2(4, h)), Color(col, alpha))

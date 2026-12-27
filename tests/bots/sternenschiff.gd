@@ -21,7 +21,9 @@ func copy(c) -> Campaign:
 	var e := Campaign.new(1); e.from_dict(JSON.parse_string(JSON.stringify(c.to_dict()))); return e
 
 ## Runde in Woche 9 mit gewählter Richtung. have sind die fertigen Zukunftsprojekte, built heißt: der ganze Grundriss steht.
+## Die echten Zukunftsprojekte sind solange aus, sonst käme vor dem Schiff die Wahl der Route.
 func with_ship(kind: String, have := [], built := false) -> Campaign:
+	for k in Projects.future: Parts.playable[k] = false
 	var c := with_base("ebene"); c.team.base.project = {}; c.team.base.finished = [["forschung", 5]]; c.team.money = 50000; c.week = Schiff.OPENS - 1; next(c)
 	check(c.plan["stage"] == "schiff" and c.choices() == Schiff.KINDS, "Woche %d fragt nicht nach dem Schiff: %s" % [c.week, c.plan])
 	c.vote(0, kind); c.vote(1, kind)
@@ -121,6 +123,24 @@ func t_schiffbau() -> void:
 		z.modules.pop_back()
 		e = copy(c); check(JSON.stringify(ship(e).departed) == JSON.stringify(z.departed) and ship(e).departed["stage"] is int and ship(e).summary() == z.summary(), "%s: Ergebnis nach dem Laden" % kind)
 	verdict("SCHIFFBAU")
+
+## Ein Rat nennt nur Zukunftsprojekte, die eingeschaltet sind. Fällt der letzte Vorschlag weg, bleibt ein ganzer Satz.
+func t_schiffrat() -> void:
+	var before: Dictionary = Parts.playable.duplicate(); Parts.playable["starship"] = true
+	var c := with_ship("menschen"); var z := ship(c)
+	for part in Schiff.PARTS:
+		var key: String = Schiff.PART_INFO[part]["project"]; var hint := "ier hilft %s" % Schiff.PART_INFO[part]["from"]
+		check(key in Projects.future, "%s: Projekt %s gibt es nicht" % [part, key])
+		z.loads[part] = Schiff.LOADS_MAX                   # nichts mehr zu verladen, der Hinweis steht also weit vorn
+		for on in [false, true]:
+			for k in Projects.future: Parts.playable[k] = on == (k == key)     # an ist nur das eine, oder alle außer ihm
+			var layout := z.measure([]); var full := {"schief": 0, "module": Schiff.MODULES_MAX, "besonders": Schiff.SPECIAL, "projekte": 0}
+			var some: String = z._advice(part, [], layout, full.merged({"module": 0}, true), z.loads, z.kind)
+			var last: String = z._advice(part, [], layout, full, z.loads, z.kind)
+			check((hint in some) == on and some.begins_with("Baut ") and some.ends_with(".") and not "oder ." in some, "%s, Projekt an: %s: %s" % [part, on, some])
+			check(last == ("H%s." % hint if on else "Mehr geht hier nicht."), "%s, Projekt an: %s, letzter Vorschlag: %s" % [part, on, last])
+	Parts.playable = before
+	verdict("SCHIFFRAT")
 
 ## Einzelne Regeln: Strom, Lärm, Hitze, Schwerpunkt, Geld der Passagiere, Obergrenzen, Plätze, alte Spielstände, Start ohne Bau.
 func t_schiffregeln() -> void:

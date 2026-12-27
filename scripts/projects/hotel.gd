@@ -11,7 +11,7 @@ extends "res://scripts/projects/project.gd"
 
 const Guests = preload("res://scripts/projects/hotel_guests.gd")
 
-const PLAYABLE := false
+const PLAYABLE := true
 
 const AROUND := 6                   # Spalten, einmal rund um den Ring. Gegenüber liegt immer drei Spalten weiter
 const DEEP := 4                     # Reihen von der Nabe nach außen
@@ -52,11 +52,11 @@ const ATTRACTIONS := ["bar", "tanzsaal", "kugelpool"]     # etwas Besonderes
 
 ## stars = so viele Sterne verlangt die Richtung, siehe goal().
 const PROJECTS := {
-	"forschung": {"name": "Forschung", "title": "Kurklinik", "special": "kurbad", "goal": {"platz": 6, "wissen": 30}, "extra": {}, "stars": 3.0,
+	"forschung": {"name": "Forschung", "title": "Kurklinik", "special": "kurbad", "goal": {"platz": 8, "wissen": 60}, "extra": {}, "stars": 3.5,
 		"desc": "Gesund werden, wo nichts mehr drückt: ein Schwebebad an der Nabe.", "reward": "Zum Abschluss: 80 Wissen, und die günstigste offene Teileforschung geschenkt", "pay": {"wissen": 80, "teil": true}},
-	"industrie": {"name": "Industrie", "title": "Kreuzfahrthafen", "special": "anleger", "goal": {"docks": 2, "geld": 700}, "extra": {}, "stars": 3.0,
+	"industrie": {"name": "Industrie", "title": "Kreuzfahrthafen", "special": "anleger", "goal": {"docks": 3, "geld": 1100}, "extra": {}, "stars": 3.5,
 		"desc": "Von hier starten Rundfahrten um den Mond.", "reward": "Zum Abschluss: 2500 €", "pay": {"geld": 2500}},
-	"menschen": {"name": "Menschen", "title": "Ferienort", "special": "kugelpool", "goal": {"platz": 10}, "extra": {}, "stars": 3.5,
+	"menschen": {"name": "Menschen", "title": "Ferienort", "special": "kugelpool", "goal": {"platz": 14}, "extra": {}, "stars": 3.5,
 		"desc": "Ferien mit Garten und Kugelpool, für viele Gäste.", "reward": "Zum Abschluss: noch jemand für eure Besatzung und 800 €", "pay": {"geld": 800, "leute": 1}},
 }
 
@@ -540,7 +540,11 @@ func ship_part(_c) -> Dictionary:
 	if finished.is_empty():
 		return {}
 	var now := measure(built())
-	return {"geld": int(now["sterne"] * SHIP_MONEY), "passagiere": clampi(roundi(now["sterne"]) - 2, 1, 3)}
+	return {"geld": int(now["sterne"] * SHIP_MONEY), "passagiere": seats(now["sterne"])}
+
+
+static func seats(stars: float) -> int:
+	return clampi(roundi(stars) - 2, 1, 3)
 
 
 func to_dict() -> Dictionary:

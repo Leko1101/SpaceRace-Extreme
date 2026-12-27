@@ -1,7 +1,9 @@
 extends "res://scripts/scenes/scene.gd"
 ## Die Station: ihr Bild aus der Ferne und das Andocken von Hand mit Rahmen, Hilfslinien und eigenen Instrumenten.
+## scenes/shipyard.gd erbt davon: Dort wird genauso angedockt, nur Ort, Worte und Module sind andere.
 
 const Station = preload("res://scripts/projects/station.gd")
+const Project = preload("res://scripts/projects/project.gd")
 const Controls = preload("res://scripts/controls.gd")
 const Messages = preload("res://scripts/messages.gd")
 const Craft = preload("res://scripts/craft.gd")
@@ -10,6 +12,34 @@ const Art = preload("res://scripts/art.gd")
 const W = preload("res://scripts/widgets.gd")
 
 const HELP := {"andocken": [["thr", "vor, zurück"], ["turn", "drehen"], ["hold", "halten und drehen: seitlich schieben"], ["sas", "mitdrehen"], ["zoom", "Zoom"]]}
+const WAY := 12.3                   # so viel Abstand hält die Hilfslinie zum äußersten Modul, in Metern
+
+
+## Schlüssel des Ziels und des Projekts dazu.
+func place() -> String:
+	return "station"
+
+
+func home() -> Project:
+	return view.camp.team.projects[place()]
+
+
+func words() -> Dictionary:
+	return {"voll": "Für dieses Modul ist gerade kein Weg zur Station frei", "dreht": "Station dreht %.1f°/s", "still": "Station steht still"}
+
+
+## Ein Modul dieses Ortes in Metern um die Mitte, wo gerade gezeichnet wird.
+func module(type: String, paint: Color) -> void:
+	Craft.module(flight, type, paint)
+
+
+## Geht es beim Andocken um diesen Ort?
+func mine(ship: Ship) -> bool:
+	return ship.challenges["docking"].goal == place()
+
+
+func docks(ship: Ship) -> bool:
+	return ship.docking != null and mine(ship)
 
 
 func size(target: String) -> float:
@@ -29,15 +59,15 @@ func draw_target(target: String, pos: Vector2, k: float) -> bool:
 
 ## Lage der Station im Raum zur Weltzeit dieses Fluges, gegen den Uhrzeigersinn.
 func turn() -> float:
-	return view.ship.docking.turn if view.ship.docking != null else view.camp.team.station.angle_at(view.ship.now())
+	return view.ship.docking.turn if docks(view.ship) else home().angle_at(view.ship.now())
 
 
 func owns(ship: Ship) -> bool:
-	return ship.docking != null
+	return docks(ship)
 
 
 func phase(ship: Ship) -> String:
-	return "andocken" if ship.docking != null else ""
+	return "andocken" if docks(ship) else ""
 
 
 func help() -> Dictionary:
@@ -45,12 +75,12 @@ func help() -> Dictionary:
 
 
 func hint(ship: Ship, _l: Dictionary) -> Array:
-	return ["", "Bringt das Modul langsam in den Rahmen"] if ship.docking != null else []
+	return ["", "Bringt das Modul langsam in den Rahmen"] if docks(ship) else []
 
 
 ## Beim Andocken schaltet die Lagehilfe das Mitdrehen, alle anderen Tasten ruhen.
 func input(ship: Ship) -> bool:
-	if ship.docking == null:
+	if not docks(ship):
 		return false
 	if view.pressed("sas"):
 		if ship.computer_level() >= 2:
@@ -62,6 +92,8 @@ func input(ship: Ship) -> bool:
 
 
 func event(ship: Ship, what: String) -> bool:
+	if what in ["docking", "dock_bump", "dock_again", "no_berth", "dock_module"] and not mine(ship):
+		return false
 	match what:
 		"dock_station":
 			view.toast("Fracht übergeben!" if view.simulation else view.camp.deliver(view.player), 7.0)
@@ -74,7 +106,7 @@ func event(ship: Ship, what: String) -> bool:
 			view.sound("click")
 			Controls.rumble(view.player, 0.5, 0.7, 0.2)
 		"dock_again": view.toast("Zu weit abgetrieben. Neuer Anflug.", 5.0, Messages.ANTWORT)
-		"no_berth": view.toast("Für dieses Modul ist gerade kein Weg zur Station frei", 7.0)
+		"no_berth": view.toast(words()["voll"], 7.0)
 		"dock_module":
 			view.toast("Angedockt! (Übung, zählt nicht)" if view.simulation else view.camp.dock_module(view.player, ship.flags["dock_module"], ship.now(), ship.flags["dock_turn"]), 7.0)
 			view.sound("win")
@@ -90,14 +122,14 @@ func event(ship: Ship, what: String) -> bool:
 
 ## Mitte des Bildes: zwischen Schiff und Andockplatz.
 func center(ship: Ship) -> Array:
-	var st := Ship.target_state("station", ship.now())
+	var st := Ship.target_state(place(), ship.now())
 	var mid := (Vector2(ship.docking.x, ship.docking.y) + ship.docking.port_now()) * 0.5
 	return [st[0] + mid.x, st[1] + mid.y]
 
 
 ## Schiff und Andockplatz bleiben zusammen im Bild, je näher, desto größer.
 func aim(ship: Ship) -> Array:
-	if ship.docking == null:
+	if not docks(ship):
 		return []
 	var d: Ship.Docking = ship.docking
 	var gap := (Vector2(d.x, d.y) - d.port_now()).rotated(PI / 2.0 - ship.dock_up).abs() * 0.5 + Vector2.ONE * (d.length * 0.5 + 4.0)
@@ -109,7 +141,7 @@ func aim(ship: Ship) -> Array:
 ## Andockplatz, Hilfslinien und das Schiff mit dem Modul auf der Nase.
 func draw_ship(ship: Ship, cam: Array) -> void:
 	var d: Ship.Docking = ship.docking
-	var here := Ship.target_state("station", ship.now())
+	var here := Ship.target_state(place(), ship.now())
 	var on := func(p: Vector2) -> Vector2: return at(cam, here[0] + p.x, here[1] + p.y)
 	var s: float = cam[4]
 	var r := d.reading()
@@ -142,13 +174,13 @@ func draw_ship(ship: Ship, cam: Array) -> void:
 	var body := on.call(mid - nose * Station.CELL * 0.5) as Vector2
 	Art.outline(flight, body, rot, s, segs, 0.0, Style.DIM)
 	Art.rocket(flight, body, rot, s, segs, 0.0, 0.0, view.color)
-	_draw_jets(ship, on, s)
+	_draw_jets(ship, d, Station.CELL, on, s)
 	# Das Modul liegt so, wie es nachher an der Station sitzt
-	var m: Dictionary = view.camp.team.station.find(d.uid)
+	var m := home().find(d.uid)
 	if not m.is_empty():
 		var tilt := rot + angle_difference(Vector2(d.normal.x, -d.normal.y).angle(), PI / 2.0)
 		flight.draw_set_transform(on.call(mid + nose * (d.length - Station.CELL) * 0.5), tilt, Vector2.ONE * s)
-		Craft.module(flight, m["type"], Craft.PAINT[m["color"]])
+		module(m["type"], Craft.PAINT[m["color"]])
 		flight.draw_set_transform(Vector2.ZERO)
 		Decor.draw(flight, Decor.field(on.call(mid + nose * (d.length - Station.CELL) * 0.5), s), m, tilt)
 	var tip: Vector2 = on.call(d.tip())
@@ -166,22 +198,22 @@ static func best_line(d: Ship.Docking) -> Array:
 	var last := d.port_now() + out * d.length * 0.5
 	var door := d.port_now() + out * (d.length * 0.5 + 12.0)
 	var here := Vector2(d.x, d.y)
+	var round_it: float = d.boxes.reduce(func(far: float, b: Vector2) -> float: return maxf(far, b.length() + WAY), 34.0)
 	var points: Array = [here]
 	if absf((here - d.port_now()).dot(out.orthogonal())) > 1.0:
 		var way := angle_difference(here.angle(), door.angle())
 		var n := int(absf(way) / 0.5)
 		for k in range(1, n + 1):
-			points.append(Vector2.from_angle(here.angle() + way * k / (n + 1)) * maxf(lerpf(here.length(), door.length(), float(k) / (n + 1)), 34.0))
+			points.append(Vector2.from_angle(here.angle() + way * k / (n + 1)) * maxf(lerpf(here.length(), door.length(), float(k) / (n + 1)), round_it))
 		points.append(door)
 	points.append(last)
 	return points
 
 
-## Kleine Gasstöße auf der Gegenseite der Schubrichtung.
-func _draw_jets(ship: Ship, on: Callable, s: float) -> void:
+## Kleine Gasstöße auf der Gegenseite der Schubrichtung. cargo ist die Länge der Last auf der Nase, dort sitzen keine Düsen.
+func _draw_jets(ship: Ship, d: Ship.Docking, cargo: float, on: Callable, _s: float) -> void:
 	if ship.outcome != "":
 		return
-	var d: Ship.Docking = ship.docking
 	var nose := Vector2.from_angle(d.ang)
 	var right := nose.orthogonal()
 	var mid := Vector2(d.x, d.y)
@@ -189,11 +221,11 @@ func _draw_jets(ship: Ship, on: Callable, s: float) -> void:
 	var f := ship.throttle_input
 	var q := ship.turn_input
 	if absf(f) > 0.1:
-		var back := mid - nose * d.length * 0.5 if f > 0.0 else mid + nose * (d.length * 0.5 - Station.CELL)
+		var back := mid - nose * d.length * 0.5 if f > 0.0 else mid + nose * (d.length * 0.5 - cargo)
 		for k in [-1.0, 1.0]:
 			jets.append([back + right * k * 1.1, -nose * signf(f)])
 	if absf(q) > 0.1:
-		var a := mid + nose * (d.length * 0.5 - Station.CELL)
+		var a := mid + nose * (d.length * 0.5 - cargo)
 		var b := mid - nose * d.length * 0.5
 		jets.append([a - right * signf(q) * 1.1, -right * signf(q)])
 		jets.append([b - right * signf(q) * 1.1, -right * signf(q)] if ship.strafe else [b + right * signf(q) * 1.1, right * signf(q)])
@@ -208,30 +240,39 @@ func _draw_jets(ship: Ship, on: Callable, s: float) -> void:
 
 ## Beim Andocken zählen nur Abstand, Tempo und Schubgas.
 func strip(ship: Ship, x0: float, col: float) -> bool:
-	var d := ship.docking
-	if d == null:
+	if not docks(ship):
 		return false
+	var d := ship.docking
+	_values(d, d.reading()["far"], words()["dreht"] % absf(rad_to_deg(d.spin)) if d.spin != 0.0 else words()["still"], x0, col)
+	return true
+
+
+## Die drei Werte für einen Anflug, turning steht klein unter dem Tempo. Bis limit ist es grün.
+func _values(d: Ship.Docking, far: float, turning: String, x0: float, col: float, limit := Ship.Docking.SPEED) -> void:
 	var r := d.reading()
-	hud._value(x0, "Abstand", "%.1f m" % r["far"])
+	hud._value(x0, "Abstand", "%.1f m" % far)
 	W.text(hud.ci, Vector2(x0, 67), "%s %.1f m/s" % ["näher mit" if r["closing"] >= 0.0 else "weg mit", absf(r["closing"])], Style.SMALL, Style.DIM)
-	hud._value(x0 + col, "Tempo", "%.1f m/s" % r["speed"], Style.GOOD if r["speed"] <= Ship.Docking.SPEED else (Style.BAD if r["speed"] > Ship.Docking.CRASH else Style.TEXT))
-	W.text(hud.ci, Vector2(x0 + col, 67), "Station dreht %.1f°/s" % absf(rad_to_deg(d.spin)) if d.spin != 0.0 else "Station steht still", Style.SMALL, Style.DIM)
+	hud._value(x0 + col, "Tempo", "%.1f m/s" % r["speed"], Style.GOOD if r["speed"] <= limit else (Style.BAD if r["speed"] > Ship.Docking.CRASH else Style.TEXT))
+	W.text(hud.ci, Vector2(x0 + col, 67), turning, Style.SMALL, Style.DIM)
 	var gas := d.gas / Ship.Docking.GAS
 	hud._value(x0 + 2.0 * col, "Schubgas", "%d %%" % ceili(gas * 100.0) if gas > 0.0 else "Reserve", Style.TEXT if gas > 0.2 else Style.BAD)
 	W.bar(hud.ci, Rect2(x0 + 2.0 * col, 58, col, 10), gas, Style.GOOD if gas > 0.2 else Style.BAD)
-	return true
 
 
 ## Die drei Bedingungen fürs Andocken, jede mit Haken, sobald sie stimmt.
 func bottom(ship: Ship) -> void:
-	var d := ship.docking
-	if d == null:
+	if not docks(ship):
 		return
+	var d := ship.docking
 	var r := d.reading()
-	var list := [
+	_checks([
 		["Versatz %.1f m" % absf(r["off"]), "höchstens %.1f" % 1.0, absf(r["off"]) <= 1.0],
 		["Tempo %.1f m/s" % r["speed"], "höchstens %.1f" % Ship.Docking.SPEED, r["speed"] <= Ship.Docking.SPEED],
-		["Schief %d°" % roundi(absf(r["tilt"])), "höchstens %d" % int(Ship.Docking.ANGLE), absf(r["tilt"]) <= Ship.Docking.ANGLE]]
+		["Schief %d°" % roundi(absf(r["tilt"])), "höchstens %d" % int(Ship.Docking.ANGLE), absf(r["tilt"]) <= Ship.Docking.ANGLE]])
+
+
+## Drei Bedingungen nebeneinander: [Wert, Grenze, erfüllt]
+func _checks(list: Array) -> void:
 	var all: bool = list.all(func(k: Array) -> bool: return k[2])
 	var box: Rect2 = hud._row(52.0, minf(480.0, flight.size.x - 2.0 * Style.GAP), Style.GOOD if all else Color(1, 1, 1, 0.08), 2.0 if all else 1.0)
 	for i in 3:

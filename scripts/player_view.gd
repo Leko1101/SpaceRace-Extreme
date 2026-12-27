@@ -15,6 +15,9 @@ const Widgets = preload("res://scripts/widgets.gd")
 const Messages = preload("res://scripts/messages.gd")
 const Result = preload("res://scripts/result.gd")
 const Joint = preload("res://scripts/joint.gd")
+const School = preload("res://scripts/school.gd")
+const Goods = preload("res://scripts/goods.gd")
+const YARD_GAP := 60.0              # so viele Meter vor der Raumwerft beginnt ein Flug von dort, beide sind dann im Bild
 
 const COLORS: Array[Color] = Style.PLAYERS
 const TEXT := Style.TEXT
@@ -23,6 +26,8 @@ const GOOD := Style.GOOD
 const BAD := Style.BAD
 const GOLD := Style.GOLD
 const LEAVE := 1.0                  # so lange hält man die Taste, um als Helfer auszusteigen
+## Rechnet im Startflug des Sternenschiffs nur im Hintergrund mit, geflogen und gezeichnet wird das Schiff aus challenges/launch.gd.
+const CARRIER := ["kapsel", "tank_m", "luna"]
 
 signal saved_state
 
@@ -32,10 +37,13 @@ var sfx: Node = null
 var active := false
 var joint := Joint.new()            # das gemeinsame Manöver, main.gd gibt beiden Hälften dasselbe Objekt
 
+var school: School = null           # die Flugschule dieser Hälfte, sonst null
+
 var mode := "hangar"                # hangar, flug, ergebnis, hilfe
 var ship: Ship = null
 var mission: Mission = null
 var simulation := false             # Übungsflug: zählt nicht
+var last := false                   # der letzte Flug der Runde, siehe launch_ship()
 var used_items: Array = []
 var pilot := ""                     # wer aus der Besatzung mitfliegt
 var result_lines: Array = []
@@ -111,6 +119,8 @@ func set_mode(m: String) -> void:
 	Telemetry.note("mode", player, {"from": mode, "to": m, "secs": snappedf(mode_time, 0.1), "sim": simulation})
 	if mode == "flug":
 		messages.end_flight()
+	for w in messages.list:
+		w["visible"] = false        # erst wenn die neue Ansicht eine Meldung zeigt, läuft deren Zeit weiter
 	mode = m
 	mode_time = 0.0
 	last_ok_frame = Engine.get_process_frames()
@@ -129,6 +139,7 @@ func reset() -> void:
 	ship = null
 	mission = null
 	simulation = false
+	last = false
 	messages.list.clear()
 	hangar.reset()
 	set_mode("hangar")
@@ -178,22 +189,66 @@ func toast(s: String, secs := 5.0, rank := Messages.EIGEN, tone := "") -> void:
 	messages.add(s, secs, rank, true, tone)
 
 
+## In der Flugschule geht es nur dann auf die Rampe, wenn die Lektion so weit ist.
+func may_launch() -> bool:
+	return school == null or school.may_launch()
+
+
 func in_real_flight() -> bool:
 	return mode == "flug" and not simulation
 
 
+## Haben beide keine Starts mehr, wartet in der letzten Woche das Sternenschiff. Wer dann startet, fliegt es.
+func may_fly_ship() -> bool:
+	return school == null and camp.last_ready()
+
+
+## Darf nach der Abrechnung dieselbe Rakete noch einmal los? Wartet das Sternenschiff, würde statt ihr das Schiff starten.
+func may_repeat() -> bool:
+	return may_launch() and not last and not may_fly_ship()
+
+
+## Der letzte Flug der Runde: euer Sternenschiff statt der Rakete aus der Werkstatt. Er zählt nur für das Schiff, nicht für Aufträge und Rekorde.
+func launch_ship() -> void:
+	if not camp.launch_last(player):
+		return
+	last = true
+	simulation = false
+	used_items = []
+	flown = []
+	pilot = ""
+	ship = Ship.new(CARRIER, prog.levels.duplicate())
+	ship.epoch = camp.aloft[player]["start"]
+	mission = Mission.new(camp, player)
+	for c in ship.challenges.values():
+		c.begin(ship, self)
+	ship.challenges["launch"].start(ship, camp.team.projects["starship"].status(camp))
+	var s := ship
+	ship.on_step = func(dt: float) -> void: joint.step(s, dt)
+	flight.begin()
+	flight_real_time = 0.0
+	Telemetry.note("ship_flight", player, {"day": camp.day()})
+	set_mode("flug")
+
+
 func launch() -> void:
-	simulation = camp.starts_left(player) <= 0
+	if may_fly_ship():
+		launch_ship()
+		return
+	last = false
+	simulation = school != null or camp.starts_left(player) <= 0
 	used_items = prog.stack.filter(func(id: String) -> bool: return prog.items.has(id))
+	var from_yard := prog.from_yard and school == null
+	var bonus := prog.fuel_bonus() if prog.moon_fuel else 0.0
 	if not simulation:
-		camp.launch(player, used_items + prog.modules_aboard())
+		camp.launch(player, used_items + prog.modules_aboard(), from_yard)
 		if prog.moon_fuel:
-			camp.team.goods["treibstoff"] -= 1
+			Goods.Fusion.tank(camp.team)
 	# eigene Kopie: Was der andere während des Fluges erforscht, wirkt erst beim nächsten Start
 	var levels: Dictionary = prog.levels.duplicate()
 	levels["montag"] = int(camp.is_monday())
 	pilot = camp.team.crew.pilot(player, camp.week) if Parts.base_of(prog.stack[0]) != "sonde" else ""
-	levels["sparsam"] = camp.team.crew.thrift(pilot) + (prog.fuel_bonus() if prog.moon_fuel else 0.0)
+	levels["sparsam"] = camp.team.crew.thrift(pilot) + bonus
 	ship = Ship.new(prog.stack, levels)
 	ship.soft = camp.team.crew.soft(pilot)
 	ship.epoch = maxf(camp.time, camp.day() * Campaign.DAY) if simulation else camp.aloft[player]["start"]
@@ -201,6 +256,8 @@ func launch() -> void:
 	mission.pilot = pilot
 	for c in ship.challenges.values():
 		c.begin(ship, self)
+	if from_yard:
+		ship.start_beside("shipyard", YARD_GAP)
 	if camp.open_contracts().any(func(c: Dictionary) -> bool: return c["type"] == "rescue"):
 		ship.targets.append("notruf")
 	if not simulation:
@@ -220,10 +277,12 @@ func launch() -> void:
 	var dv := 0.0
 	for st in stats:
 		dv += st["dv"]
-	Telemetry.note("launch", player, {"sim": simulation, "stack": prog.stack.map(func(id: String) -> String: return Parts.base_of(id)), "items": used_items.size(), "mass": snappedf(stats[0]["mass"], 0.01), "dv": int(dv), "twr": snappedf(stats[0]["twr"], 0.01), "edits": edits, "build_secs": snappedf(mode_time, 0.1), "day": camp.day()})
+	Telemetry.note("launch", player, {"sim": simulation, "stack": prog.stack.map(func(id: String) -> String: return Parts.base_of(id)), "items": used_items.size(), "mass": snappedf(stats[0]["mass"], 0.01), "dv": int(dv), "twr": snappedf(stats[0]["twr"], 0.01), "edits": edits, "build_secs": snappedf(mode_time, 0.1), "day": camp.day(), "yard": from_yard})
 	edits = 0
 	if prog.moon_fuel and camp.team.goods["treibstoff"] <= 0:
 		prog.moon_fuel = false
+	if not simulation:
+		prog.from_yard = false          # einer je Woche, der nächste Flug beginnt wieder am Boden
 	set_mode("flug")
 
 
@@ -235,7 +294,9 @@ func finish_flight() -> void:
 	day_line = ""
 	earned = [0, 0]
 	var safe := ship.outcome in ["recovered", "moon"]
-	if not simulation:
+	if last:
+		_settle_ship()
+	elif not simulation:
 		result_lines = prog.settle_flight(ship.max_alt, ship.flags)
 		for id in mission.done:
 			result_lines.append([camp.find(id)["name"], "+%d €" % mission.pays[id][0] + ("  +%d Wissen" % mission.pays[id][1] if mission.pays[id][1] > 0 else "")])
@@ -279,6 +340,15 @@ func finish_flight() -> void:
 	set_mode("ergebnis")
 
 
+## Die Noten aus dem Startflug stehen sofort im Schiff, das Ziel ist danach entschieden. Los geht die Reise nach dem Wochenbericht.
+func _settle_ship() -> void:
+	for c in ship.challenges.values():
+		result_lines.append_array(c.result(ship, self))
+	camp.land(player, ship.t)
+	result_lines.append(["So weit reicht es", camp.team.projects["starship"].status(camp)["name"]])
+	day_line = "Das war der letzte Flug. Gleich seht ihr, wohin er führt."
+
+
 ## Messungen schreiben ihr Wissen schon im Flug gut. Damit die Summe aufgeht, stehen sie auch in der Abrechnung.
 func _add_finds() -> void:
 	var finds := mission.finds
@@ -308,6 +378,8 @@ func crash_cause() -> Array:
 
 func _process(delta: float) -> void:
 	mode_time += delta
+	if school != null:
+		school.step()
 	var waiting := joint.waits(player)
 	if not card.visible:
 		messages.step(delta)            # verdeckte Meldungen laufen nicht ab
@@ -317,7 +389,7 @@ func _process(delta: float) -> void:
 		if pressed("ok"):
 			ship = null
 			set_mode("hangar")
-		elif pressed("remove") and camp.launch_problem(player) == "":
+		elif pressed("remove") and may_repeat() and camp.launch_problem(player) == "":
 			launch()
 	var power := 0.0
 	if mode == "flug" and active and not waiting and ship and ship.outcome == "" and ship.thrust_now > 0.0:

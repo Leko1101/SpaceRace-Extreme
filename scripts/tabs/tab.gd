@@ -27,7 +27,7 @@ const HELP := 60.0                  # Höhe der Tastenhilfe unten
 const STRIP := 50.0                 # Streifen darüber für Meldung, Haltebalken oder Hinweis, er verdeckt nie Inhalte
 ## Kurze Namen für Kacheln und Stapel. Der volle Name steht in der Beschreibung.
 const SHORT := {
-	"kapsel_l": "Kapsel L", "seitentank": "Seite", "wespe": "Wespe", "funke": "Funke", "merkur": "Merkur", "luna": "Luna", "titan": "Titan",
+	"kapsel_l": "Kapsel L", "kapsel_xl": "Reise", "seitentank": "Seite", "wespe": "Wespe", "funke": "Funke", "merkur": "Merkur", "luna": "Luna", "titan": "Titan", "testtriebwerk": "Nova",
 	"trenner": "Trenner", "booster": "Booster", "beine": "Beine", "schirm": "Schirm", "duesen": "Düsen", "hitzeschild": "Schild", "greifarm": "Arm", "messgeraet": "Messen", "modul": "Modul",
 }
 
@@ -82,7 +82,7 @@ static func short_name(id: String) -> String:
 	var base := Parts.base_of(id)
 	if base == "modul" and Parts.special.has(id):
 		return Parts.part(id)["name"]
-	return SHORT.get(base, Parts.PARTS[base]["name"])
+	return SHORT.get(id, SHORT.get(base, Parts.PARTS[base]["name"]))
 
 
 ## Eigenschaften in einer Zeile. Passt sie nicht in lines Zeilen, werden die langen Erklärungen gekürzt, der Markt zeigt sie immer ganz.
