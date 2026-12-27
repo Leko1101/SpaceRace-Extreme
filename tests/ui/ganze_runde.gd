@@ -154,11 +154,11 @@ func workshop(p: int, v) -> void:
 	if c.used[p] >= goal[p]: key(p, "abort", c.used[p] < c.STARTS and not c.ready[p]); return
 	if p == 0 and bought < c.week:                          # einmal je Woche ins Labor, das Billigste kaufen, was geht
 		if h.front() != h.tabs["lab"]: tap(p, "tab_next"); return
-		var can: Array = range(Parts.RESEARCH.size()).filter(func(i: int) -> bool: var cost: Array = c.price(Parts.RESEARCH[i]); return not cost.is_empty() and cost[0] <= c.team.money - 200 and cost[1] <= c.team.wissen)
+		var can: Array = range(Parts.RESEARCH.size()).filter(func(i: int) -> bool: var cost: Array = c.price(Parts.RESEARCH[i]); return v.prog.research_problem(Parts.RESEARCH[i]) == "" and not cost.is_empty() and cost[0] <= c.team.money - 200 and cost[1] <= c.team.wissen)
 		if can.is_empty(): bought = c.week; return
 		can.sort_custom(func(a: int, b: int) -> bool: return c.price(Parts.RESEARCH[a])[0] < c.price(Parts.RESEARCH[b])[0])
 		if h.lab_cursor == can[0]: var money: int = c.team.money; bought = c.week; await tap(p, "ok"); await frames(2); say(c.team.money < money, "Forschen geht nicht")
-		else: tap(p, "down" if tick / 14 % 40 < 30 else "right")
+		else: tap(p, way(h, can[0]))
 		return
 	if h.front() != h.tabs["build"]: tap(p, "tab_next"); return
 	var want := 0 if c.week <= 3 and c.used[p] == 2 and not weak else 1     # erst zwei Hüpfer, dann die Rakete für den Orbit
@@ -166,6 +166,17 @@ func workshop(p: int, v) -> void:
 	if c.launch_problem(p) != "": say(false, "Bauplan %d startet nicht: %s" % [want + 1, c.launch_problem(p)]); goal[p] = 0; return
 	if v.labels()["start"] != "": tap(p, "start")
 	else: tap(p, "ok" if h.on_launch else "down")
+
+## Erste Taste auf dem kürzesten Weg zu dieser Forschung. Nur hinunter und nach rechts führt nicht überall hin.
+func way(h, to: int) -> String:
+	var steps := {"down": [0, 1], "up": [0, -1], "right": [1, 0], "left": [-1, 0]}; var first := {h.lab_cursor: ""}; var todo := [h.lab_cursor]
+	while not todo.is_empty():
+		var at: int = todo.pop_front()
+		if at == to: return first[at]
+		for k: String in steps:
+			var next: int = h.lab_move(at, steps[k][0], steps[k][1])
+			if not first.has(next): first[next] = k if first[at] == "" else first[at]; todo.append(next)
+	say(false, "Im Labor führt kein Weg zu %s" % Parts.RESEARCH[to]["id"]); return "down"
 
 ## Den Startflug des Sternenschiffs fliegt dieselbe Hand wie in den Bots, hier aber mit echten Tasten.
 class Pult:
