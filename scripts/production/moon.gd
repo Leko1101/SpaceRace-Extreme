@@ -51,7 +51,7 @@ static func output(base, good: String, list: Array, out: Dictionary, staff: Dict
 			for m in mines + plants:
 				out["notes"][m["uid"]].append("Steht still: Hier arbeitet niemand")
 			return 0.0
-		var work := 1.0 if hands.is_empty() else 0.0
+		var work := 1.0 if chain["alone"] else 0.0      # weniger als ohne Leute wird es durch niemanden
 		for m in hands:
 			work = maxf(work, crew.miner(staff[m["uid"]], m, base.around(list, m), staff, out["notes"][m["uid"]]))
 		sum *= work * (PAIR if hands.size() > 1 else 1.0)
