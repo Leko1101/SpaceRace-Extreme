@@ -61,7 +61,7 @@ func rows(ship: Ship) -> Array:
 		return []
 	var l := _lights(ship)
 	if l == null:
-		return [["Rover", "kaputt bis %s" % Campaign.day_name(Lights.back_day(view.camp.team.base)), Style.BAD]] if Lights.broken(view.camp) else []
+		return [["Rover", "defekt bis %s" % Campaign.DAYS[posmod(int(Lights.back_day(view.camp.team.base)), 7)], Style.BAD]] if Lights.broken(view.camp) else []
 	if l.over:
 		return []
 	var near := l.in_way(_goal(ship))

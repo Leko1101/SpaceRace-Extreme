@@ -5,11 +5,15 @@ extends "res://scripts/challenges/challenge.gd"
 ## ohne ihn das Triebwerk immerhin den größten Teil. Wer bremst oder beschleunigt, muss sich herausdrehen, und das geht nur kurz.
 ## Erst verbrennen die Spiegel an Bord, dann das Schiff. Der Rechner sagt nur an, wie lange es noch geht. Drehen müssen die Spieler.
 ##
+## Aussetzen braucht genau so einen Moment: Klammern öffnen, Nase in Flugrichtung, HOLD Sekunden stillhalten. Hier zählt nur, wie nah
+## an der Sonne das war und wie viele Spiegel heil sind. Was es dem Schwarm bringt, steht in projects/swarm.gd.
+##
 ## Die Hitze strebt immer auf einen Wert zu, der von Abstand und Lage abhängt, siehe goal(). In voller Sonne ist er bei DEADLY genau 1.
 ## Alle Abstände zählen vom Mittelpunkt der Sonne aus, in den Ansagen steht die Höhe darüber.
 
 const Bodies = preload("res://scripts/bodies.gd")
 const Parts = preload("res://scripts/parts.gd")
+const Swarm = preload("res://scripts/projects/swarm.gd")
 
 const READY := true
 const SONNE := Bodies.SONNE
@@ -21,10 +25,14 @@ const FULL_SHADE := 0.25            # bis zu diesem Winkel neben der Richtung zu
 const NO_SHADE := 0.7               # ab hier gar nichts mehr
 const SCORCH := 0.7                 # ab dieser Hitze verbrennen Spiegel, danach das Schiff
 const LOSS_RATE := 0.08             # so viele Spiegel verbrennen je Sekunde, kurz bevor das Schiff verglüht
+const AIM := 0.3                    # so genau muss die Nase zum Aussetzen in Flugrichtung zeigen
+const HOLD := 1.5                   # und so viele Sekunden am Stück
 const TURN_BACK := 2.0              # so viele Sekunden braucht man, um das Heck wieder zur Sonne zu drehen
 
 var active := false                 # nur Teams mit einem Sonnenschwarm fliegen hierher
 var whole := 1.0                    # Anteil der Spiegel an Bord, die noch heil sind
+var clamps := false                 # Die Klammern sind offen: Sobald die Nase stimmt, gleitet die Ladung hinaus
+var held := 0.0                     # so viele Sekunden stimmt sie schon
 var _dt := 1.0 / 60.0               # Länge des laufenden Schritts, beim Vorspulen viele Sekunden
 
 
@@ -95,6 +103,8 @@ func warmth(s) -> float:
 
 ## In voller Sonne nur, wo sie harmlos ist: Ein einziger Schritt beim Vorspulen dauert hier länger, als das Schiff es aushielte.
 func may_skip(s) -> bool:
+	if clamps:
+		return false
 	if not near(s) or s.radius() >= hot_zone():
 		return true
 	var ang: float = s.ang
@@ -106,17 +116,82 @@ func may_skip(s) -> bool:
 
 
 func check(s, dt: float) -> void:
-	if not near(s) or s.heat < SCORCH:
+	if not near(s):
+		clamps = false
 		return
-	s.stop_skip()
-	if has_mirrors(s) and whole > 0.0:
-		whole = maxf(0.0, whole - LOSS_RATE * clampf((s.heat - SCORCH) / (1.0 - SCORCH), 0.1, 1.0) * dt)
+	if s.heat >= SCORCH:
+		s.stop_skip()
+		if has_mirrors(s):
+			_scorch(s, dt)
+	if clamps:
+		_let_go(s, dt)
+
+
+## Ein Teil der Spiegel verbrennt. Ist keiner mehr heil, ist die Gruppe verloren.
+func _scorch(s, dt: float) -> void:
+	whole = maxf(0.0, whole - LOSS_RATE * clampf((s.heat - SCORCH) / (1.0 - SCORCH), 0.1, 1.0) * dt)
+	if whole <= 0.0:
+		s.flags["swarm_burned"] = cargo(s)
+		s.remove_payload("modul")
+		clamps = false
+		s.events.append("swarm_burned")
+
+
+## Das Modul für den Schwarm an Bord, "" wenn keines da ist.
+static func cargo(s) -> String:
+	var uid: String = s.find_payload("modul")
+	return uid if uid != "" and Parts.part(uid).get("place", "") == "s" else ""
 
 
 ## Hat das Schiff eine Gruppe Spiegel geladen?
 static func has_mirrors(s) -> bool:
-	var uid: String = s.find_payload("modul")
-	return uid != "" and Parts.part(uid).get("place", "") == "s" and Parts.part(uid).get("module", "") == "spiegel"
+	return cargo(s) != "" and Parts.part(cargo(s)).get("module", "") == Swarm.MIRROR
+
+
+# --- Aussetzen ----------------------------------------------------------------------------------
+
+## Leerer Text heißt: Hier lässt sich die Ladung aussetzen.
+func release_problem(s) -> String:
+	if not near(s) or cargo(s) == "":
+		return "Kein Modul für den Sonnenschwarm an Bord"
+	if s.radius() > Swarm.RELEASE_FAR:
+		return "Noch zu weit weg: Aussetzen geht ab %d km" % int((Swarm.RELEASE_FAR - Bodies.radius(SONNE)) / 1000.0)
+	var o: Array = s.orbit()
+	if o[2] >= 1.0:
+		return "Zu schnell: Auf dieser Bahn flöge das Modul davon"
+	return "Zu tief: Auf dieser Bahn stürzt das Modul in die Sonne" if o[1] <= 0.0 else ""
+
+
+## Öffnet oder schließt die Klammern. Leerer Text heißt: hat geklappt.
+func toggle(s) -> String:
+	var problem := release_problem(s)
+	if clamps or problem == "":
+		clamps = not clamps
+		held = 0.0
+		s.stop_skip()
+		return ""
+	return problem
+
+
+## Zeigt die Nase genau genug in Flugrichtung, und ist das Triebwerk aus?
+static func aimed(s) -> bool:
+	return s.thrust_now <= 0.0 and absf(angle_difference(s.ang, atan2(s.vy, s.vx))) < AIM
+
+
+## Stimmt die Lage HOLD Sekunden lang, ist die Ladung draußen. Wer wackelt, fängt von vorn an.
+func _let_go(s, dt: float) -> void:
+	if release_problem(s) != "":
+		clamps = false
+		return
+	held = held + dt if aimed(s) else 0.0
+	if held < HOLD:
+		return
+	s.flags["swarm_out"] = cargo(s)
+	s.flags["swarm_dist"] = s.radius()
+	s.flags["swarm_whole"] = whole if has_mirrors(s) else 1.0
+	s.remove_payload("modul")
+	clamps = false
+	s.events.append("swarm_out")
 
 
 # --- Ansagen ----------------------------------------------------------------------------------
@@ -170,6 +245,8 @@ func plan(s) -> Array:
 
 func _plan_hot(s) -> Array:
 	var turned := lit(s) > 0.5
+	if s.radius() < nearest(s):      # Heck zur Sonne allein hilft hier nicht mehr
+		return ["Zu nah: Selbst im Schatten zu heiß", "Heck zur Sonne und Schub: hinauf auf %d km." % ceili((nearest(s) - Bodies.radius(SONNE)) / 1000.0), true]
 	if s.heat >= SCORCH:
 		return ["ZU HEISS: Heck zur Sonne", "Lage Senkrecht. " + ("Die Spiegel verbrennen." if has_mirrors(s) and whole > 0.0 else "Sonst verglüht das Schiff."), true]
 	var time := spare(s)
@@ -188,3 +265,13 @@ static func _span(secs: float) -> String:
 
 func loss(s) -> Array:
 	return ["An der Sonne verglüht", "nur im Schatten des eigenen Hecks bleibt es kühl", ""] if near(s) and s.burned else []
+
+
+## Verbrannte Spiegel zählen als verlorenes Modul, das bucht player_view.gd wie bei jedem anderen.
+func result(s, view) -> Array:
+	var project: Swarm = view.camp.team.projects["swarm"]
+	if not s.flags.has("swarm_out"):
+		return []
+	var m: Dictionary = project.find(s.flags["swarm_out"])
+	var km := int((s.flags["swarm_dist"] - Bodies.radius(SONNE)) / 1000.0)
+	return [[m.get("name", "Modul"), "%d km über der Sonne, %d %% heil" % [km, roundi(m["whole"] * 100.0)] if m.has("whole") else "%d km über der Sonne" % km]]

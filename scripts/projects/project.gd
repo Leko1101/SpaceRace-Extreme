@@ -505,6 +505,8 @@ func freight(c, lines: Array) -> void:
 			lines.append(["Frachtlinie wartet: zu wenig Geld", 0])
 			break
 		spare -= cost
+		if m["state"] != "bereit" and gifts > 0:      # was schon gebaut ist, war bezahlt
+			gifts -= 1
 		lines.append(["Frachtlinie bringt %s" % m["name"], -cost])
 		c.dock_module(-1, uid)
 

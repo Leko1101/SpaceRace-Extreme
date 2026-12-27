@@ -235,7 +235,7 @@ func offer(r: Dictionary) -> Dictionary:
 ## Was die Zweige nach einem Flug bringen: Bauteile und Unterricht. flags sind die des Schiffs.
 func _branch_gains(flags: Dictionary) -> Array:
 	var lines: Array = []
-	if level("serienbau") > 0 and ["dock_module", "ring_module", "module_down", "mars_down"].any(func(f: String) -> bool: return flags.has(f)):
+	if level("serienbau") > 0 and ["dock_module", "ring_module", "module_down", "mars_down", "swarm_out"].any(func(f: String) -> bool: return flags.has(f)):
 		var pile: Dictionary = team.base.goods if flags.has("module_down") else team.goods
 		pile["bauteile"] += Parts.SERIES
 		lines.append(["Serienbau", "+%d Bauteil" % Parts.SERIES])
