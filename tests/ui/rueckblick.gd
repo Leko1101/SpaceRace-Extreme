@@ -17,7 +17,7 @@ func test() -> void:
 	for lang: String in Lang.LANGS:
 		Lang.choose(lang)
 		await empty(lang); await usual(lang); await longest(lang)
-	Lang.choose("de"); await people(); await flights(); await hint()
+	Lang.choose("de"); await people(); await flights(); await research(); await hint()
 	Lang.choose(before); Parts.playable = had
 
 ## Zeigt die Bilanz dieser Runde, wie main.gd sie zeigt.
@@ -40,6 +40,14 @@ func depart(kind: String, stage: int) -> void:
 		for part in Schiff.PARTS: z.add_bonus(part, Schiff.need(kind, stage)[part]); z.loads[part] = stage - 1
 	z.depart(main.camp)
 	check(z.departed["stage"] == stage, "Stufe %d statt %d" % [z.departed["stage"], stage])
+
+## Forschung zählt nur, was dieses Team öffnen konnte: ohne Projekt keinen Zweig, danach die Zweige der begonnenen Richtungen.
+func research() -> void:
+	fresh(); await begin(); var c = main.camp; c.team.levels = {}
+	for r in Parts.RESEARCH.slice(0, 25): c.team.levels[r["id"]] = r["costs"].size()
+	var all: int = Parts.RESEARCH.slice(0, 25).reduce(func(n: int, r: Dictionary) -> int: return n + r["costs"].size(), 0)
+	c.team.station.kind = ""; c.team.station.project = {}; await show_it("forschung_0"); shows("%d von %d" % [all, all], "Ohne Richtung")
+	c.team.station.finished = [["forschung", 3], ["industrie", 6]]; c.team.levels["prototyp"] = 1; await show_it("forschung_2"); shows("%d von %d" % [all + 1, all + 4], "Zwei Richtungen")
 
 ## Kein Text ragt hinaus, ist abgeschnitten oder liegt auf einem anderen.
 func fits(name: String) -> void:
