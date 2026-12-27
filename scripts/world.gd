@@ -729,4 +729,4 @@ func draw_bow(ship: Ship, c: Vector2, a: float, long: float, wide: float) -> voi
 func heat_of(ship: Ship) -> float:
 	if not Bodies.has_air(ship.body) or ship.air() <= 0.0:
 		return 0.0
-	return pow(clampf(Ship.heating(ship.speed(), ship.air(), false, ship.vertical_speed() > 0.0) * 9.0, 0.0, 1.0), 0.75)
+	return pow(clampf(Ship.heating(ship.speed(), ship.air(), false, ship.vertical_speed() > 0.0, ship.body) * 9.0, 0.0, 1.0), 0.75)

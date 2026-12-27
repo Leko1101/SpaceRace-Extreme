@@ -147,6 +147,13 @@ func yields(list: Array, staff: Dictionary, crew, out: Dictionary) -> void:
 	var outside := list.filter(func(m: Dictionary) -> bool: return m["type"] in NEEDS_DOME and not covered(list, cell(m), out["dark"]))
 	out["draussen"] = outside.map(func(m: Dictionary) -> String: return m["uid"])
 	super.yields(list.filter(func(m: Dictionary) -> bool: return not m in outside), staff, crew, out)
+	# Was mit einer Punktlandung kam, arbeitet besser, wie am Mond
+	for m in list:
+		if m.get("fine", false) and out["yield"].get(m["uid"], 0.0) > 0.0:
+			var more: float = out["yield"][m["uid"]] * (Base.FINE - 1.0)
+			out["yield"][m["uid"]] += more
+			out["wissen"] += types[m["type"]].get("wissen", 0) * more
+			out["geld"] += types[m["type"]].get("geld", 0) * more
 	for m in outside:
 		out["yield"][m["uid"]] = 0.0
 		out["notes"][m["uid"]] = ["Zu kalt: Hier fehlt daneben eine Kuppel mit Strom"]
@@ -267,6 +274,8 @@ func land(c, player: int, uid: String, off: float) -> String:
 	c.fix(uid)
 	c.check_project(player, self)
 	check_dilemma(c)
+	if how == 3 and (types[m["type"]].has("wissen") or types[m["type"]].has("geld")):
+		return "Punktlandung! %s arbeitet dafür 10 %% besser." % m["name"]
 	return "Punktlandung! %s steht genau richtig." % m["name"] if how == 3 else "%s steht." % m["name"]
 
 
