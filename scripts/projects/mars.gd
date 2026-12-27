@@ -1,7 +1,5 @@
 extends "res://scripts/projects/project.gd"
-## Marsstadt: Eine Stadt in dünner Luft, die Fusionstreibstoff herstellt. Noch ausgeschaltet.
-##
-## Das hier ist der Rahmen: Namen, Texte und Funktionen stehen fest, Zahlen und Antworten sind erste Werte. Regeln: Issue 71.
+## Marsstadt: Eine Stadt in dünner Luft, die Fusionstreibstoff herstellt.
 ##
 ## Der Bauplatz ist die Stadt von oben, unter manchen Feldern liegt Eis. Statt des Gleichgewichts zählen die Kuppeln: Wohnen und
 ## Gärten arbeiten nur unter einer Kuppel, und eine Kuppel deckt die vier Felder neben sich ab.
@@ -12,7 +10,7 @@ extends "res://scripts/projects/project.gd"
 const Bodies = preload("res://scripts/bodies.gd")
 const Base = preload("res://scripts/projects/moonbase.gd")
 
-const PLAYABLE := false
+const PLAYABLE := true
 
 const CLOSE := Base.CLOSE           # Landen wie am Mond: bis hier Punktlandung,
 const NEAR := Base.NEAR             # bis hier steht das Modul sofort,

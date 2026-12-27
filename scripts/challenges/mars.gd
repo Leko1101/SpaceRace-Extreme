@@ -19,7 +19,8 @@ const DRAG := 1.6                   # Luftwiderstand mit dem Triebwerk nach vorn
 const HOT := 0.9                    # mehr Hitze lässt der Korridor nicht zu
 const HIGHEST := 9000.0             # höher sucht der Korridor nicht, dort bremst die Luft kaum noch
 const PARTS := 31                   # in so vielen Schritten wird er abgesucht
-const DIVE := -3000.0               # so tief unter den Boden zielt die Bahn beim Abstieg zur Stadt
+const DIVES := [-3000.0, 0.0, 2000.0, 3500.0, 5000.0]   # so hoch zielt die Bahn beim Abstieg zur Stadt: die steilste, bei der das Triebwerk noch rechtzeitig bremst
+const SLOWED := 1500.0              # so hoch über dem Boden muss es dann langsam genug für den Schirm sein, sonst war der Abstieg zu steil
 const BRAKE_AT := 7000.0            # in dieser Höhe soll das Bremsen mit dem Triebwerk beginnen
 const CHUTE_BELOW := 8000.0         # wie in ship.gd: Darüber öffnet der Schirm nicht
 const STEADY := 15000.0             # so hoch liegt der tiefste Punkt einer sicheren Umlaufbahn mindestens
@@ -67,7 +68,7 @@ func slope(s) -> float:
 
 ## Fliegt von einem Punkt aus weiter, bis das Schiff aufkommt oder die Luft wieder verlässt. brake_at: Ab dieser Höhe bremst das
 ## Triebwerk voll, bis der Schirm aufgehen kann, ohne Schirm bis fast zum Stillstand. -INF = nie.
-## {"end": "boden" | "bahn" (danach eine Umlaufbahn) | "weg" (die Luft hält es nicht), "off", "speed" am Ende, "heat" = Spitze,
+## {"end": "boden" | "bahn" (danach eine Umlaufbahn) | "weg" (die Luft hält es nicht), "off", "speed" am Ende, "heat" = Spitze, "slow_at" = Höhe, in der brake_at fertig war,
 ## "high" = höchster Punkt danach, "swept" = Winkel bis dorthin}
 func fly(s, px: float, py: float, ux: float, uy: float, hot: float, brake_at := -INF) -> Dictionary:
 	var mu := Bodies.mu(MARS)
@@ -86,6 +87,7 @@ func fly(s, px: float, py: float, ux: float, uy: float, hot: float, brake_at := 
 	var from := atan2(py, px)
 	var turn := signf(px * uy - py * ux)
 	var done := false
+	var slow_at := 0.0
 	for i in 4000:
 		var r := sqrt(px * px + py * py)
 		var alt := r - ground_r
@@ -99,6 +101,8 @@ func fly(s, px: float, py: float, ux: float, uy: float, hot: float, brake_at := 
 		uy += g * py * dt
 		if alt < brake_at and not done and fuel > 0.0:
 			done = v < slow and (alt < CHUTE_BELOW or not top["chute"])
+			if done:
+				slow_at = alt
 			var a := minf(out[0] / mass * dt, v) / maxf(v, 0.01)
 			ux -= ux * a
 			uy -= uy * a
@@ -127,7 +131,7 @@ func fly(s, px: float, py: float, ux: float, uy: float, hot: float, brake_at := 
 	var end := "boden"
 	if end_r > ground_r + 500.0:
 		end = "bahn" if high < ROOF else "weg"
-	return {"end": end, "off": Mars.pad_gap(px, py), "speed": end_v, "heat": peak, "high": high, "swept": fposmod((atan2(py, px) - from) * turn, TAU)}
+	return {"end": end, "off": Mars.pad_gap(px, py), "speed": end_v, "slow_at": slow_at, "heat": peak, "high": high, "swept": fposmod((atan2(py, px) - from) * turn, TAU)}
 
 
 ## Dieselbe Reise vom Rand der Luft aus, mit einer Bahn dieser Energie und diesem tiefsten Punkt. [] = So eine Bahn gibt es nicht.
@@ -229,19 +233,28 @@ func _descent(s) -> Array:
 	var turn := signf(s.x * s.vy - s.y * s.vx)
 	var here := acos(clampf((flat / s.radius() - 1.0) / ecc, -1.0, 1.0)) * (1.0 if s.vertical_speed() >= 0.0 else -1.0)
 	# Die Strecke in der Luft hängt fast nur davon ab, wie hoch gebremst wird. Zwei Proben genügen.
+	# Schwere Schiffe aus hohen Bahnen kommen steil herein und bremsen langsam: Für sie muss der Abstieg flacher sein
 	var probes: Array = []
-	for r: float in [high, low]:
-		var trip := enter(s, -mu / (r + planet + DIVE), DIVE, BRAKE_AT)
-		if trip.is_empty():
+	var dive: float = DIVES[-1]
+	for aim: float in DIVES:
+		var trips := [high, low].map(func(r: float) -> Dictionary: return enter(s, -mu / (r + planet + aim), aim, BRAKE_AT))
+		if trips.any(func(trip: Dictionary) -> bool: return trip.is_empty()):
 			return []
-		probes.append(trip["swept"])
+		if trips.any(func(trip: Dictionary) -> bool: return trip["end"] != "boden"):
+			break
+		probes = [trips[0]["swept"], trips[1]["swept"]]
+		dive = aim
+		if trips.all(func(trip: Dictionary) -> bool: return trip["slow_at"] >= SLOWED):
+			break
+	if probes.is_empty():
+		return []
 	var goal: float = (Mars.ANGLE - s.up_angle()) * turn
 	var before := 0.0
 	for i in 97:
 		var at := here + TAU * i / 96.0
 		var r := flat / (1.0 + ecc * cos(at))
 		var v := sqrt(2.0 * (energy + mu / r))
-		var rp := planet + DIVE
+		var rp := planet + dive
 		var keep := sqrt((mu / rp - mu / r) / maxf(spin * spin / (2.0 * rp * rp) - v * v * 0.5, 1e-6))
 		var air: float = lerpf(probes[1], probes[0], (r - low) / maxf(high - low, 1.0)) if high - low > 1.0 else probes[0]
 		var climb := mu / spin * ecc * sin(at) * keep
