@@ -648,7 +648,7 @@ func _draw_map() -> void:
 	_draw_window(c, s)
 	if not ship.encounter.is_empty():
 		var met := _met_body()
-		var ep := c + Vector2(ship.encounter[0], -ship.encounter[1]) * s
+		var ep := _map_at(Bodies.LIST[met]["parent"], c, s) + Vector2(ship.encounter[0], -ship.encounter[1]) * s
 		_circle(ep, maxf(Bodies.radius(met) * s, 3.0), Color(1, 1, 1, 0.35))
 		_ring(ep, Bodies.soi(met) * s, GOOD, true)
 		_path(ship.path_moon if ship.at_home() else ship.path_next, ep, s, GOOD)
@@ -698,14 +698,15 @@ func _map_at(b: int, c: Vector2, s: float) -> Vector2:
 	return c + Vector2(off[0], -off[1]) * s
 
 
-## Der Körper, dessen Bereich die Bahn als nächstes erreicht.
+## Der Körper, dessen Bereich die Bahn als nächstes erreicht. Der Ort in ship.encounter gilt von dem aus, um den er kreist. Das ist der
+## Körper des Schiffs oder, wenn die Bahn erst dort hinausführt, der nächsthöhere.
 func _met_body() -> int:
 	var far := Vector2(view.ship.encounter[0], view.ship.encounter[1]).length()
 	var out: int = Bodies.MOND
 	var best := INF
 	for b in Bodies.LIST.size():
 		var miss := absf(Bodies.dist(b) - far)
-		if Bodies.LIST[b]["parent"] == view.ship.body and miss < best:
+		if Bodies.LIST[b]["parent"] in [view.ship.body, Bodies.LIST[view.ship.body]["parent"]] and b != view.ship.body and miss < best:
 			best = miss
 			out = b
 	return out
