@@ -27,7 +27,7 @@ const HELP := 60.0                  # Höhe der Tastenhilfe unten
 const STRIP := 50.0                 # Streifen darüber für Meldung, Haltebalken oder Hinweis, er verdeckt nie Inhalte
 ## Kurze Namen für Kacheln und Stapel. Der volle Name steht in der Beschreibung.
 const SHORT := {
-	"kapsel_l": "Kapsel L", "kapsel_xl": "Reise", "seitentank": "Seite", "wespe": "Wespe", "funke": "Funke", "merkur": "Merkur", "luna": "Luna", "titan": "Titan",
+	"kapsel_l": "Kapsel L", "kapsel_xl": "Reise", "seitentank": "Seite", "wespe": "Wespe", "funke": "Funke", "merkur": "Merkur", "luna": "Luna", "titan": "Titan", "testtriebwerk": "Nova",
 	"trenner": "Trenner", "booster": "Booster", "beine": "Beine", "schirm": "Schirm", "duesen": "Düsen", "hitzeschild": "Schild", "greifarm": "Arm", "messgeraet": "Messen", "modul": "Modul",
 }
 

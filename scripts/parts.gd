@@ -17,6 +17,7 @@ const PARTS := {
 	"merkur": {"name": "Triebwerk Merkur", "kind": "engine", "mass": 0.8, "thrust": 120.0, "ve": 1700.0, "atm_loss": 0.1, "h": 1.3, "w": 1.1},
 	"luna": {"name": "Triebwerk Luna (Vakuum)", "kind": "engine", "mass": 0.3, "thrust": 30.0, "ve": 2300.0, "atm_loss": 0.6, "h": 1.1, "w": 1.0},
 	"titan": {"name": "Triebwerk Titan", "kind": "engine", "mass": 2.0, "thrust": 350.0, "ve": 1800.0, "atm_loss": 0.1, "h": 1.8, "w": 1.6},
+	"testtriebwerk": {"name": "Triebwerk Nova", "kind": "engine", "mass": 1.2, "thrust": 45.0, "ve": 3000.0, "atm_loss": 0.8, "h": 1.6, "w": 1.3},   # gibt es nur aus der Versuchswerft, siehe projects/shipyard.gd
 	"trenner": {"name": "Stufentrenner", "kind": "decoupler", "mass": 0.05, "h": 0.3, "w": 1.3},
 	"booster": {"name": "Booster-Paar", "kind": "booster", "mass": 0.4, "fuel": 2.0, "thrust": 120.0, "ve": 1200.0, "h": 0.0, "w": 0.6},
 	"beine": {"name": "Landebeine", "kind": "legs", "mass": 0.15, "h": 0.0, "w": 0.0},
@@ -48,6 +49,7 @@ const INFO := {
 	"merkur": "Kräftig: gut für die erste Stufe.",
 	"luna": "Sparsam im Vakuum, schwach in der Luft: für Oberstufen.",
 	"titan": "Enormer Schub für schwere Raketen.",
+	"testtriebwerk": "Aus eurer Versuchswerft: sehr sparsam im Vakuum, aber schwer. Lohnt sich erst ab Tank L und schwerer Last.",
 	"trenner": "Alles darunter wird abgeworfen, wenn du die Stufe trennst.",
 	"booster": "Seitliche Starthilfe für 20 s, fällt leer ab.",
 	"beine": "Landung bis 12 m/s statt 6 m/s. Gehört an die oberste Stufe.",
@@ -65,7 +67,7 @@ const MOON_INFO := {
 
 const PALETTE := [
 	["Tanks", ["tank_s", "tank_m", "tank_l", "tank_xl", "seitentank"]],
-	["Triebwerke und Düsen", ["funke", "wespe", "merkur", "luna", "titan", "duesen"]],
+	["Triebwerke und Düsen", ["funke", "wespe", "merkur", "luna", "titan", "testtriebwerk", "duesen"]],
 	["Aufbau", ["trenner", "booster", "beine", "schirm", "hitzeschild", "greifarm"]],
 	["Kopf und Nutzlast", ["kapsel", "kapsel_l", "sonde", "messgeraet", "satellit", "fracht", "kapsel_xl"]],
 ]

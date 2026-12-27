@@ -408,7 +408,7 @@ static func tile(ci: CanvasItem, rect: Rect2, id: String, main: Color) -> void:
 		icon(ci, Rect2(rect.get_center() - Vector2(side, side) * 0.5, Vector2(side, side)), id, main)
 
 
-## Jedes Triebwerk hat einen eigenen Umriss: Wespe schmal, Funke schlicht, Merkur mit Pumpen, Luna mit weiter Glocke, Titan doppelt.
+## Jedes Triebwerk hat einen eigenen Umriss: Wespe schmal, Funke schlicht, Merkur mit Pumpen, Luna mit weiter Glocke, Titan doppelt, Nova mit Ringen um die Kammer.
 static func _engine_tile(ci: CanvasItem, c: Vector2, h: float, base: String, col: Color) -> void:
 	ci.draw_set_transform(c - Vector2(0, h * 0.5), 0.0, Vector2(h, h))
 	var low := col.darkened(0.28)
@@ -431,6 +431,11 @@ static func _engine_tile(ci: CanvasItem, c: Vector2, h: float, base: String, col
 				_bell(ci, side, 0.34, 0.12, 0.25, low)
 			ci.draw_rect(Rect2(-0.5, 0.0, 1.0, 0.16), col.lightened(0.2))
 			ci.draw_rect(Rect2(-0.42, 0.16, 0.84, 0.2), col)
+		"testtriebwerk":
+			_bell(ci, 0.0, 0.5, 0.1, 0.46, low)
+			ci.draw_rect(Rect2(-0.12, 0.0, 0.24, 0.54), col)
+			for k in 3:
+				ci.draw_rect(Rect2(-0.34 + 0.05 * k, 0.04 + 0.16 * k, 0.68 - 0.1 * k, 0.08), col.lightened(0.3))
 		_:
 			_bell(ci, 0.0, 0.34, 0.14, 0.42, low)
 			ci.draw_rect(Rect2(-0.18, 0.0, 0.36, 0.36), col)
