@@ -222,8 +222,8 @@ func _draw_rest(list: Array, at: Vector2, end: float) -> void:
 func _draw_course(ship: Ship) -> void:
 	var info := ""
 	if not ship.encounter.is_empty():
-		info = "Mondbegegnung: " + ("Kurs trifft den Mond" if ship.path_impact else "Vorbeiflug in %s" % view.dist(ship.path_moon_pe))
-	elif ship.target != "mond" and ship.closest_dist < 60000.0:
+		info = _meeting(ship, flight._met_body())
+	elif ship.target != "mond" and ship.closest_dist < maxf(60000.0, ship.near_range()):
 		info = "Annäherung auf %s mit %d m/s" % [view.dist(ship.closest_dist), int(ship.closest_speed)]
 	if info == "":
 		return
@@ -231,6 +231,22 @@ func _draw_course(ship: Ship) -> void:
 	W.field(ci, r)
 	W.text(ci, r.position + Vector2(8, 19), W.fit(info, Style.SMALL, r.size.x - 16), Style.SMALL, Style.GOOD)
 	left_y = r.end.y + G
+
+
+## Was am nächsten Himmelskörper passiert, den die Bahn erreicht.
+func _meeting(ship: Ship, met: int) -> String:
+	if met == Bodies.MOND:
+		return "Mondbegegnung: " + ("Kurs trifft den Mond" if ship.path_impact else "Vorbeiflug in %s" % view.dist(ship.path_moon_pe))
+	var low := ship.path_moon_pe
+	if low == INF:
+		for p in ship.path_next:        # an der Erde misst die Vorhersage den tiefsten Punkt nicht mit
+			low = minf(low, p.length() - Bodies.radius(met))
+	var name: String = Bodies.LIST[met]["name"] + ": "
+	if ship.path_impact or low <= 0.0:
+		return name + "Kurs führt zum Boden"
+	if low < Bodies.atmo(met):
+		return name + "Kurs führt in die Luft"
+	return name + ("Vorbeiflug in %s" % view.dist(low) if low < INF else "Kurs führt hin")
 
 
 ## Bahnwerte, jeder erst dann, wenn er etwas nützt.
@@ -394,6 +410,15 @@ func _draw_help(ship: Ship, l: Dictionary) -> void:
 	bottom_y = r.position.y - 6.0
 
 
+## Kommt das Schiff ohne Treibstoff nicht mehr heim? Um die Sonne gibt es immer ein nächstes Ereignis, nur führt keines mehr zur Erde.
+func _lost(ship: Ship) -> bool:
+	if ship.delta_v() >= 1.0:
+		return false
+	if ship.body == Bodies.SONNE:
+		return not ship.event_list.any(func(e: Array) -> bool: return e[0] == Bodies.LIST[Bodies.ERDE]["name"] + "bereich")
+	return ship.escaping() and ship.next_event().is_empty()
+
+
 ## Was gerade zu tun ist: [Taste oder "", Text]
 func _hint(ship: Ship, l: Dictionary) -> Array:
 	for sc in flight.scenes:
@@ -406,11 +431,13 @@ func _hint(ship: Ship, l: Dictionary) -> Array:
 		return ["", "Vorspulen ..."]
 	if ship.hands_off():
 		return [l["skip"], "Flug abschließen" + (" (Vorsicht, Hitze!)" if ship.heat_forecast >= 0.95 and not ship.heat_proof else "")]
-	if ship.escaping() and ship.delta_v() < 1.0 and ship.next_event().is_empty():
+	if _lost(ship):
 		return [l["abort"], "halten: beenden, die Erde ist außer Reichweite"]
 	if ship.can_warp():
 		var e := ship.next_event()
 		if not e.is_empty():
+			if e[1] > 86400.0:
+				return [l["skip"], "vorspulen zu %s (%d Stunden)" % [e[0], int(e[1] / 3600.0)]]
 			return [l["skip"], "vorspulen zu %s (%d:%02d)" % [e[0], int(e[1]) / 60, int(e[1]) % 60]]
 	var weather: Dictionary = view.camp.find("s_weather")
 	if not view.simulation and view.camp.is_open(weather) and ship.max_alt < 2000.0 and ship.outcome == "" and not _warned(ship):
