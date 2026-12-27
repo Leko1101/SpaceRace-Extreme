@@ -52,7 +52,7 @@ func draw() -> void:
 		toasts = _draw_toasts(room, true)
 	_draw_rocket(Rect2(room.position, Vector2(room.size.x, minf(minf(toasts - 12.0, room.end.y) - room.position.y, 320.0))))
 	if view.simulation:
-		W.para(view, list.position + Vector2(0, 8), list.size.x, "Simulatorflug: zählt nicht, kostet nichts.", Style.GOLD)
+		W.para(view, list.position + Vector2(0, 8), list.size.x, "Simulatorflug: zählt nicht, kostet nichts." if view.school == null else view.school.text, Style.GOLD)
 	elif view.result_lines.is_empty():
 		W.para(view, list.position + Vector2(0, 8), list.size.x, "Nichts Neues erreicht. Schau auf dem Auftragsbrett vorbei!", Style.DIM)
 	else:
@@ -96,11 +96,14 @@ func _draw_head(size: Vector2) -> void:
 	else:
 		Symbols.draw(view, kind, c, 10.0, col)
 	W.text(view, Vector2(x, 48), title, px, col)
-	W.text(view, Vector2(0, 76), "Maximale Höhe: %s" % view.dist(ship.max_alt), 17, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	W.text(view, Vector2(0, 76), "Maximale Höhe: %s" % view.dist(ship.max_alt) if not view.last else view.camp.team.projects["starship"].status(view.camp)["title"], 17, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
 ## Die Rakete, wie sie gestartet ist. Nach einem Absturz liegt sie in Teilen da.
 func _draw_rocket(r: Rect2) -> void:
+	if view.last and r.size.y >= 60.0:
+		for sc in view.flight.scenes:
+			sc.portrait(view.ship, view, r)
 	if view.flown.is_empty() or r.size.y < 60.0:
 		return
 	var ship = view.ship
@@ -169,6 +172,13 @@ func _draw_wreck(r: Rect2, foot: float) -> void:
 		Art.piece(view, at, turn, s, ids[i], view.color)
 
 
+## Farbe für eine Zeile ohne Betrag. Verlorenes und Abzüge sind schlechte Nachrichten.
+static func tone(what: String, s: String) -> Color:
+	if s.begins_with("verloren") or s == "ungültig" or s.begins_with("misslungen") or s.begins_with("bis Sonntag −") or what.begins_with("Zum ersten Orbit"):
+		return Style.BAD
+	return Style.TEXT if s.begins_with("Zweites") else Style.GOOD
+
+
 func _gap(r: Rect2) -> float:
 	return minf(28.0, (r.size.y - 42.0) / view.result_lines.size())
 
@@ -197,7 +207,7 @@ func _draw_lines(r: Rect2) -> void:
 		if not sum.is_empty():
 			rows.append([sum[0], sum[1], y])
 		if sum.is_empty():
-			var col := Style.BAD if s in ["verloren", "ungültig"] or lines[i][0].begins_with("Zum ersten Orbit") else (Style.TEXT if s.begins_with("Zweites") else Style.GOOD)
+			var col := tone(lines[i][0], s)
 			left -= W.text_width(s, px)
 			W.text(view, Vector2(left, y), s, px, col)
 		else:
@@ -233,7 +243,7 @@ func _draw_toasts(r: Rect2, column: bool) -> float:
 	var shown: Array = []
 	var used := 0.0
 	for m in view.messages.ordered():
-		var h := ThemeDB.fallback_font.get_multiline_string_size(Messages.label(m).replace(" €", char(0xa0) + "€"), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0, Style.SMALL).y + 14.0
+		var h := ThemeDB.fallback_font.get_multiline_string_size(W.Lang.t(Messages.label(m)).replace(" €", char(0xa0) + "€"), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0, Style.SMALL).y + 14.0
 		m["visible"] = shown.is_empty() or used + h <= r.size.y - (150.0 if column else 0.0)
 		if m["visible"]:
 			used += h
@@ -250,6 +260,8 @@ func _draw_buttons(size: Vector2) -> void:
 	var x := EDGE
 	var wide := (size.x - EDGE * 2.0 - 12.0) * 0.5
 	for b in [["ok", "Hangar"], ["remove", "gleiche Rakete nochmal"]]:
+		if b[0] == "remove" and not view.may_repeat():
+			continue
 		var r := Rect2(x, size.y - 62.0, wide, 42.0)
 		var kw := W.key_width(l[b[0]])
 		var w := kw + 10.0 + W.text_width(b[1], Style.MEDIUM)

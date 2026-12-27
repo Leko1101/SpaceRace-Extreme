@@ -43,6 +43,8 @@ var bend := 1000.0                  # sichtbarer Radius des Horizonts
 var haze := Color.WHITE
 var near := Color.WHITE
 var space := 0.0                    # 0 in dichter Luft, 1 im All
+var night := 0.0                    # 0 am Tag, 1 auf der dunklen Seite
+var dusk := 0.0                     # 1, solange die Sonne am Horizont steht
 
 
 func setup() -> void:
@@ -123,7 +125,10 @@ func draw_back(ship: Ship, c: Vector2, top: float, s: float) -> void:
 	var up := ship.up_angle()
 	turn = wrapf(PI / 2.0 - up, -PI, PI)
 	arc = turn * radius
-	space = smoothstep(8000.0, 20000.0, alt) if airy else 1.0
+	space = smoothstep(0.4, 1.0, alt / Bodies.atmo(body)) if airy else 1.0
+	var sun := Bodies.sun_height(body, up, ship.now()) if place.has("nights") else 1.0
+	night = 1.0 - smoothstep(-0.2, 0.15, sun)
+	dusk = 1.0 - smoothstep(0.05, 0.35, absf(sun))
 	var q := alt / radius
 	var sunk := clampf(log(maxf(q, 0.1) / 0.1) / log(40.0), 0.0, 1.0)
 	line = minf(top, h * (HORIZON + (1.06 - HORIZON) * pow(sunk, 1.2)))
@@ -150,21 +155,30 @@ func draw_back(ship: Ship, c: Vector2, top: float, s: float) -> void:
 		_draw_middle(top, s)
 		_draw_clouds(c, s)
 	else:
-		_ridge(0.03, 60.0, 8.0, 44.0, Style.MARE.darkened(0.5), 1.0 - smoothstep(2500.0, 8000.0, alt), 5)
-		_ridge(0.08, 44.0, 3.0, 20.0, Style.MARE.darkened(0.36), 1.0 - smoothstep(1500.0, 5000.0, alt), 9)
+		var rock: Color = _dim(place["far"])
+		_ridge(0.03, 60.0, 8.0, 44.0, rock.lerp(haze, 0.55) if airy else rock.darkened(0.5), 1.0 - smoothstep(2500.0, 8000.0, alt), 5)
+		_ridge(0.08, 44.0, 3.0, 20.0, rock.lerp(haze, 0.3) if airy else rock.darkened(0.36), 1.0 - smoothstep(1500.0, 5000.0, alt), 9)
 
 
 func _sky(height: float) -> Array:
 	var out := [Style.SPACE, Style.SPACE]
-	for i in range(1, Style.SKIES.size()):
-		var a: Array = Style.SKIES[i - 1]
-		var b: Array = Style.SKIES[i]
+	var skies: Array = place.get("sky", Style.SKIES)
+	for i in range(1, skies.size()):
+		var a: Array = skies[i - 1]
+		var b: Array = skies[i]
 		if height <= b[0]:
 			var k: float = (height - a[0]) / (b[0] - a[0])
 			out = [a[1].lerp(b[1], k), a[2].lerp(b[2], k)]
 			break
+	if place.has("nights"):
+		return [out[0].lerp(Style.SPACE, night * 0.9), out[1].lerp(Style.MARS_DUSK.lerp(Style.SPACE, space), dusk * 0.45).lerp(Style.SPACE, night * 0.72)]
 	var bad := storm * (1.0 - smoothstep(7000.0, 12000.0, height))
 	return [out[0].lerp(Style.STORM_HIGH, bad * 0.9), out[1].lerp(Style.STORM_LOW, bad * 0.9)]
+
+
+## Eine Farbe des Bodens, auf der Nachtseite dunkler, aber nie so dunkel, dass man den Boden nicht mehr sieht.
+func _dim(col: Color) -> Color:
+	return col.darkened(0.55 * night)
 
 
 ## Farbfläche aus Zeilen und Spalten in einem Aufruf. rows = je Zeile die Bildhöhen aller Spalten.
@@ -199,10 +213,11 @@ func _draw_floor() -> void:
 		edge = near.lerp(haze, 0.75).lerp(Style.AIR_GLOW.darkened(0.25), space)
 		middle = near.lerp(haze, 0.35).lerp(Style.SEA_DEEP, space)
 	else:
-		var far: Color = place["far"]
-		near = far.darkened(0.42)
-		edge = far.darkened(0.2)
-		middle = far.darkened(0.36)
+		var far: Color = _dim(place["far"])
+		var veil := 1.0 - space
+		near = far.darkened(0.42).lerp(haze, 0.12 * veil)
+		edge = far.darkened(0.2).lerp(haze, 0.7 * veil)
+		middle = far.darkened(0.36).lerp(haze, 0.3 * veil)
 	var reach := minf(w * 0.5, bend * 0.999)
 	var xs := []
 	var rows := [[], [], [], []]
@@ -218,7 +233,7 @@ func _draw_floor() -> void:
 		rows[2].append(y + 34.0)
 		rows[3].append(maxf(y + 35.0, h + 4.0))
 	if airy and space > 0.0:
-		_grid(xs, [sky, rows[0]], [Color(Style.AIR_GLOW, 0.0), Color(Style.AIR_GLOW, 0.5 * space)])
+		_grid(xs, [sky, rows[0]], [Color(place["glow"], 0.0), Color(place["glow"], 0.5 * space * (1.0 - 0.8 * night))])
 	_grid(xs, rows, [edge, edge, middle, near])
 
 
@@ -253,7 +268,7 @@ func _draw_marks() -> void:
 			var tall := wide * clampf(dy / LENS * 1.3, 0.04, 0.5)
 			var rect := Rect2(w * 0.5 + x - wide * 0.5, line + _sag(x) + dy - tall * 0.5, wide, tall)
 			if place["craters"]:
-				flight.draw_texture_rect_region(Tex.sheet(), rect, Tex.CRATER, Color(1, 1, 1, a * 0.8))
+				flight.draw_texture_rect_region(Tex.sheet(), rect, Tex.CRATER, Color(_dim(Color.WHITE), a * 0.8))
 			else:
 				var tint := near.darkened(0.4) if r % 2 == 0 else near.lightened(0.22)
 				flight.draw_texture_rect_region(Tex.sheet(), rect.grow_individual(wide * 0.2, tall * 0.2, wide * 0.2, tall * 0.2), Tex.DOT, Color(tint, a * lerpf(0.6, 0.35, space)))
@@ -496,7 +511,7 @@ func draw_ground(ship: Ship, c: Vector2, camr: float, top: float, s: float) -> v
 	flown = ship
 	if top >= h + 40.0 and relief.is_empty():
 		return
-	var ground: Color = Tex.biome(turn).darkened(0.35 * storm) if place["biome"] else place["ground"]
+	var ground: Color = Tex.biome(turn).darkened(0.35 * storm) if place["biome"] else _dim(place["ground"])
 	var half := w / s * 0.5
 	var xs := []
 	var rows := [[], [], [], []]
@@ -579,7 +594,7 @@ func _draw_craters(size: float, top: float, s: float, tier: int) -> void:
 			# An Kanten und steilen Hängen hinge ein Krater in der Luft
 			if absf(_rise(off - wide * 0.5 / s) - _rise(off + wide * 0.5 / s)) * s > tall:
 				continue
-		flight.draw_texture_rect_region(Tex.sheet(), Rect2(x - wide * 0.5, y - tall * 0.5, wide, tall), Tex.CRATER, Color(1, 1, 1, a * lit))
+		flight.draw_texture_rect_region(Tex.sheet(), Rect2(x - wide * 0.5, y - tall * 0.5, wide, tall), Tex.CRATER, Color(_dim(Color.WHITE), a * lit))
 
 
 func _draw_patches(size: float, top: float, s: float, tier: int, ground: Color) -> void:
@@ -729,4 +744,4 @@ func draw_bow(ship: Ship, c: Vector2, a: float, long: float, wide: float) -> voi
 func heat_of(ship: Ship) -> float:
 	if not Bodies.has_air(ship.body) or ship.air() <= 0.0:
 		return 0.0
-	return pow(clampf(Ship.heating(ship.speed(), ship.air(), false, ship.vertical_speed() > 0.0) * 9.0, 0.0, 1.0), 0.75)
+	return pow(clampf(Ship.heating(ship.speed(), ship.air(), false, ship.vertical_speed() > 0.0, ship.body) * 9.0, 0.0, 1.0), 0.75)

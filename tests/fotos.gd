@@ -7,6 +7,12 @@ const Parts = preload("res://scripts/parts.gd")
 const TWO_STAGES := ["kapsel", "schirm", "messgeraet", "tank_m", "funke", "trenner", "tank_l", "merkur"]
 const LANDER := ["kapsel", "beine", "tank_m", "luna"]
 
+## Nach Woche 12 fliegt das Sternenschiff los: Spieler p überspringt es und geht weiter zur Bilanz. name legt davon ein Bild ab.
+func sail(name := "", p := 0) -> void:
+	await wait(1.2); await tap("p%d_ok" % p); await wait(1.8)
+	if name != "": await shot(name)
+	await tap("p%d_ok" % p); await wait(0.1)
+
 func run() -> void:
 	seed(5)
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
@@ -39,9 +45,10 @@ func agreed(camp) -> void:
 	for c in camp.weekly().slice(0, 4): camp.toggle(0, c["id"])
 	for p in 2: camp.agree(p)
 
-## Beide melden sich für diese Woche fertig.
+## Beide melden sich für diese Woche fertig. In der letzten Woche ist danach auch das Sternenschiff geflogen, sonst endet sie nicht.
 func week_over() -> void:
 	for p in 2: main.camp.set_ready(p, true)
+	if main.camp.last_ready(): main.camp.launch_last(0); main.camp.land(0, 150.0)
 
 func ships() -> Array: return [main.views[0].ship, main.views[1].ship]
 
@@ -82,7 +89,7 @@ func bildschirme() -> void:
 	var s = await launch(["kapsel", "tank_s", "funke"], TWO_STAGES)
 	put(s[0], 0, 0.0, 100001.0, 0.0, -40.0); put(s[1], 0, 0.0, 100001.0, 0.0, -2.0); s[1].max_alt = 23000.0
 	await wait(3.0); await shot("b7_abrechnung")
-	main.camp.week = 12; week_over(); await wait(0.1); await tap("p0_ok"); await tap("p1_ok"); await wait(1.0); await shot("b8_letzter_bericht"); await tap("p0_ok"); await wait(2.0); await shot("b9_bilanz")
+	main.camp.week = 12; week_over(); await wait(0.1); await tap("p0_ok"); await tap("p1_ok"); await wait(1.0); await shot("b8_letzter_bericht"); await tap("p0_ok"); await sail("b8_ende"); await wait(2.0); await shot("b9_bilanz")
 
 ## Alle Reiter in frühen, mittleren und späten Kampagnen, samt Randfällen. Je Bild zwei Zustände.
 func hangar() -> void:
@@ -399,7 +406,7 @@ func hoehepunkte() -> void:
 	await wait(0.5); await shot("p8_bericht")
 	await late(); main.camp.week = 12; week_over()
 	while main.state != "bericht": await process_frame
-	await wait(1.0); await shot("p8_letzter_bericht"); await tap("p1_ok"); await wait(2.0); await shot("p9_bilanz"); print("Zustand ", main.state)
+	await wait(1.0); await shot("p8_letzter_bericht"); await tap("p1_ok"); await sail("p8_ende"); await wait(2.0); await shot("p9_bilanz"); print("Zustand ", main.state)
 
 ## Eine Runde in Woche 9 mit vielen Erfolgen.
 func late() -> void:

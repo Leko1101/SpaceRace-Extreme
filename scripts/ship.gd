@@ -10,6 +10,7 @@ const Docking = preload("res://scripts/docking.gd")
 const Challenges = preload("res://scripts/challenges/index.gd")
 
 const Bodies = preload("res://scripts/bodies.gd")
+const Transfer = preload("res://scripts/transfer.gd")
 
 const ERDE := Bodies.ERDE
 const MOND := Bodies.MOND
@@ -21,8 +22,8 @@ const MOON_SOI: float = Bodies.LIST[Bodies.MOND]["soi"]
 const MOON_OMEGA: float = Bodies.LIST[Bodies.MOND]["omega"]
 const MOON_START: float = Bodies.LIST[Bodies.MOND]["start"]
 const ATMO: float = Bodies.LIST[Bodies.ERDE]["atmo"]
-## So weit kommen Schiffe heute. Ein Körper mehr in dieser Liste genügt, dann wechseln Flug und Vorhersage in seinen Bereich.
-static var REACHABLE: Array[int] = [ERDE, MOND]
+## In die Bereiche dieser Körper wechseln Flug und Vorhersage.
+static var REACHABLE: Array[int] = [ERDE, MOND, Bodies.MARS, Bodies.ASTEROID, Bodies.SONNE]
 const HEAT_RATE := 0.42             # Aufheizung je Sekunde bei 1000 m/s in dichter Luft
 const NOSE_FACTOR := 0.35           # beim Steigen schneidet die Spitze durch die Luft
 const HEAT_COOL := 0.05             # Anteil der Hitze, der je Sekunde abgestrahlt wird
@@ -30,6 +31,10 @@ const SHIELD_FACTOR := 0.3          # so viel Hitze kommt durch den Hitzeschild
 const RCS_RANGE := 5000.0            # weiter weg fressen die Bahnunterschiede das Düsengas auf
 const CHUTE_G := 3.0                # so stark bremst der Schirm beim Entfalten, wenn genug Höhe bleibt
 const SAS_NAMES: Array[String] = ["Halten", "Prograd", "Retrograd", "Senkrecht", "Ziel bremsen", "Zum Ziel", "Docken"]
+## Ein Schritt der Vorhersage in drei Teilen (Verfahren von Yoshida). Um die Sonne läge sie mit einem einzigen Teil nach einer halben
+## Runde um mehrere Kilometer daneben, das ist mehr als der Bereich des Asteroiden. Erde und Mond bleiben bei einem Teil.
+const ONE_PART: Array[float] = [1.0]
+const THREE_PARTS: Array[float] = [1.3512071919596578, -1.7024143839193153, 1.3512071919596578]
 const SKIP_SECONDS := 4.0           # so lange dauert jedes Vorspulen in echter Zeit
 
 ## Ziele auf Kreisbahnen, im Uhrzeigersinn. r = Bahnradius, start = Winkel zur Weltzeit 0, around = Nummer des Himmelskörpers,
@@ -40,6 +45,12 @@ static var TARGETS := Challenges.with_goals({
 	"station": {"name": "Raumstation", "r": 160000.0, "start": 0.4},
 	"wrack": {"name": "Wrack", "r": 220000.0, "start": -1.2},
 	"notruf": {"name": "Notruf", "r": 190000.0, "start": 2.1},      # nur bei offenem Rettungsauftrag
+	# Himmelskörper um die Sonne. Ein Projekt nimmt sie in targets auf, die Erde kommt für den Heimweg von selbst dazu.
+	# near: So weit weg beginnt der Anflug wie an einer Station, denn der Bereich des Asteroiden ist zu klein, um ihn zu treffen.
+	"mars": {"name": "Mars", "r": Bodies.LIST[Bodies.MARS]["dist"], "start": Bodies.LIST[Bodies.MARS]["start"], "around": Bodies.SONNE, "body": Bodies.MARS},
+	"asteroid": {"name": "Asteroid", "r": Bodies.LIST[Bodies.ASTEROID]["dist"], "start": Bodies.LIST[Bodies.ASTEROID]["start"], "around": Bodies.SONNE, "body": Bodies.ASTEROID, "near": 1.5e6},
+	"sonne": {"name": "Sonne", "r": Bodies.SUN_PASS, "start": 0.0, "around": Bodies.SONNE, "body": Bodies.SONNE},
+	"erde": {"name": "Erde", "r": Bodies.LIST[Bodies.ERDE]["dist"], "start": Bodies.LIST[Bodies.ERDE]["start"], "around": Bodies.SONNE, "body": Bodies.ERDE},
 })
 const WALL_SINK := 200.0             # bei 60 Schritten je Sekunde sind das 3,3 m je Schritt
 const DOCK_DIST := 2000.0
@@ -137,20 +148,40 @@ var event_list: Array = []          # [Name, Zeitpunkt]
 var closest_dist := INF
 var closest_speed := 0.0
 var closest_time := 0.0
+var nav_far := {}                   # Weg zu einem anderen Himmelskörper aus transfer.gd, solange target einer ist
 var nav_burn := false               # das Startfenster ist da, der Transfer läuft
 var dock_brake := false             # der Dockrechner bremst, bis das Tempo weg ist
 var nav_idle := 0                   # so viele Vorhersagen lang ohne Schub im laufenden Transfer
 var path_earth := PackedVector2Array()
-var path_moon := PackedVector2Array()
-var encounter: Array = []           # Mondposition beim Eintritt [x, y]
+var path_moon := PackedVector2Array()  # von der Erde aus: die Bahn nach dem Eintritt. Sonst die Bahn um den eigenen Körper
+var path_next := PackedVector2Array()  # nicht von der Erde aus: die Bahn nach dem Eintritt in den nächsten Bereich
+var path_sun := PackedVector2Array()      # hinter dem Rand des eigenen Bereichs weiter um die Sonne, nur auf dem Weg zu einem Himmelskörper
+var far_pass := []                  # engste Stelle zwischen Bahn und Zielkörper um die Sonne: [Abstand, Ort des Schiffs, Ort des Ziels, Zeitpunkt]
+var encounter: Array = []           # Ort des nächsten Körpers beim Eintritt [x, y]
 var path_impact := false
-var path_moon_pe := INF
+var path_moon_pe := INF             # tiefster Punkt über dem letzten Körper der Vorhersage, außer an der Erde
 
 
 func _init(stack: Array, lv: Dictionary) -> void:
 	levels = lv
 	segs = Parts.build_segments(stack, lv)
 	start_mass = Parts.total_mass(segs)
+
+
+## Der Flug beginnt in Ruhe neben diesem Ziel statt auf der Rampe, die Nase zeigt in Flugrichtung. Erst epoch setzen.
+func start_beside(id: String, off: float) -> void:
+	var s := target_state(id, now())
+	var way := Vector2(s[2], s[3]).normalized()
+	body = target_body(id)
+	x = s[0] + way.x * off
+	y = s[1] + way.y * off
+	vx = s[2]
+	vy = s[3]
+	ang = way.angle()
+	grounded = false
+	flags["lifted"] = true
+	max_alt = earth_altitude()
+	target = id
 
 
 ## Weltzeit in Sekunden.
@@ -197,6 +228,31 @@ static func body_at(b: int, px: float, py: float, time: float) -> int:
 	return b
 
 
+## Erde und alles, was um sie kreist.
+static func _near_earth(b: int) -> bool:
+	return Bodies.is_home(b) or Bodies.LIST[b]["parent"] == ERDE
+
+
+## Kürzt einen Zeitschritt dort, wo er zu grob wäre: im schnellen Vorbeiflug und vor der Grenze zum Bereich eines Begleiters.
+## Ein Schritt um die Sonne ist sonst viel länger als der ganze Bereich des Asteroiden. Erde und Mond behalten ihre Schritte.
+static func fine_step(b: int, px: float, py: float, ux: float, uy: float, time: float, dt: float) -> float:
+	if _near_earth(b):
+		return dt
+	dt = minf(dt, 0.05 * sqrt((px * px + py * py) / maxf(ux * ux + uy * uy, 0.000001)))
+	for k in REACHABLE:
+		if Bodies.LIST[k]["parent"] != b:
+			continue
+		var m := body_state(k, time)
+		var dx: float = px - m[0]
+		var dy: float = py - m[1]
+		var dvx: float = ux - m[2]
+		var dvy: float = uy - m[3]
+		var near: float = Bodies.LIST[k]["soi"]
+		var gap := maxf(sqrt(dx * dx + dy * dy) - near, near * 0.25)
+		dt = minf(dt, 0.5 * gap / maxf(sqrt(dvx * dvx + dvy * dvy), 0.001))
+	return dt
+
+
 ## Höchster Punkt einer Umlaufbahn, die weder dem Rand noch dem Bereich eines Begleiters zu nahe kommt.
 static func orbit_roof(b: int) -> float:
 	var out: float = Bodies.LIST[b]["soi"] - RADIUS[b]
@@ -227,10 +283,33 @@ func at_target_body() -> bool:
 	return body == target_body(target)
 
 
+## Ab dieser Entfernung beginnt der Anflug auf das Ziel. Um kleine Körper sind die Bahnen enger, dort beginnt er später.
+## Für Station, Wrack und Notruf sind es 60 km.
+func near_range() -> float:
+	return TARGETS[target]["near"] if TARGETS[target].has("near") else minf(60000.0, TARGETS[target]["r"] * 0.375)
+
+
+## Ist das Ziel ein Himmelskörper um die Sonne und das Schiff noch im Bereich eines anderen? Dann führt der Weg erst dort hinaus.
+func leaving() -> bool:
+	return TARGETS[target].has("body") and TARGETS[target]["body"] != body and Bodies.LIST[body]["parent"] == target_body(target)
+
+
+## Kommt man an diesem Ziel wie an einer Station an, mit Dockrechner und Annäherung? Bei Himmelskörpern zählt sonst ihr Bereich.
+func _meets() -> bool:
+	return target != "mond" and (not TARGETS[target].has("body") or TARGETS[target].has("near"))
+
+
+## Kann man das Ziel von hier aus anfliegen? Am Asteroiden gilt das auch noch in seinem eigenen kleinen Bereich.
+func _beside_target() -> bool:
+	return at_target_body() or TARGETS[target].get("body", -1) == body
+
+
 ## Ort und Tempo eines Ziels, vom Himmelskörper aus gesehen, um den es kreist.
 static func target_state(id: String, time: float) -> Array:
 	if id == "mond":
 		return moon_state(time)
+	if TARGETS[id].has("body"):
+		return body_state(TARGETS[id]["body"], time) if TARGETS[id]["body"] != TARGETS[id]["around"] else [0.0, 0.0, 0.0, 0.0]
 	return circle_state(target_body(id), TARGETS[id]["r"], TARGETS[id]["start"], time)
 
 
@@ -241,12 +320,19 @@ static func circle_state(around: int, r: float, start: float, time: float) -> Ar
 	return [r * cos(a), r * sin(a), -r * w * sin(a), r * w * cos(a)]
 
 
-## Ort und Tempo des Himmelskörpers which, vom Himmelskörper from aus gesehen. Beide Wege führen hinauf bis zur Sonne.
+## Ort und Tempo des Himmelskörpers which, vom Himmelskörper from aus gesehen. Beide Wege führen nur bis zum
+## ersten gemeinsamen Körper hinauf: Der Umweg über die Sonne würde an Erde und Mond Stellen hinter dem Komma kosten.
 static func body_offset(which: int, from: int, time: float) -> Array:
 	var out := [0.0, 0.0, 0.0, 0.0]
+	var above: Array[int] = [from]
+	while Bodies.LIST[above[-1]]["parent"] >= 0:
+		above.append(Bodies.LIST[above[-1]]["parent"])
+	var shared := which
+	while shared not in above:
+		shared = Bodies.LIST[shared]["parent"]
 	for way in [[which, 1.0], [from, -1.0]]:
 		var b: int = way[0]
-		while Bodies.LIST[b]["parent"] >= 0:
+		while b != shared:
 			var m := body_state(b, time)
 			for i in 4:
 				out[i] += way[1] * m[i]
@@ -380,15 +466,12 @@ func up_angle() -> float:
 
 
 func earth_altitude() -> float:
-	var b := body
-	var ex := x
-	var ey := y
-	while not Bodies.is_home(b) and Bodies.LIST[b]["parent"] >= 0:
-		var m := body_state(b, now())
-		ex += m[0]
-		ey += m[1]
-		b = Bodies.LIST[b]["parent"]
-	return sqrt(ex * ex + ey * ey) - RADIUS[b]
+	if at_home():
+		return altitude()
+	var m := body_offset(body, ERDE, now())
+	var ex: float = x + m[0]
+	var ey: float = y + m[1]
+	return sqrt(ex * ex + ey * ey) - RADIUS[ERDE]
 
 
 func air() -> float:
@@ -420,12 +503,12 @@ func has_shield() -> bool:
 
 
 ## Aufheizung je Sekunde durch die Luftreibung.
-static func heating(v: float, density: float, shield: bool, climbing := false) -> float:
-	return HEAT_RATE * sqrt(density) * pow(v / 1000.0, 5.0) * (SHIELD_FACTOR if shield else 1.0) * (NOSE_FACTOR if climbing else 1.0)
+static func heating(v: float, density: float, shield: bool, climbing := false, b := ERDE) -> float:
+	return HEAT_RATE * Bodies.LIST[b].get("heat", 1.0) * sqrt(density) * pow(v / 1000.0, 5.0) * (SHIELD_FACTOR if shield else 1.0) * (NOSE_FACTOR if climbing else 1.0)
 
 
 func _heat_up(dt: float) -> void:
-	heat = (heat + (heating(speed(), air(), has_shield(), vertical_speed() > 0.0) * dt if Bodies.has_air(body) else 0.0)) * exp(-HEAT_COOL * dt)
+	heat = (heat + (heating(speed(), air(), has_shield(), vertical_speed() > 0.0, body) * dt if Bodies.has_air(body) else 0.0)) * exp(-HEAT_COOL * dt)
 	for c in challenges.values():
 		heat += c.warmth(self) * dt
 	max_heat = maxf(max_heat, heat)
@@ -585,9 +668,9 @@ func cycle_sas() -> void:
 	if not has_computer():
 		return
 	var near := false
-	if target != "mond":
+	if _meets():
 		var rel := target_relative(target)
-		near = rel[4] < 40000.0
+		near = at_target_body() and rel[4] < (minf(40000.0, near_range()) if not TARGETS[target].has("near") else near_range())
 	if near and computer_level() >= 3:
 		var modes := [0, 1, 2, 3, 6]     # die Automatik ersetzt die beiden einzelnen Zielmodi
 		sas = modes[(modes.find(sas) + 1) % modes.size()]
@@ -607,17 +690,19 @@ func _full_accel() -> float:
 ## Wie viele m/s in Flugrichtung noch fehlen, bis die Bahn das Ziel erreicht. Negativ heißt bremsen.
 func transfer_dv() -> float:
 	var r := radius()
+	if leaving():
+		return sqrt(2.0 * (nav_far["energy"] + MU[body] / r)) - speed() if not nav_far.is_empty() else 0.0
 	return sqrt(2.0 * MU[target_body(target)] * (1.0 / r - 1.0 / (r + TARGETS[target]["r"]))) - speed()
 
 
 ## Merkt sich, dass der Transfer begonnen hat: Danach zeigt window_time schon auf das nächste Fenster.
 func _track_transfer() -> void:
-	if computer_level() < 2 or not at_target_body() or in_atmosphere():
+	if computer_level() < 2 or not (at_target_body() or leaving()) or in_atmosphere():
 		nav_burn = false
 		return
 	if nav_burn:
 		nav_idle = 0 if thrust_now > 0.0 else nav_idle + 1
-		var left := transfer_dv() * (1.0 if TARGETS[target]["r"] > radius() else -1.0)
+		var left := transfer_dv() * (1.0 if leaving() or TARGETS[target]["r"] > radius() else -1.0)
 		if left < 1.0 or nav_idle > 120:
 			nav_burn = false
 	else:
@@ -635,7 +720,7 @@ func nav_plan() -> Array:
 		var told: Array = c.plan(self)
 		if not told.is_empty():
 			return told
-	if not at_target_body() or in_atmosphere():
+	if not (at_target_body() or leaving()) or in_atmosphere():
 		return []
 	var dv := transfer_dv()
 	var way := "in Flugrichtung" if dv > 0.0 else "gegen die Flugrichtung"
@@ -645,18 +730,20 @@ func nav_plan() -> Array:
 	if w == INF:
 		return []
 	w = maxf(0.0, w - absf(dv) / maxf(_full_accel(), 0.5) * 0.5)
+	if w > 86400.0:
+		return ["Startfenster %s in %d Stunden" % [TARGETS[target]["name"], int(w / 3600.0)], "Dann %d m/s %s. Du hast noch %d m/s." % [int(absf(dv)), way, int(delta_v())], false]
 	return ["Startfenster %s in %d:%02d" % [TARGETS[target]["name"], int(w) / 60, int(w) % 60], "Dann %d m/s %s. Du hast noch %d m/s." % [int(absf(dv)), way, int(delta_v())], false]
 
 
 ## Was beim Docken gerade zu tun ist: [Phase, Sekunden bis zum Bremsen]. Leer, wenn das Ziel weit weg ist.
 ## Phasen: fertig, bremsen, warten, hin
 func dock_phase() -> Array:
-	if busy != null or computer_level() < 3 or target == "mond" or not at_target_body() or in_atmosphere():
+	if busy != null or computer_level() < 3 or not _meets() or not _beside_target() or in_atmosphere():
 		return []
 	var rel := target_relative(target)
 	var d: float = rel[4]
 	var v: float = rel[5]
-	if d > 60000.0:
+	if d > near_range():
 		dock_brake = false
 		return []
 	if d < DOCK_DIST:
@@ -684,7 +771,7 @@ func dock_phase() -> Array:
 
 ## So schnell soll es aus dieser Entfernung zum Ziel gehen.
 static func approach_speed(d: float) -> float:
-	return clampf(d / 150.0, 12.0, 45.0)
+	return clampf(d / 150.0, 12.0, maxf(45.0, d / 6000.0))      # nur zum Asteroiden sind es mehr als 60 km
 
 
 ## Ansage des Dockrechners: [Text, Zusatz, dringend] oder [].
@@ -711,12 +798,13 @@ func stop_skip() -> void:
 	skip_left = 0.0
 
 
+## Ohne Luft zählt die Nähe zum Boden, am Asteroiden entsprechend weniger als am Mond.
 func in_atmosphere() -> bool:
-	return altitude() < (Bodies.atmo(body) if Bodies.has_air(body) else 3000.0)
+	return altitude() < (Bodies.atmo(body) if Bodies.has_air(body) else minf(3000.0, RADIUS[body]))
 
 
 func can_warp() -> bool:
-	return outcome == "" and busy == null and not grounded and thrust_now <= 0.0 and not in_atmosphere()
+	return outcome == "" and busy == null and not grounded and thrust_now <= 0.0 and not in_atmosphere() and challenges.values().all(func(c) -> bool: return c.may_skip(self))
 
 
 ## Nichts mehr zu tun: Treibstoff leer oder Schirm draußen, und es geht zurück zur Erde.
@@ -750,8 +838,12 @@ func finish() -> void:
 ## Nächster sinnvoller Haltepunkt: [Name, Sekunden bis dahin] oder [].
 func next_event() -> Array:
 	var best: Array = []
+	# Ein Fenster zu Mars oder Asteroid kann Hunderte Runden weg sein, da hält das Vorspulen nicht an jedem höchsten Punkt
+	var waits := leaving() and event_list.any(func(e): return e[0].begins_with("Startfenster"))
 	for e in event_list:
 		var dt: float = e[1] - t
+		if waits and e[0] in ["Apoapsis", "Periapsis"]:
+			continue
 		if e[0] == ("Bremspunkt Mondbasis" if flags.has("at_base") else "Heimflug"):
 			continue        # nach dem Besuch der Basis geht es heim, vorher dorthin
 		if dt > 6.0 and (best.is_empty() or dt < best[1]):
@@ -780,8 +872,59 @@ func skip_to_event() -> bool:
 	return true
 
 
+## Sekunden, bis das Schiff auf seiner Bahn über den Winkel a kommt, höchstens eine Runde.
+func _time_to(a: float) -> float:
+	var mu: float = MU[body]
+	var o := orbit()
+	var semi: float = (o[0] + o[1]) * 0.5 + RADIUS[body]
+	var e: float = o[2]
+	var beat := sqrt(semi * semi * semi / mu)
+	if e < 0.0001:
+		return fposmod(up_angle() - a, TAU) * beat
+	# Richtung des tiefsten Punktes, danach zählt die Zeit seit dem letzten Mal dort
+	var h := x * vy - y * vx
+	var low := atan2(-vx * h / mu - y / radius(), vy * h / mu - x / radius())
+	var since := func(angle: float) -> float:
+		var part := 2.0 * atan2(sqrt(1.0 - e) * sin((low - angle) * 0.5), sqrt(1.0 + e) * cos((low - angle) * 0.5))
+		return fposmod(part - e * sin(part), TAU)
+	return fposmod(since.call(a) - since.call(up_angle()), TAU) * beat
+
+
+## Zeit bis zum Zündpunkt für den Weg zu einem anderen Himmelskörper um die Sonne, den Rest merkt sich nav_far.
+func _far_window() -> float:
+	if nav_burn and not nav_far.is_empty():
+		return INF
+	nav_far = {}
+	var o := orbit()
+	if o[2] > 0.15 or x * vy - y * vx > 0.0 or o[1] < Bodies.atmo(body) or in_atmosphere():
+		return INF
+	var goal: int = TARGETS[target]["body"]
+	var far: float = TARGETS[target]["r"]
+	var semi: float = (o[0] + o[1]) * 0.5 + RADIUS[body]
+	var round_time := TAU * sqrt(semi * semi * semi / MU[body])
+	var low := semi
+	var plan := Transfer.window(body, goal, far, low, now(), 0.0)
+	plan = Transfer.window(body, goal, far, low, now() + plan["climb"], round_time)
+	var wait := _time_to(plan["angle"])
+	if goal == target_body(target):
+		# Zur Sonne geht es in jeder Runde einmal. Bis dahin hat sich die Erde nur ein wenig weiter gedreht.
+		for i in 3:
+			plan = Transfer.window(body, goal, far, low, now() + wait + plan["climb"], 0.0)
+			wait = _time_to(plan["angle"])
+	else:
+		wait += maxf(roundf((plan["leave"] - plan["climb"] - now() - wait) / round_time), 0.0) * round_time
+	nav_far = plan
+	return wait
+
+
 ## Zeit bis zum Zündpunkt für einen Hohmann-Transfer zum Ziel, INF wenn nicht sinnvoll.
 func window_time() -> float:
+	if challenges.values().any(func(c) -> bool: return c.quiet(self, target)):
+		return INF
+	if leaving():
+		return _far_window()
+	if TARGETS[target].get("body", -1) == body:
+		return INF
 	if not at_target_body() or in_atmosphere():
 		return INF
 	var o := orbit()
@@ -789,8 +932,11 @@ func window_time() -> float:
 		return INF
 	var r1: float = (o[0] + o[1]) * 0.5 + RADIUS[body]
 	var r2: float = TARGETS[target]["r"]
-	if absf(r2 - r1) < 6000.0:
+	if absf(r2 - r1) < minf(6000.0, RADIUS[body] * 0.25):
 		return INF
+	var far: bool = TARGETS[target].has("body")
+	if far and minf(absf(o[0] + RADIUS[body] - r2), absf(o[1] + RADIUS[body] - r2)) < 0.03 * r2:
+		return INF                      # die Bahn führt schon dorthin
 	var n1 := sqrt(MU[body] / (r1 * r1 * r1))
 	var n2 := sqrt(MU[body] / (r2 * r2 * r2))
 	var semi := (r1 + r2) * 0.5
@@ -798,9 +944,10 @@ func window_time() -> float:
 	var s := target_state(target, now())
 	var lead: float = up_angle() - atan2(s[1], s[0])
 	var rate := n1 - n2
-	if rate > 0.0:
-		return fposmod(lead - need, TAU) / rate
-	return fposmod(need - lead, TAU) / -rate
+	var left := fposmod((lead - need) * signf(rate), TAU)
+	if far and left > TAU - 0.02:
+		left = 0.0                      # um die Sonne zählt eine Stunde nicht, sonst wäre das Fenster nach dem Vorspulen knapp vorbei
+	return left / absf(rate)
 
 
 func update(real_dt: float) -> void:
@@ -822,18 +969,19 @@ func update(real_dt: float) -> void:
 		throttle = 0.0
 		var r := radius()
 		if skip_left > 0.0:
-			total = minf(skip_left, skip_rate * real_dt)
+			var secs := _whole_rounds(skip_rate * real_dt)
+			total = fine_step(body, x, y, vx, vy, now(), minf(skip_left, secs))
 			skip_left -= total
 			if skip_left < 0.001:
 				skip_left = 0.0
 		else:
-			total = real_dt * maxf(5.0, sqrt(r * r * r / MU[body]) * TAU / 15.0)
+			total = fine_step(body, x, y, vx, vy, now(), real_dt * maxf(5.0, sqrt(r * r * r / MU[body]) * TAU / 15.0))
 	else:
 		skip_left = 0.0
 	var max_step := 1.0 / 60.0
 	if coasting:
 		var r := radius()
-		max_step = clampf(0.004 * sqrt(r * r * r / MU[body]), 0.25, 8.0)
+		max_step = clampf(0.004 * sqrt(r * r * r / MU[body]), 0.25, 40.0 if body == Bodies.SONNE and TARGETS[target].has("body") else 8.0)      # 59 Tage zum Mars sollen nicht ruckeln
 	var n := maxi(1, ceili(total / max_step - 0.001))
 	var dt := total / n
 	for i in n:
@@ -844,6 +992,22 @@ func update(real_dt: float) -> void:
 			stop_skip()
 			break
 	coasting = false
+
+
+## Auf ein Fenster zu Mars oder Asteroid wartet man oft viele Tage. Ganze Runden auf einer freien Bahn ändern nichts, deshalb
+## vergeht dabei nur die Zeit. Zurück kommen die Sekunden, die in diesem Bild noch wie immer zu rechnen sind.
+func _whole_rounds(secs: float) -> float:
+	var o := orbit()
+	if not leaving() or o[1] < Bodies.atmo(body) or o[0] > orbit_roof(body):
+		return secs
+	var semi: float = (o[0] + o[1]) * 0.5 + RADIUS[body]
+	var round_time := TAU * sqrt(semi * semi * semi / MU[body])
+	if secs < round_time / 15.0:
+		return secs
+	var gone := minf(ceilf(secs / round_time), floorf(skip_left / round_time)) * round_time
+	t += gone
+	skip_left -= gone
+	return round_time / 15.0
 
 
 ## Rechnet den Rest eines entschiedenen Fluges zügig durch.
@@ -968,7 +1132,7 @@ func _find_rcs() -> Dictionary:
 func _rcs(dt: float) -> void:
 	rcs_x = 0.0
 	rcs_y = 0.0
-	if sas < 4 or coasting or thrust_now > 0.0 or grounded or target == "mond" or in_atmosphere():
+	if sas < 4 or coasting or thrust_now > 0.0 or grounded or not _meets() or in_atmosphere():
 		return
 	var seg := _find_rcs()
 	var rel := target_relative(target)
@@ -1002,7 +1166,7 @@ func _rotate(dt: float) -> void:
 		aim = atan2(-vy + y / r * 3.0, -vx + x / r * 3.0)
 	elif sas == 3:
 		aim = up_angle()
-	elif sas >= 4 and target != "mond" and at_target_body():
+	elif sas >= 4 and _meets() and _beside_target():
 		var rel := target_relative(target)
 		var phase := dock_phase() if sas == 6 else []
 		if (sas == 4 or sas == 6 and (phase.is_empty() or phase[0] != "hin")) and rel[5] > 0.2:
@@ -1073,6 +1237,8 @@ func _change_body() -> void:
 	body = next
 	if body == MOND:
 		flags["soi"] = true
+	if not _near_earth(body) and not "erde" in targets:
+		targets.append("erde")
 	_after_body_change()
 
 
@@ -1084,6 +1250,10 @@ func _after_body_change() -> void:
 
 func _touch_down() -> void:
 	impact_speed = speed()
+	if not Bodies.LIST[body]["solid"]:
+		burned = true
+		outcome = "crash"
+		return
 	var level := ground_level()
 	# Tief unter dem Boden heißt: seitlich in eine Wand geflogen, etwa am Schacht der Lavahöhle.
 	# Wer schnell fällt, ist nach einem Schritt auch ohne Wand so tief: Das ist ein Aufschlag.
@@ -1220,7 +1390,7 @@ func _fall(b: int, px: float, py: float, ux: float, uy: float, hot: float) -> Ar
 			if chute and falling and alt < 8000.0 and v < segs[0]["chute_speed"] and pull < _chute_limit(v, alt):
 				open = minf(1.0, open + dt / 3.0)
 			var cda: float = (1.6 if falling else 0.4) + 400.0 * segs[0]["chute_size"] * open * open
-			hot = (hot + heating(v, thick, shield, not falling) * dt) * exp(-HEAT_COOL * dt)
+			hot = (hot + heating(v, thick, shield, not falling, b) * dt) * exp(-HEAT_COOL * dt)
 			peak = maxf(peak, hot)
 			var f := 1.0 / (1.0 + 0.6 * thick * cda / mass * v * dt)
 			pull = v * (1.0 - f) / dt / 9.81
@@ -1231,10 +1401,18 @@ func _fall(b: int, px: float, py: float, ux: float, uy: float, hot: float) -> Ar
 	return [wrapf(PI / 2.0 - atan2(py, px), -PI, PI) * RADIUS[b], peak]
 
 
+## Der Bereich um einen Himmelskörper, wie er in den Ereignissen heißt.
+static func _area(b: int) -> String:
+	return Bodies.LIST[b]["name"] + "bereich"
+
+
 ## Rechnet die antriebslose Bahn voraus, inklusive Eintritt in den Mondbereich.
 func predict() -> void:
 	path_earth = PackedVector2Array()
 	path_moon = PackedVector2Array()
+	path_next = PackedVector2Array()
+	path_sun = PackedVector2Array()
+	far_pass = []
 	encounter = []
 	path_impact = false
 	path_moon_pe = INF
@@ -1255,9 +1433,9 @@ func predict() -> void:
 		if w < INF:
 			var half := absf(transfer_dv()) / maxf(_full_accel(), 0.5) * 0.5 if computer_level() >= 2 else 0.0
 			event_list.append(["Startfenster " + TARGETS[target]["name"], t + w - half - 4.0])
-	var track := target_body(target) if target != "mond" else -1      # nur im Bereich dieses Himmelskörpers zählt die Annäherung
+	var track := target_body(target) if _meets() else -1      # nur im Bereich dieses Himmelskörpers zählt die Annäherung
 	var was_high := not in_atmosphere()
-	var landing_marked := not at_home() and altitude() < 15000.0
+	var landing_marked := not at_home() and altitude() < _landing_height(body)
 	var b := body
 	var px := x
 	var py := y
@@ -1267,23 +1445,23 @@ func predict() -> void:
 	var turned := 0.0
 	var climb_before := x * vx + y * vy
 	var last := atan2(py, px)
-	if not Bodies.is_home(b):
-		path_moon.append(Vector2(px, py))
-	else:
-		path_earth.append(Vector2(px, py))
-	for i in 700:
+	_mark_path(px, py)
+	var beyond := false                 # nach dem Verlassen des eigenen Bereichs zählen nur noch die Ereignisse, keine Bahn für die Karte
+	for i in 700 if not leaving() else 1400:
 		var mu: float = MU[b]
 		var r := sqrt(px * px + py * py)
-		var dt := 0.03 * sqrt(r * r * r / mu)
-		var g := -mu / (r * r * r)
-		ux += g * px * dt * 0.5
-		uy += g * py * dt * 0.5
-		px += ux * dt
-		py += uy * dt
-		r = sqrt(px * px + py * py)
-		g = -mu / (r * r * r)
-		ux += g * px * dt * 0.5
-		uy += g * py * dt * 0.5
+		var dt := fine_step(b, px, py, ux, uy, epoch + time, 0.03 * sqrt(r * r * r / mu))
+		for part in ONE_PART if _near_earth(b) else THREE_PARTS:
+			var h: float = dt * part
+			var g := -mu / (r * r * r)
+			ux += g * px * h * 0.5
+			uy += g * py * h * 0.5
+			px += ux * h
+			py += uy * h
+			r = sqrt(px * px + py * py)
+			g = -mu / (r * r * r)
+			ux += g * px * h * 0.5
+			uy += g * py * h * 0.5
 		time += dt
 		var climb_now := px * ux + py * uy
 		if i > 0 and climb_before > 0.0 and climb_now <= 0.0:
@@ -1291,30 +1469,50 @@ func predict() -> void:
 		elif i > 0 and climb_before < 0.0 and climb_now >= 0.0:
 			event_list.append(["Periapsis", time - dt * climb_now / maxf(climb_now - climb_before, 0.001)])
 		climb_before = climb_now
-		if Bodies.is_home(b):
-			var high := r > RADIUS[b] + ATMO
+		if Bodies.has_air(b):
+			var high := r > RADIUS[b] + Bodies.atmo(b)
 			if was_high and not high:
 				event_list.append(["Atmosphäre", time - dt])
 				if heat_forecast == 0.0:
 					heat_forecast = _fall(b, px, py, ux, uy, 0.0)[1]
 			was_high = high
-		elif not landing_marked and r < RADIUS[b] + 15000.0:
+		elif not landing_marked and r < RADIUS[b] + _landing_height(b):
 			landing_marked = true
 			event_list.append(["Landeanflug", time])
 		if b == track:
 			_track_target(px, py, ux, uy, time, dt)
+		if not beyond:
+			_mark_path(px, py)
+		elif encounter.is_empty():
+			path_sun.append(Vector2(px, py))
+		if b == Bodies.SONNE and encounter.is_empty():
+			_track_body(px, py, epoch + time)
+		if leaving() and b == body and r > Bodies.soi(b) * Transfer.EDGE:
+			if not encounter.is_empty():
+				# Heimgekommen und wieder hinaus: So weit rechnet die Vorhersage nicht.
+				_add_closest()
+				return
+			event_list.append([_area(b) + " verlassen", time + 2.0])
+			beyond = true
+			var off := body_state(b, epoch + time)
+			px += off[0]
+			py += off[1]
+			ux += off[2]
+			uy += off[3]
+			b = Bodies.LIST[b]["parent"]
+			turned = 0.0
+			last = atan2(py, px)
+			climb_before = px * ux + py * uy
+			continue
 		if not Bodies.is_home(b):
-			path_moon.append(Vector2(px, py))
 			path_moon_pe = minf(path_moon_pe, r - RADIUS[b])
 			if r > Bodies.soi(b) * 1.01:
-				event_list.append([Bodies.LIST[b]["name"] + "bereich verlassen", time + 2.0])
+				event_list.append([_area(b) + " verlassen", time + 2.0])
 				_add_closest()
 				return
-		else:
-			path_earth.append(Vector2(px, py))
-			if r > MOON_DIST * 2.5:
-				_add_closest()
-				return
+		elif r > MOON_DIST * 2.5 and climb_now > 0.0 and not leaving():
+			_add_closest()
+			return
 		if r < RADIUS[b]:
 			# zwischen den beiden letzten Schritten genau treffen
 			var back := clampf((RADIUS[b] - r) / maxf(-climb_now / r * dt, 0.001), 0.0, 1.0)
@@ -1326,14 +1524,18 @@ func predict() -> void:
 		var a := atan2(py, px)
 		turned += absf(angle_difference(last, a))
 		last = a
-		if turned > TAU:
+		if turned > (TAU if not beyond or target != "sonne" else 2.2 * TAU):      # von der Sonne kommt man erst nach zwei Runden heim
 			_add_closest()
 			return
 		var next := body_at(b, px, py, epoch + time)
 		if next != b and Bodies.LIST[next]["parent"] == b:
+			if not encounter.is_empty():
+				# Einen zweiten Wechsel rechnet die Vorhersage nicht voraus.
+				_add_closest()
+				return
 			var m := body_state(next, epoch + time)
 			encounter = [m[0], m[1]]
-			event_list.append([Bodies.LIST[next]["name"] + "bereich", time + 2.0])
+			event_list.append([_area(next), time + 2.0])
 			b = next
 			px -= m[0]
 			py -= m[1]
@@ -1342,8 +1544,26 @@ func predict() -> void:
 			turned = 0.0
 			last = atan2(py, px)
 			climb_before = px * ux + py * uy
-			path_moon.append(Vector2(px, py))
+			was_high = true
+			path_moon_pe = INF
+			if not beyond:
+				_mark_path(px, py)
 	_add_closest()
+
+
+## Ein Punkt der Vorhersage. Jede Bahn enthält nur Orte, die vom selben Himmelskörper aus gemessen sind.
+func _mark_path(px: float, py: float) -> void:
+	if encounter.is_empty() and at_home():
+		path_earth.append(Vector2(px, py))
+	elif encounter.is_empty() or at_home():
+		path_moon.append(Vector2(px, py))
+	else:
+		path_next.append(Vector2(px, py))
+
+
+## Ab dieser Höhe über einem Körper ohne Luft kündigt die Vorhersage die Landung an.
+static func _landing_height(b: int) -> float:
+	return minf(15000.0, RADIUS[b] * 5.0) if Bodies.LIST[b]["solid"] else -INF
 
 
 ## Merkt sich die engste Annäherung an das Ziel, linear zwischen zwei Schritten verfeinert.
@@ -1364,8 +1584,19 @@ func _track_target(px: float, py: float, ux: float, uy: float, time: float, dt: 
 		closest_time = time - back
 
 
+## Wie nah die Bahn dem Himmelskörper kommt, der das Ziel ist. Für die Karte genügt der nächste Rechenschritt.
+func _track_body(px: float, py: float, when: float) -> void:
+	var goal: int = TARGETS[target].get("body", Bodies.SONNE)
+	if goal == Bodies.SONNE:
+		return
+	var there := body_state(goal, when)
+	var d := Vector2(px - there[0], py - there[1]).length()
+	if far_pass.is_empty() or d < far_pass[0]:
+		far_pass = [d, Vector2(px, py), Vector2(there[0], there[1]), when]
+
+
 func _add_closest() -> void:
-	if closest_dist > 60000.0:
+	if closest_dist > near_range():
 		return
 	var out := Parts.engine_output(bottom(), levels, 0.0)
 	var accel: float = maxf(out[0] / Parts.total_mass(segs), 1.0)

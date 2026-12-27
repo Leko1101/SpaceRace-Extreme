@@ -5,6 +5,7 @@ extends RefCounted
 const PARTS := {
 	"kapsel": {"name": "Kapsel", "kind": "capsule", "mass": 0.8, "h": 1.6, "w": 1.2},
 	"kapsel_l": {"name": "Große Kapsel", "kind": "capsule", "mass": 1.6, "h": 2.2, "w": 1.7, "seats": 2},
+	"kapsel_xl": {"name": "Reisekapsel", "kind": "capsule", "base": "kapsel_l", "mass": 2.4, "h": 2.2, "w": 1.7, "seats": 5, "luck": 0.2},   # sieht aus wie die Große Kapsel und zählt überall als solche
 	"sonde": {"name": "Sonde", "kind": "capsule", "mass": 0.3, "h": 0.8, "w": 1.0},
 	"tank_s": {"name": "Tank S", "kind": "tank", "mass": 0.07, "fuel": 0.5, "h": 1.0, "w": 1.2},
 	"tank_m": {"name": "Tank M", "kind": "tank", "mass": 0.18, "fuel": 1.5, "h": 2.6, "w": 1.2},
@@ -16,6 +17,7 @@ const PARTS := {
 	"merkur": {"name": "Triebwerk Merkur", "kind": "engine", "mass": 0.8, "thrust": 120.0, "ve": 1700.0, "atm_loss": 0.1, "h": 1.3, "w": 1.1},
 	"luna": {"name": "Triebwerk Luna (Vakuum)", "kind": "engine", "mass": 0.3, "thrust": 30.0, "ve": 2300.0, "atm_loss": 0.6, "h": 1.1, "w": 1.0},
 	"titan": {"name": "Triebwerk Titan", "kind": "engine", "mass": 2.0, "thrust": 350.0, "ve": 1800.0, "atm_loss": 0.1, "h": 1.8, "w": 1.6},
+	"testtriebwerk": {"name": "Triebwerk Nova", "kind": "engine", "mass": 1.2, "thrust": 45.0, "ve": 3000.0, "atm_loss": 0.8, "h": 1.6, "w": 1.3},   # gibt es nur aus der Versuchswerft, siehe projects/shipyard.gd
 	"trenner": {"name": "Stufentrenner", "kind": "decoupler", "mass": 0.05, "h": 0.3, "w": 1.3},
 	"booster": {"name": "Booster-Paar", "kind": "booster", "mass": 0.4, "fuel": 2.0, "thrust": 120.0, "ve": 1200.0, "h": 0.0, "w": 0.6},
 	"beine": {"name": "Landebeine", "kind": "legs", "mass": 0.15, "h": 0.0, "w": 0.0},
@@ -32,6 +34,7 @@ const PARTS := {
 const INFO := {
 	"kapsel": "Mit Besatzung: nötig für Rückkehraufträge, Touristen und die Mondlandung.",
 	"kapsel_l": "Zwei freie Plätze: nötig für Rettungen, Touristen zahlen 50 % mehr.",
+	"kapsel_xl": "Wie die Große Kapsel, aber mit fünf Plätzen und 20 % mehr Geld aus jedem Auftrag.",
 	"hitzeschild": "Lässt nur 30 % der Hitze durch. Nötig für die Rückkehr vom Mond, gut bei schweren Rückflügen.",
 	"greifarm": "Holt Bergungsgut vom Wrack (120 km). Heil zur Erde bringen, gern auch mit einer Sonde.",
 	"sonde": "Leicht, aber unbemannt: keine Rückkehraufträge, keine Touristen, keine große Mondlandung.",
@@ -46,33 +49,38 @@ const INFO := {
 	"merkur": "Kräftig: gut für die erste Stufe.",
 	"luna": "Sparsam im Vakuum, schwach in der Luft: für Oberstufen.",
 	"titan": "Enormer Schub für schwere Raketen.",
+	"testtriebwerk": "Sehr sparsam im Vakuum, aber schwer: lohnt sich erst mit großem Tank und viel Last.",
 	"trenner": "Alles darunter wird abgeworfen, wenn du die Stufe trennst.",
 	"booster": "Seitliche Starthilfe für 20 s, fällt leer ab.",
 	"beine": "Landung bis 12 m/s statt 6 m/s. Gehört an die oberste Stufe.",
 	"schirm": "Bremst dich in der Erdatmosphäre. Öffnet unter 250 m/s.",
 	"messgeraet": "Misst unterwegs automatisch: bringt Wissen und erfüllt Messaufträge.",
 	"satellit": "Im stabilen Orbit aussetzen: bringt jede Woche Geld. Drei auf ähnlicher Höhe bilden ein Netz.",
-	"fracht": "Zur Raumstation bringen (unter 2 km und 15 m/s). Jede Lieferung macht euer nächstes Modul halb so teuer.",
+	"fracht": "Zur Station (bis 2 km, höchstens 15 m/s): Euer nächstes Modul kostet dann nur die Hälfte.",
 	"modul": "Bringt es zur Station: unter 2 km und 15 m/s heran, dann von Hand an seinen Platz andocken.",
 }
 ## Andere Texte, sobald es die Mondbasis gibt.
 const MOON_INFO := {
-	"fracht": "Zur Raumstation bringen (unter 2 km und 15 m/s). Jede Lieferung bringt 2 Bauteile, daraus entstehen Module ohne Flug.",
-	"modul": "Zur Station: unter 2 km und 15 m/s heran, dann von Hand andocken. Zur Mondbasis: nah am Landeplatz aufsetzen.",
+	"fracht": "Zur Station (bis 2 km, höchstens 15 m/s): 2 Bauteile, daraus entstehen Module ohne Flug.",
+	"modul": "Station: bis 2 km, höchstens 15 m/s, dann von Hand andocken. Mond: nah am Landeplatz aufsetzen.",
 }
 
 const PALETTE := [
 	["Tanks", ["tank_s", "tank_m", "tank_l", "tank_xl", "seitentank"]],
-	["Triebwerke und Düsen", ["funke", "wespe", "merkur", "luna", "titan", "duesen"]],
+	["Triebwerke und Düsen", ["funke", "wespe", "merkur", "luna", "titan", "testtriebwerk", "duesen"]],
 	["Aufbau", ["trenner", "booster", "beine", "schirm", "hitzeschild", "greifarm"]],
-	["Kopf und Nutzlast", ["kapsel", "kapsel_l", "sonde", "messgeraet", "satellit", "fracht"]],
+	["Kopf und Nutzlast", ["kapsel", "kapsel_l", "sonde", "messgeraet", "satellit", "fracht", "kapsel_xl"]],
 ]
 
 const START_PARTS := ["kapsel", "tank_s", "funke", "messgeraet"]
+const CLOSER := 1.4                 # mehrere Triebwerke rücken um so viel enger zusammen
+const OVERHANG := 0.4               # so viele Meter dürfen sie zusammen breiter sein als der Tank darüber
 const PAD_LIMIT: Array[float] = [2.0, 5.0, 12.0, 30.0]
 
 ## Forschung: "part" schaltet ein Teil frei, sonst ist es ein Upgrade.
 ## costs: je Stufe [Geld, Wissen].
+## branch: gehört zum Zweig dieser Richtung und bleibt gesperrt, bis ein Projekt der Richtung beginnt. after: braucht zuerst diese Forschung.
+## Zweige stehen immer am Ende und ohne "part", sonst verschenkt ein fertiges Projekt sie als günstigste Teileforschung.
 const RESEARCH := [
 	{"id": "schirm", "name": "Fallschirm", "part": true, "costs": [[80, 0]], "desc": "Für Rückkehraufträge: sanft zurück zur Erde."},
 	{"id": "rampe", "name": "Startrampe", "costs": [[150, 0], [2000, 25], [8000, 70]], "desc": "Erlaubt schwerere Raketen: 5 t, 12 t, 30 t."},
@@ -99,7 +107,19 @@ const RESEARCH := [
 	{"id": "luna", "name": "Triebwerk Luna", "part": true, "costs": [[8500, 120]], "desc": "Sehr sparsam im Vakuum, schwach in der Luft."},
 	{"id": "tank_xl", "name": "Tank XL", "part": true, "costs": [[5000, 60]], "desc": "10 t Treibstoff für schwere Raketen."},
 	{"id": "titan", "name": "Triebwerk Titan", "part": true, "costs": [[8500, 80]], "desc": "350 kN für richtig große Raketen."},
+	{"id": "prototyp", "branch": "forschung", "name": "Prototypen", "costs": [[1200, 40]], "desc": "Jede Rakete darf ein Teil tragen, das ihr noch nicht erforscht habt. Nur Landebeine und Luna nicht."},
+	{"id": "eigenbau", "branch": "forschung", "name": "Eigenbau", "costs": [[900, 30]], "desc": "Teile kosten im Labor 30 % weniger Geld, aber 50 % mehr Wissen."},
+	{"id": "serienbau", "branch": "industrie", "name": "Serienbau", "costs": [[1000, 25]], "desc": "Jedes Modul, das ihr selbst abliefert, bringt dort 1 Bauteil zurück. Aus Bauteilen entstehen Module ohne Flug."},
+	{"id": "container", "branch": "industrie", "name": "Container", "costs": [[1400, 30]], "desc": "Jede Fracht zur Station bringt 4 statt 2 Bauteile, zum Bauen oder Verkaufen."},
+	{"id": "bordschule", "branch": "menschen", "name": "Bordschule", "costs": [[900, 25]], "desc": "Wer an der Station andockt, bringt allen in den Modulen so viel bei wie eine ganze Arbeitswoche."},
+	{"id": "kapsel_xl", "branch": "menschen", "after": "kapsel_l", "name": "Reisekapsel", "costs": [[2200, 40]], "desc": "Fünf Plätze für zahlende Gäste: 20 % mehr Geld aus jedem Auftrag. Wiegt 2,4 t, dreimal so viel wie die Kapsel."},
 ]
+## Diese Teile gibt es nie als Prototyp, sonst wäre der Mond zu früh erreicht.
+const NO_PROTOTYPE := ["beine", "luna"]
+const OWN_MONEY := 0.7              # so viel kosten Teile mit Eigenbau
+const OWN_SCIENCE := 1.5
+const SERIES := 1                   # so viele Bauteile bringt ein abgeliefertes Modul mit Serienbau zurück
+const CONTAINER := 2                # so viele Bauteile mehr stecken mit Container in einer Fracht
 
 ## Erste Male: bekommt das Team einmal, egal wer fliegt.
 const MILESTONES := [
@@ -140,6 +160,19 @@ static func part(id: String) -> Dictionary:
 ## Grundtyp, bei Spezialteilen also das Teil, auf dem sie beruhen.
 static func base_of(id: String) -> String:
 	return part(id).get("base", id)
+
+
+## Der Eintrag einer Forschung, {} wenn es sie nicht gibt.
+static func research(id: String) -> Dictionary:
+	for r in RESEARCH:
+		if r["id"] == id:
+			return r
+	return {}
+
+
+## Darf dieses Teil unerforscht als Prototyp mitfliegen? Teile aus den Zweigen der Richtungen nie.
+static func is_prototype(id: String) -> bool:
+	return research(id).get("part", false) and not id in NO_PROTOTYPE
 
 
 static func new_segment() -> Dictionary:
@@ -215,6 +248,43 @@ static func build_segments(stack: Array, levels: Dictionary) -> Array:
 				cur["dry"] += p["mass"]
 	segs.append(cur)
 	return segs
+
+
+## Breite des dicksten Tanks einer Stufe, ohne Tank so breit wie die Kapsel.
+static func tank_width(seg: Dictionary) -> float:
+	return seg["tanks"].reduce(func(w: float, id: String) -> float: return maxf(w, part(id)["w"]), 1.2)
+
+
+## So breit stehen diese Triebwerke nebeneinander. Mehrere rücken enger zusammen, als sie allein breit sind.
+static func engines_width(engines: Array) -> float:
+	return engines.reduce(func(w: float, id: String) -> float: return w + part(id)["w"], 0.0) / (1.0 if engines.size() < 2 else CLOSER)
+
+
+## So viele von den Triebwerken dieser Stufe passen höchstens unter ihren Tank, die schmalsten zuerst gezählt. Eines passt immer.
+static func engines_fit(seg: Dictionary) -> int:
+	var list: Array = seg["engines"].duplicate()
+	list.sort_custom(func(a: String, b: String) -> bool: return part(a)["w"] < part(b)["w"])
+	while list.size() > 1 and engines_width(list) > tank_width(seg) + OVERHANG + 0.0001:
+		list.pop_back()
+	return list.size()
+
+
+## Stehen mehr Triebwerke unter der Stufe, als nebeneinander passen?
+static func crowded(seg: Dictionary) -> bool:
+	return engines_fit(seg) < seg["engines"].size()
+
+
+## Wo jedes Triebwerk hängt: [Mitte, Breite]. Sind es zu viele, werden sie schmaler gezeichnet, damit die Rakete in ihrem Bild bleibt.
+static func engine_spots(seg: Dictionary) -> Array:
+	var all := engines_width(seg["engines"])
+	var k := (1.0 if seg["engines"].size() < 2 else 1.0 / CLOSER) * (minf(1.0, (tank_width(seg) + OVERHANG) / all) if crowded(seg) else 1.0)
+	var x := -0.5 * seg["engines"].reduce(func(w: float, id: String) -> float: return w + part(id)["w"] * k, 0.0) as float
+	var out: Array = []
+	for id in seg["engines"]:
+		var w: float = part(id)["w"] * k
+		out.append([x + w * 0.5, w])
+		x += w
+	return out
 
 
 static func seg_mass(seg: Dictionary) -> float:

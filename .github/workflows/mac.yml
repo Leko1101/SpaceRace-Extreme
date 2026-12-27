@@ -1,0 +1,141 @@
+name: Mac
+
+# Baut das Spiel als Mac-Programm und startet es einmal auf einem Mac mit Apple-Chip und einem mit Intel.
+# Bei einem Tag koop-vX.Y.Z entsteht daraus eine Veröffentlichung, bei Pull Requests nur ein Anhang am Lauf.
+on:
+  push:
+    tags: ["koop-v*"]
+  pull_request:
+    branches: [koop]
+    paths: [export_presets.cfg, project.godot, tools/mac/**, .github/workflows/mac.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+# Mit "bash" statt der Voreinstellung gilt pipefail: Ein Absturz vor "| tee" bricht den Lauf ab.
+defaults:
+  run:
+    shell: bash
+
+env:
+  GODOT: 4.7.2-stable
+  GODOT_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+  VORLAGEN_SHA512: ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
+
+jobs:
+  # Unter Linux, denn dort ist immer sofort ein Rechner frei. Godot kann von dort für den Mac bauen und signieren.
+  bauen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        id: godot
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}      # derselbe wie in tests.yml
+      - name: Godot laden
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip"
+          echo "$GODOT_SHA512  godot.zip" | sha512sum -c
+          unzip -q godot.zip -d ~/godot
+          mv ~/godot/Godot_v* ~/godot/godot
+          rm godot.zip
+      - uses: actions/cache@v6
+        id: vorlagen
+        with:
+          path: ~/.local/share/godot/export_templates
+          key: vorlagen-mac-${{ env.GODOT }}
+      - name: Vorlagen laden
+        if: steps.vorlagen.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o vorlagen.tpz "https://github.com/godotengine/godot-builds/releases/download/$GODOT/Godot_v${GODOT}_export_templates.tpz"
+          echo "$VORLAGEN_SHA512  vorlagen.tpz" | sha512sum -c
+          mkdir -p ~/.local/share/godot/export_templates
+          unzip -qj vorlagen.tpz templates/macos.zip templates/version.txt -d ~/.local/share/godot/export_templates/${GODOT/-/.}
+          rm vorlagen.tpz
+      - name: Programm bauen
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            sed -i -E "s|^(application/(short_)?version=).*|\1\"${GITHUB_REF_NAME#koop-v}\"|" export_presets.cfg
+          fi
+          ~/godot/godot --headless --path . --import
+          mkdir bau
+          ~/godot/godot --headless --path . --export-release Mac "$PWD/bau/SpaceRace-Koop.zip"
+          unzip -l bau/SpaceRace-Koop.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SpaceRace-Koop
+          path: bau/SpaceRace-Koop.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  starten:
+    needs: bauen
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: SpaceRace-Koop
+      # Erst ohne Fenster, dann mit. Das Bild nimmt das Spiel selbst auf (--write-movie): Ein Bildschirmfoto zeigt auf
+      # diesen Rechnern nicht sicher das Spiel. Ein schwarzes oder leeres Fenster hat nur wenige Farben, das Titelbild Tausende.
+      - name: Programm starten
+        run: |
+          ditto -xk SpaceRace-Koop.zip programm
+          codesign --verify --deep --strict --verbose=2 programm/*.app
+          programm=$(ls -d "$PWD"/programm/*.app/Contents/MacOS/*)
+          "$programm" --headless --quit-after 300 2>&1 | tee start.txt
+          mkdir bilder
+          "$programm" --audio-driver Dummy --write-movie "$PWD/bilder/b.png" --fixed-fps 10 --quit-after 60 2>&1 | tee -a start.txt
+          if grep -E "SCRIPT ERROR|Parse Error|Failed loading" start.txt; then exit 1; fi
+          cp "$(ls bilder/*.png | tail -1)" start.png
+          sips -g pixelWidth -g pixelHeight start.png
+          sips -s format bmp start.png --out start.bmp > /dev/null
+          python3 - <<'ENDE'
+          import struct
+          d = open("start.bmp", "rb").read()
+          ab, breite, tiefe = struct.unpack_from("<I", d, 10)[0], struct.unpack_from("<i", d, 18)[0], struct.unpack_from("<H", d, 28)[0] // 8
+          zeile = (abs(breite) * tiefe + 3) // 4 * 4
+          farben = {d[z + x:z + x + 3] for z in range(ab, len(d) - zeile + 1, zeile) for x in range(0, abs(breite) * tiefe, tiefe)}
+          print(len(farben), "Farben im Titelbild")
+          assert len(farben) > 1000
+          ENDE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Startbild ${{ matrix.mac }}
+          path: start.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+  veroeffentlichen:
+    if: github.ref_type == 'tag'
+    needs: [bauen, starten]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: SpaceRace-Koop
+      # Wer den Tag auf der Seite "Releases" anlegt, hat die Veröffentlichung schon. Dann kommt nur das Programm dazu.
+      - run: |
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --title "SpaceRace Koop ${GITHUB_REF_NAME#koop-v}" \
+              --notes-file docs/spielhilfe/mac.md --verify-tag --latest=false
+          fi
+          gh release upload "$GITHUB_REF_NAME" SpaceRace-Koop.zip --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

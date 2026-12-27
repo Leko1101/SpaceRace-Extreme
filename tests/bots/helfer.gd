@@ -126,14 +126,15 @@ func built(list: Array, project := "") -> Station:
 	return st
 
 ## Lenkt ein Schiff beim Andocken nur mit den drei Eingaben, die auch Spieler haben. Gibt true zurück, wenn es noch läuft.
-func pilot_dock(s) -> bool:
+## In wide Metern Abstand fliegt es außen herum.
+func pilot_dock(s, wide := 45.0) -> bool:
 	var d: Docking = s.docking
 	if d == null or s.outcome != "": return false
 	var r := d.reading(); var out := d.normal.rotated(d.turn); var here := Vector2(d.x, d.y)
 	var half := d.length * 0.5; var goal := d.port_now() + out * (half + 0.3); var lined: bool = absf(r["off"]) < 0.7 and absf(r["tilt"]) < 6.0
 	if not lined: goal = d.port_now() + out * (half + 9.0)
 	var round_it := angle_difference(here.angle(), goal.angle())
-	if absf(round_it) > 0.6: goal = Vector2.from_angle(here.angle() + signf(round_it) * 0.5) * 45.0
+	if absf(round_it) > 0.6: goal = Vector2.from_angle(here.angle() + signf(round_it) * 0.5) * wide
 	var gap := goal - here; var limit := 0.7 if lined else clampf(gap.length() * 0.12, 0.5, 4.0)
 	var frame_move := Vector2(-d.spin * here.y, d.spin * here.x)
 	var want := gap.limit_length(1.0) * minf(limit, gap.length() * 0.35) + frame_move; var push := want - Vector2(d.vx, d.vy)
@@ -143,14 +144,14 @@ func pilot_dock(s) -> bool:
 	return true
 
 ## Fliegt ein Schiff vom Boden an die Station heran, bis der Anflug von Hand beginnt.
-func dock_flight(s) -> void:
-	s.target = "station"; orbit(s, 27000.0, 13000.0); skip(s, "Startfenster")
-	while s.delta_v() > 0 and s.orbit()[0] <= Ship.TARGETS["station"]["r"] - 92000.0:
-		if s.orbit()[0] > Ship.TARGETS["station"]["r"] - 100500.0 and pred(s) < 1500.0: break
+func dock_flight(s, id := "station") -> void:
+	s.target = id; orbit(s, 27000.0, 13000.0); skip(s, "Startfenster")
+	while s.delta_v() > 0 and s.orbit()[0] <= Ship.TARGETS[id]["r"] - 92000.0:
+		if s.orbit()[0] > Ship.TARGETS[id]["r"] - 100500.0 and pred(s) < 1500.0: break
 		burn(s, atan2(s.vy, s.vx))
 	off(s); skip(s, "Ann"); s.sas = 4; var g := 0
 	while s.docking == null and g < 60 * 400 and s.outcome == "":
-		g += 1; var r = s.target_relative("station"); var closing: float = (r[0] * r[2] + r[1] * r[3]) / r[4]
+		g += 1; var r = s.target_relative(id); var closing: float = (r[0] * r[2] + r[1] * r[3]) / r[4]
 		if r[4] > 2500.0 and closing < 10.0: s.sas = 5; s.throttle = 0.3
 		elif r[4] < 6000.0 or closing <= 0: s.sas = 4; s.throttle = 1.0 if r[5] > 12.0 and r[4] < 200.0 + r[5] * r[5] / 4.0 + 1800.0 else 0.0
 		else: s.throttle = 0.0
@@ -181,6 +182,22 @@ func moon_orbit(s, high := 12000.0, a := 0.0, way := -1.0) -> void:
 	s.next_stage(); s.throttle = 0.0; s.grounded = false; s.body = 1; s.max_alt = 1.2e6
 	var r := 25000.0 + high; var v := sqrt(Ship.MU[1] / r)
 	s.x = r * cos(a); s.y = r * sin(a); s.vx = -sin(a) * v * way; s.vy = cos(a) * v * way
+
+## Von der Rampe in eine niedrige Bahn um den Mond. rest ist die Zahl der Stufen, die für die Landung übrig bleiben.
+func to_moon(s, rest: int) -> bool:
+	if not orbit(s) or skip(s, "Startfenster") == "": return false
+	while s.orbit()[0] < Ship.MOON_DIST - 120000.0 and s.delta_v() > 0.0: burn(s, atan2(s.vy, s.vx))
+	off(s); skip(s, "Mondbereich")
+	if s.body != 1: return false
+	var side := signf(s.x * s.vy - s.y * s.vx) * PI / 2.0
+	while s.orbit()[1] < 10000.0 and s.delta_v() > 0.0: burn(s, atan2(s.y, s.x) + side)
+	off(s); s.coasting = true
+	while s.vertical_speed() < 0.0 and s.outcome == "": s._step(0.25)
+	s.coasting = false
+	while (s.orbit()[0] > 16000.0 or s.orbit()[0] < 0.0) and s.delta_v() > 0.0: burn(s, atan2(-s.vy, -s.vx))
+	off(s)
+	while s.segs.size() > rest: s.next_stage(); s.throttle = 0.0
+	return s.outcome == ""
 
 ## Landet von Hand wie ein geübter Mensch: bremst am angesagten Punkt, fängt das Tempo ab und schwebt zum Platz.
 func fly_down(s) -> bool:

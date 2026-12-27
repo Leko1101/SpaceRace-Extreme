@@ -6,6 +6,7 @@ const Arm = preload("res://scripts/challenges/arm.gd")
 const Ship = preload("res://scripts/ship.gd")
 const Station = preload("res://scripts/projects/station.gd")
 const W = preload("res://scripts/widgets.gd")
+const UNTEN := ["trenner", "tank_l", "titan"]
 
 ## Nimmt entgegen, was der Bot der helfenden Person sagen würde. Gedrückt wird es dann mit echten Tasten.
 class Nirgends:
@@ -14,7 +15,12 @@ class Nirgends:
 var bot = Bot.new()
 var pressed := [{}, {}]
 
+## Gemalt wird nur für die Bilder. Das spart ohne Grafikkarte fast die ganze Zeit und geht, weil mit "takt" jedes Bild gleich viel Spielzeit ist.
+func shot(name: String) -> void:
+	RenderingServer.render_loop_enabled = true; await frames(2); await super.shot(name); RenderingServer.render_loop_enabled = false
+
 func test() -> void:
+	RenderingServer.render_loop_enabled = false
 	# Dass ein Modul groß ist, steht am Ende seiner Beschreibung. Auf der Karte im Bauplatz ist nur Platz für zwei Zeilen
 	for t in Station.TYPES: check(W.para_lines(Station.TYPES[t]["desc"], main.views[0].hangar.size.x - 24.0 - 110.0) <= 2, "Beschreibung zu lang: %s" % t)
 	await together(0, "tasten"); await together(1, "tasten")
@@ -41,8 +47,9 @@ func start(p: int, uid: String):
 	main._close_menu(); main.joint.reset(); main.camp = bot.with_station()
 	for v in main.views: v.camp = main.camp; v.reset(); v.messages.list.clear()
 	main._start(); await frames(12); var a = main.views[p]
-	a.prog.stack = ["kapsel", "schirm", uid, "tank_m", "luna"]; var problem: String = main.camp.launch_problem(p); check(problem == "", "Start: %s" % problem); a.launch(); await frames(4)
-	var s = a.ship; s.target = "station"; var o: Array = Ship.target_state("station", s.now())
+	a.prog.stack = ["kapsel", "schirm", uid, "tank_m", "luna"] + UNTEN; var problem: String = main.camp.launch_problem(p); check(problem == "", "Start: %s" % problem); a.launch(); await frames(4)
+	var s = a.ship; while s.segs.size() > 1: s.segs.pop_back()      # die erste Stufe ist längst weg
+	s.target = "station"; var o: Array = Ship.target_state("station", s.now())
 	s.grounded = false; s.ignited = true; s.body = 0; s.max_alt = 90000.0; s.heat_proof = true; s.throttle = 0.0; s.x = o[0] + 30.0; s.y = o[1] + 1050.0; s.vx = o[2]; s.vy = o[3] - 8.0
 	for i in 1200:
 		if s.docking != null: break

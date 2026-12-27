@@ -196,6 +196,11 @@ func allowed() -> Array:
 	return order.filter(func(t: String) -> bool: return not types[t].has("only") or project.get("kind", "") == types[t]["only"])
 
 
+## Was dagegen spricht, ein fertiges Modul gerade jetzt zu seinem Bauplatz zu fliegen. Leerer Text heißt: nichts.
+func flight_problem(_c) -> String:
+	return ""
+
+
 # --- Anfliegen ---------------------------------------------------------------------
 
 ## Was außer Geld und Forschung dagegen spricht, dieses eingezeichnete Modul jetzt zu bauen, egal ob mit Geld oder aus Bauteilen.
@@ -555,7 +560,15 @@ func summary() -> Array:
 	var many := built().filter(func(m: Dictionary) -> bool: return m["type"] != "kern").size()
 	if many == 0 and finished.is_empty():
 		return []
-	var best := "" if finished.is_empty() else "Fertig: %s" % projects[finished[-1][0]]["title"]
+	var titles: Array[String] = []
+	for f in finished:
+		if not projects[f[0]]["title"] in titles:
+			titles.append(projects[f[0]]["title"])
+	var best := ""
+	if not titles.is_empty():
+		best = "Fertig: %s" % ", ".join(titles)
+	elif not project.is_empty():
+		best = "Angefangen: %s" % projects[project["kind"]]["title"]
 	return ["%d Modul%s, %d Projekt%s" % [many, "" if many == 1 else "e", finished.size(), "" if finished.size() == 1 else "e"], best]
 
 

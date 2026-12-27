@@ -6,6 +6,8 @@ const Arm = preload("res://scripts/challenges/arm.gd")
 
 class Haelfte:
 	var joint
+	var simulation := false
+	var pilot := ""
 	var player := 0
 	var camp
 
@@ -39,6 +41,7 @@ const PLAN := [["solar", 2, 2], ["solar", 3, 3], ["dock", 4, 2]]
 ## Eine Station mit drei Modulen, für die ein großes und ein kleines bereitliegen: m4 Sternwarte, m5 Labor, beide über dem Kern.
 func with_station(manual := 2) -> Campaign:
 	var c := Campaign.new(9); c.decide(); c.find("s_orbit")["done"] = 1; c.next_week(); c.decide("forschung"); c.agree(0); c.agree(1); c.team.levels["fracht"] = 1; c.team.money = 9000; var st := c.team.station
+	for k in ["luna", "tank_l", "titan"]: c.team.levels[k] = 1
 	for l in PLAN + [["sternwarte", 3, 1], ["labor", 2, 1]]: check(c.add_module(0, l[0], Vector2i(l[1], l[2])) == "", "Setzen %s" % [l])
 	for uid in ["m1", "m2", "m3"]: st.find(uid)["state"] = "gebaut"
 	st.manual = manual

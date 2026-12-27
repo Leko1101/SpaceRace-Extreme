@@ -18,6 +18,7 @@ const Goods = preload("res://scripts/goods.gd")
 const Production = preload("res://scripts/production/index.gd")
 const Directions = preload("res://scripts/directions.gd")
 const Crew = preload("res://scripts/crew.gd")
+const Rescue = preload("res://scripts/challenges/rescue.gd")
 
 const WEEKS := 12                   # so lange dauert eine Runde
 const STARTS := 3                   # Starts je Person und Woche
@@ -82,8 +83,9 @@ var progs: Array[Progress] = [Progress.new(team), Progress.new(team)]
 var week := 1
 var used: Array[int] = [0, 0]       # Starts dieser Woche je Spieler
 var ready: Array[bool] = [false, false]   # will die Woche beenden, obwohl noch Starts übrig sind
+var last_flown := false             # der letzte Flug der Runde ist vorbei, siehe keeps_last()
 var time := 0.0                     # Weltzeit in Sekunden
-var aloft: Array = [{}, {}]         # laufender Flug je Spieler: {"day", "start", "items", "claims"}
+var aloft: Array = [{}, {}]         # laufender Flug je Spieler: {"day", "start", "items", "claims"}, dazu "last" beim letzten Flug der Runde
 var plan := {}                      # Besprechung am Montag: stage (leute, eine Frage der Bauprojekte aus projects/, planung, fertig), ready, turns (wer noch jemanden aussucht), votes
 var over := false                   # die zwölf Wochen sind vorbei
 var contracts: Array = []
@@ -164,7 +166,10 @@ func weeks_left() -> int:
 
 
 func starts_left(player: int) -> int:
-	return 0 if ready[player] else STARTS - used[player]
+	if ready[player] or last_begun():
+		return 0
+	var own := STARTS - used[player]
+	return clampi(2 * STARTS - 1 - used[0] - used[1], 0, own) if keeps_last() else own
 
 
 ## Hat diese Woche nichts mehr vor. Weitere Flüge sind Übung.
@@ -172,11 +177,39 @@ func is_waiting(player: int) -> bool:
 	return starts_left(player) <= 0 and aloft[player].is_empty()
 
 
-## Ein Start beginnt zur Weltzeit, frühestens am Morgen des heutigen Tages.
-func launch(player: int, items: Array) -> void:
+## Hebt diese Woche den letzten der sechs Starts für ein Projekt auf, das am Ende der Runde selbst fliegt? Es sagt das mit
+## wants_last_flight(). Solange keines diese Funktion hat, gehören alle Starts euch. Ist er geflogen, gibt es keine Starts mehr.
+func keeps_last() -> bool:
+	return week >= WEEKS and not over and not last_flown and team.projects.values().any(func(p: Project) -> bool: return p.has_method("wants_last_flight") and p.call("wants_last_flight", self))
+
+
+## Ist der letzte Flug unterwegs oder vorbei? Dann hat niemand mehr einen Start, auch wer welche übrig hat.
+func last_begun() -> bool:
+	return last_flown or aloft.any(func(f: Dictionary) -> bool: return f.has("last"))
+
+
+## Darf der letzte Flug jetzt beginnen? Erst wenn beide nichts mehr vorhaben. Fliegen darf ihn jeder von beiden.
+func last_ready() -> bool:
+	return keeps_last() and is_waiting(0) and is_waiting(1)
+
+
+## Beginnt den letzten Flug der Runde. Er zählt nicht zu den drei Starts dieser Person. Wird das Spiel dabei beendet, ist er wieder offen.
+func launch_last(player: int) -> bool:
+	if not last_ready():
+		return false
+	var today := day()
+	time = maxf(time, today * DAY)
+	aloft[player] = {"day": today, "start": time, "items": [], "claims": [], "last": true}
+	return true
+
+
+## Ein Start beginnt zur Weltzeit, frühestens am Morgen des heutigen Tages. from_yard: Er beginnt an der Raumwerft und verbraucht deren Start.
+func launch(player: int, items: Array, from_yard := false) -> void:
 	var today := day()
 	time = maxf(time, today * DAY)
 	aloft[player] = {"day": today, "start": time, "items": items, "claims": []}
+	if from_yard and team.projects["shipyard"].use_orbit_start(self) == "":
+		aloft[player]["yard"] = true
 	used[player] += 1
 
 
@@ -211,6 +244,7 @@ func land(player: int, seconds: float) -> void:
 	if aloft[player].is_empty():
 		return
 	time = maxf(time, aloft[player]["start"] + seconds)
+	last_flown = last_flown or aloft[player].has("last")
 	aloft[player] = {}
 
 
@@ -220,7 +254,7 @@ func set_ready(player: int, on: bool) -> void:
 
 
 func week_finished() -> bool:
-	return is_waiting(0) and is_waiting(1)
+	return is_waiting(0) and is_waiting(1) and not last_ready()
 
 
 func grant() -> int:
@@ -254,7 +288,7 @@ func next_week() -> Dictionary:
 	log_events.append(["week_income", -1, {"week": week, "money": total, "wissen": science}])
 	var missed: Array = []
 	for c in taken() + extras():
-		if c["done"] == 0:
+		if c["done"] == 0 and c["expires"] <= week:
 			missed.append(c["name"])
 			log_events.append(["contract_missed", -1, {"id": c["id"], "type": c["type"], "week": week}])
 	var report := {"week": week, "lines": lines, "own": own, "shares": shares, "total": total, "wissen": science, "goods": made, "done": week_log, "missed": missed, "flights": used.duplicate()}
@@ -298,6 +332,13 @@ func item_aloft(uid: String) -> int:
 func launch_problem(player: int) -> String:
 	var p := progs[player]
 	var problem := p.launch_problem()
+	if problem == "" and p.from_yard:
+		problem = team.projects["shipyard"].orbit_start_problem(self)
+		if problem == "" and p.modules_aboard().any(func(id: String) -> bool: return team.home(id) == team.projects["shipyard"]):
+			problem = "Module für die Raumwerft starten vom Boden"
+	for id in p.modules_aboard():
+		if problem == "":
+			problem = team.home(id).flight_problem(self)
 	if problem == "" and not is_waiting(player):
 		for id in p.stack:
 			if (team.items.has(id) or team.is_module(id)) and item_aloft(id) == 1 - player:
@@ -364,7 +405,8 @@ func _plan_week() -> void:
 		while events.has(day):
 			day = first_day + rng.randi_range(1, 6)
 		events[day] = kind
-	contracts = contracts.filter(func(c: Dictionary) -> bool: return c["expires"] == 0)
+	# Eine Rettung bleibt stehen, solange die Kapsel wartet
+	contracts = contracts.filter(func(c: Dictionary) -> bool: return c["expires"] == 0 or c["done"] == 0 and c["expires"] >= week)
 	var tiers := ["low", "mid", "mid", "mid", "high", "high"]
 	if week == 1:
 		tiers = ["easy", "easy", "easy", "low", "low"]
@@ -474,7 +516,7 @@ func vote(player: int, what: String) -> bool:
 	return true
 
 
-## Ein Sonderauftrag nur für diese Woche, etwa aus einer Zwickmühle. Er ist gleich angenommen und zählt nicht zu den Wochenaufträgen.
+## Ein Sonderauftrag für diese Woche oder bis zu der in "expires", etwa aus einer Zwickmühle. Er ist gleich angenommen und zählt nicht zu den Wochenaufträgen.
 ## item: [Seltenheit, mögliche Teile] für ein Spezialteil dazu, [] ohne.
 func add_extra(contract: Dictionary, item := []) -> void:
 	var c := _open(contract.merged({"req": [], "expires": week, "extra": true}))
@@ -986,8 +1028,9 @@ func set_lines(player: int, by: int, home: Project = team.station) -> String:
 	return ""
 
 
-## Ines kauft jede Woche Unsinn.
+## Ines kauft jede Woche Unsinn, und wer lange im All festsaß, wird abgeholt.
 func _crew_week(lines: Array) -> void:
+	Rescue.week_end(self, lines)
 	if "ines" in team.crew.members:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([seed_value, "unsinn", week])
@@ -1122,8 +1165,11 @@ func buy(player: int, r: Dictionary) -> bool:
 func to_dict() -> Dictionary:
 	var shared := team.to_dict()
 	shared["base"]["goods"] = Goods.moon_pile(self)
+	if aloft.any(func(a: Dictionary) -> bool: return a.has("yard")):
+		shared["projects"]["shipyard"]["orbit_used"] -= 1
 	return {"rules": RULES, "week": week, "over": over, "time": time, "seed": seed_value, "ready": ready, "plan": plan,
-		"used": range(2).map(func(i: int) -> int: return used[i] - int(not aloft[i].is_empty())),
+		"used": range(2).map(func(i: int) -> int: return used[i] - int(not aloft[i].is_empty() and not aloft[i].has("last"))),
+		"last_flown": last_flown,
 		"contracts": contracts, "events": events, "offers": offers, "lost": lost_uniques, "week_log": week_log, "chronicle": chronicle,
 		"team": shared, "players": [progs[0].to_dict(), progs[1].to_dict()]}
 
@@ -1131,6 +1177,7 @@ func to_dict() -> Dictionary:
 func from_dict(d: Dictionary) -> void:
 	week = int(d["week"])
 	over = d["over"]
+	last_flown = d.get("last_flown", false)
 	time = float(d["time"])
 	seed_value = int(d["seed"])
 	plan = d["plan"]

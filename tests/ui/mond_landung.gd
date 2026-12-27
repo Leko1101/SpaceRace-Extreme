@@ -26,17 +26,7 @@ func fly(p: int, top: Array) -> void:
 	var v = main.views[p]; v.hangar.set_tab(0); v.prog.stack = top + UNTEN; var problem: String = main.camp.launch_problem(p); check(problem == "", "Spieler %d darf nicht starten: %s" % [p + 1, problem])
 	await press(p, "start"); await frames(2); check(v.mode == "flug" and not v.simulation, "Spieler %d fliegt nicht: %s" % [p + 1, v.mode])
 	var s = v.ship; var rest := 1 if top[0] == "sonde" else 2
-	check(bot.orbit(s) and bot.skip(s, "Startfenster") != "", "Kein Orbit: %s" % s.outcome)
-	while s.orbit()[0] < Ship.MOON_DIST - 120000.0 and s.delta_v() > 0.0: bot.burn(s, atan2(s.vy, s.vx))
-	bot.off(s); bot.skip(s, "Mondbereich"); check(s.body == MOND, "Spieler %d kommt nicht beim Mond an" % (p + 1))
-	var side := signf(s.x * s.vy - s.y * s.vx) * PI / 2.0
-	while s.orbit()[1] < 10000.0 and s.delta_v() > 0.0: bot.burn(s, atan2(s.y, s.x) + side)
-	bot.off(s); s.coasting = true
-	while s.vertical_speed() < 0.0 and s.outcome == "": s._step(0.25)
-	s.coasting = false
-	while (s.orbit()[0] > 16000.0 or s.orbit()[0] < 0.0) and s.delta_v() > 0.0: bot.burn(s, atan2(-s.vy, -s.vx))
-	bot.off(s)
-	while s.segs.size() > rest: s.next_stage(); s.throttle = 0.0
+	check(bot.to_moon(s, rest), "Spieler %d kommt nicht beim Mond an: %s" % [p + 1, s.outcome])
 	check(bot.fly_down(s), "Spieler %d landet nicht: %s" % [p + 1, s.outcome]); await frames(4)
 
 ## Eine Taste gedrückt halten, in Sekunden.

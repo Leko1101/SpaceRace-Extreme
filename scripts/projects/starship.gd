@@ -13,18 +13,19 @@ extends "res://scripts/projects/project.gd"
 ## Für Bildschirme und weitere Regeln: status() sagt alles über das Schiff, preview() rechnet eine Entscheidung vorher durch,
 ## equip() verlädt Waren, board() entscheidet, wer mitfliegt, depart() startet, add_bonus() ist für Zwickmühle und Startflug.
 
+const Message = preload("res://scripts/projects/starship_message.gd")
 const Goods = preload("res://scripts/goods.gd")
 
-const PLAYABLE := false
+const PLAYABLE := true
 
 const OPENS := 9                    # ab dieser Woche fragt die Besprechung nach der Richtung
 const PARTS: Array[String] = ["rumpf", "antrieb", "energie", "passagiere"]
-## module = Modulart, die dieses Teil verbessert. from = welches Zukunftsprojekt es liefert, nur für die Texte.
+## module = Modulart, die dieses Teil verbessert. from = welches Zukunftsprojekt es liefert, nur für die Texte, project = sein Schlüssel in index.gd.
 const PART_INFO := {
-	"rumpf": {"name": "Rumpf", "module": "rumpf", "from": "die Raumwerft"},
-	"antrieb": {"name": "Antrieb", "module": "antrieb", "from": "die Marsstadt"},
-	"energie": {"name": "Energie", "module": "solar", "from": "der Sonnenschwarm"},
-	"passagiere": {"name": "Passagiere", "module": "wohnen", "from": "das Luxushotel"},
+	"rumpf": {"name": "Rumpf", "module": "rumpf", "from": "die Raumwerft", "project": "shipyard"},
+	"antrieb": {"name": "Antrieb", "module": "antrieb", "from": "die Marsstadt", "project": "mars"},
+	"energie": {"name": "Energie", "module": "solar", "from": "der Sonnenschwarm", "project": "swarm"},
+	"passagiere": {"name": "Passagiere", "module": "wohnen", "from": "das Luxushotel", "project": "hotel"},
 }
 const SIMPLE := 1                   # Güte der einfachen Ausführung
 const MODULES_MAX := 2              # so viele Module je Teil zählen
@@ -87,6 +88,8 @@ var departed := {}                  # nach dem Start: {"stage", "week", "kind", 
 
 func _init() -> void:
 	setup("starship", "Sternenschiff", "z", TYPES, ORDER, LOUD, PROJECTS)
+	dilemma = Message.ANSWERS
+	dilemma_news = Message.NEWS
 
 
 # --- Besprechung -----------------------------------------------------------------------
@@ -148,7 +151,9 @@ func place_problem(uid: String, c: Vector2i) -> String:
 func build_problem(uid: String) -> String:
 	if not departed.is_empty():
 		return "Das Sternenschiff ist schon unterwegs"
-	return "Erst muss der Nachbar fertig sein" if approach(uid) < 0 else ""
+	if approach(uid) >= 0:
+		return ""
+	return "Kein Weg hinein: Lasst neben dem Feld eine Seite frei" if DIRS.any(func(d: Vector2i) -> bool: return not find_at(built(), cell(find(uid)) + d).is_empty()) else "Erst muss der Nachbar fertig sein"
 
 
 ## Schiffsteile sind keine Fracht: Was ihr bezahlt, setzt die Werft gleich ein.
@@ -220,6 +225,7 @@ func equip(c, player: int, part: String) -> String:
 	var paid := payment(c, part)
 	for g in paid:
 		c.team.goods[g] -= paid[g]
+	Goods.Fusion.trim(c.team)
 	loads[part] += 1
 	c.week_log.append([player, "Fürs Sternenschiff verladen: %s" % Goods.text(paid)])
 	c.news.append([1 - player, "Spieler %d verbessert das Sternenschiff: %s" % [player + 1, PART_INFO[part]["name"]]])
@@ -412,7 +418,7 @@ func _advice(part: String, list: Array, layout: Dictionary, s: Dictionary, packe
 			ideas.append("baut %s" % types[t]["name"] if not list.any(func(m: Dictionary) -> bool: return m["type"] == t) else "gebt dem Modul %s Strom" % types[t]["name"])
 	if packed[part] < LOADS_MAX:
 		ideas.append("verladet %s" % Goods.text(cost_at(part, packed[part])))
-	if s["projekte"] < GIVEN_MAX:
+	if s["projekte"] < GIVEN_MAX and Parts.playable.get(PART_INFO[part]["project"], false):     # nur raten, was ihr auch wählen könnt
 		ideas.append("hier hilft %s" % PART_INFO[part]["from"])
 	var text := " oder ".join(ideas.slice(0, 2))
 	return text.left(1).to_upper() + text.substr(1) + "." if text != "" else "Mehr geht hier nicht."
@@ -452,24 +458,37 @@ func board(c, id: String, on: bool) -> String:
 	return ""
 
 
+## Was die Antwort auf die Botschaft der Erde bringt.
+func solve(c, choice: String) -> void:
+	Message.solve(self, c, choice)
+
+
+## Den letzten Start der Runde fliegt ihr selbst, siehe Campaign.keeps_last(). Ein Stand aus der Zeit, bevor das Schiff eine
+## Richtung hatte, endet wie früher: Dann startet es von allein, siehe week().
+func wants_last_flight(_c) -> bool:
+	return Parts.playable.get(key, false) and kind != "" and departed.is_empty()
+
+
 ## Das Schiff startet und nimmt mit, was fertig ist. Danach ändert sich nichts mehr. Gibt departed zurück, auch beim zweiten Aufruf.
 func depart(c, player := -1) -> Dictionary:
 	if departed.is_empty():
 		var now := status(c)
 		departed = {"stage": now["stage"], "week": c.week, "kind": now["kind"], "status": now}
 		var text := ending(now)
-		c.chronicle.append([c.week, maxi(player, 0), text])
+		c.chronicle.append([c.week, maxi(player, 0), now["name"]])      # der ganze Satz passt dort nicht
 		c.news.append([-1, text])
 		c.log_events.append(["ship_start", player, {"stage": now["stage"], "kind": now["kind"], "week": c.week}])
 	return departed
 
 
-## Die Zwickmühle meldet sich hier, weil am Schiff niemand andockt. Nach der letzten Woche startet es, falls ihr es nicht schon getan habt.
+## Die Zwickmühle meldet sich hier, weil am Schiff niemand andockt, nach der letzten Woche ist es zu spät dafür.
+## Dann bricht das Schiff auf, mit den Noten aus eurem Startflug, falls ihr ihn geflogen habt.
 func week(c, _staff: Dictionary, _lines: Array, made: Array) -> int:
 	if not Parts.playable.get(key, false):
 		return 0
-	check_dilemma(c)
-	if c.week >= c.WEEKS:
+	if c.week < c.WEEKS:
+		check_dilemma(c)
+	else:
 		var now: Dictionary = depart(c)["status"]
 		made.append(["Das Sternenschiff ist gestartet", now["name"]])
 	return 0

@@ -47,6 +47,7 @@ func begin() -> void:
 	seen = {}
 	help_left = 0.0
 	help_all = false
+	bottom_y = flight.size.y - flight.FREE_BOTTOM    # bis zum ersten Zeichnen, die Kamera rechnet schon vorher damit
 
 
 func step(delta: float) -> void:
@@ -77,10 +78,10 @@ func _phase(ship: Ship) -> String:
 	for sc in flight.scenes:
 		if sc.phase(ship) != "":
 			return sc.phase(ship)
-	if not Bodies.is_home(ship.body):
-		return "mond"
 	if docking(ship):
 		return "docken"
+	if not Bodies.is_home(ship.body):
+		return "mond"
 	if not ship.in_atmosphere():
 		return "all"
 	return "aufstieg" if ship.vertical_speed() >= 0.0 or ship.thrust_now > 0.0 else "abstieg"
@@ -94,11 +95,11 @@ func help_of(name: String) -> Array:
 	return HELP[name]
 
 
-## Nah genug an Station, Wrack oder Notruf, dass die Mitte ganz frei bleiben soll.
+## Nah genug an Station, Wrack, Notruf oder einem Ziel am Mond, dass die Mitte ganz frei bleiben soll.
 func docking(ship: Ship) -> bool:
 	if flight.stage() != null:
 		return true
-	if not Bodies.is_home(ship.body) or ship.target == "mond" or ship.in_atmosphere():
+	if not ship.at_target_body() or ship.target == "mond" or ship.in_atmosphere() or flight.landing:
 		return false
 	return ship.target_relative(ship.target)[4] < 20000.0
 
@@ -111,7 +112,9 @@ func draw() -> void:
 	_draw_strip(ship)
 	left_y = STRIP + 2.0 + G
 	right_y = left_y
-	if not view.simulation:
+	if view.school != null:
+		left_y = view.school.draw_field(ci, Vector2(G, left_y), flight.size.x * 0.5 - G * 1.5) + G
+	elif not view.simulation and not view.last:
 		_draw_contracts(ship, small)
 	if flight.show_map:
 		_draw_course(ship)
@@ -135,8 +138,8 @@ func _draw_strip(ship: Ship) -> void:
 	ci.draw_rect(Rect2(0, STRIP, width, 2), view.color)
 	W.player_sign(ci, Vector2(20, 16), 8.0, view.player)
 	W.text(ci, Vector2(36, 22), "Spieler %d" % (view.player + 1), Style.MEDIUM, view.color)
-	W.text(ci, Vector2(12, 45), "Simulator" if view.simulation else Campaign.date_text(view.mission.clock(ship)), Style.SMALL)
-	W.text(ci, Vector2(12, 67), "%d Stufe%s" % [ship.segs.size(), "" if ship.segs.size() == 1 else "n"], Style.SMALL, Style.DIM)
+	W.text(ci, Vector2(12, 45), ("Flugschule" if view.school != null else "Simulator") if view.simulation else Campaign.date_text(view.mission.clock(ship)), Style.SMALL)
+	W.text(ci, Vector2(12, 67), "Sternenschiff" if view.last else "%d Stufe%s" % [ship.segs.size(), "" if ship.segs.size() == 1 else "n"], Style.SMALL, Style.DIM)
 	var x0 := 136.0
 	var col := (width - x0 - 12.0) / 3.0
 	if flight.scenes.any(func(sc) -> bool: return sc.strip(ship, x0, col)):
@@ -147,7 +150,8 @@ func _draw_strip(ship: Ship) -> void:
 	W.text(ci, Vector2(x0, 67), "%s %.1f m/s" % ["sinkt" if vs < -0.05 else "steigt", absf(vs)], Style.SMALL, Style.BAD if falling else Style.DIM)
 	_value(x0 + col, "Tempo", "%d m/s" % int(ship.speed()))
 	W.text(ci, Vector2(x0 + col, 67), "Schub", Style.SMALL, Style.DIM)
-	W.bar(ci, Rect2(x0 + col + 48, 58, col - 64, 10), ship.throttle, Style.TEXT)
+	var thrust_w := maxf(48.0, W.text_width("Schub", Style.SMALL) + 8.0)
+	W.bar(ci, Rect2(x0 + col + thrust_w, 58, col - 16.0 - thrust_w, 10), ship.throttle, Style.TEXT)
 	var seg := ship.bottom()
 	var fuel: float = Parts.seg_fuel(seg) / maxf(seg["fuel_max"] + (seg["side_max"] if seg["sides"] > 0 else 0.0), 0.001)
 	_value(x0 + 2.0 * col, "Treibstoff", "%d %%" % ceili(fuel * 100.0), Style.TEXT if fuel > 0.25 else Style.BAD)
@@ -218,8 +222,8 @@ func _draw_rest(list: Array, at: Vector2, end: float) -> void:
 func _draw_course(ship: Ship) -> void:
 	var info := ""
 	if not ship.encounter.is_empty():
-		info = "Mondbegegnung: " + ("Kurs trifft den Mond" if ship.path_impact else "Vorbeiflug in %s" % view.dist(ship.path_moon_pe))
-	elif ship.target != "mond" and ship.closest_dist < 60000.0:
+		info = _meeting(ship, flight._met_body())
+	elif ship.target != "mond" and ship.closest_dist < maxf(60000.0, ship.near_range()):
 		info = "Annäherung auf %s mit %d m/s" % [view.dist(ship.closest_dist), int(ship.closest_speed)]
 	if info == "":
 		return
@@ -227,6 +231,22 @@ func _draw_course(ship: Ship) -> void:
 	W.field(ci, r)
 	W.text(ci, r.position + Vector2(8, 19), W.fit(info, Style.SMALL, r.size.x - 16), Style.SMALL, Style.GOOD)
 	left_y = r.end.y + G
+
+
+## Was am nächsten Himmelskörper passiert, den die Bahn erreicht.
+func _meeting(ship: Ship, met: int) -> String:
+	if met == Bodies.MOND:
+		return "Mondbegegnung: " + ("Kurs trifft den Mond" if ship.path_impact else "Vorbeiflug in %s" % view.dist(ship.path_moon_pe))
+	var low := ship.path_moon_pe
+	if low == INF:
+		for p in ship.path_next:        # an der Erde misst die Vorhersage den tiefsten Punkt nicht mit
+			low = minf(low, p.length() - Bodies.radius(met))
+	var name: String = Bodies.LIST[met]["name"] + ": "
+	if ship.path_impact or low <= 0.0:
+		return name + "Kurs führt zum Boden"
+	if low < Bodies.atmo(met):
+		return name + "Kurs führt in die Luft"
+	return name + ("Vorbeiflug in %s" % view.dist(low) if low < INF else "Kurs führt hin")
 
 
 ## Bahnwerte, jeder erst dann, wenn er etwas nützt.
@@ -242,7 +262,7 @@ func _draw_orbit(ship: Ship) -> void:
 		rows.append(["Periapsis", view.dist(o[1]), Style.GOOD if o[1] > Bodies.atmo(ship.body) else Style.TEXT])
 	if ship.has_computer():
 		rows.append(["Lage", Ship.SAS_NAMES[ship.sas], Style.TEXT])
-	if flight.show_map or (space and Bodies.is_home(ship.body) and ship.target != "mond"):
+	if flight.show_map or (space and ship.at_target_body() and ship.target != "mond"):
 		rows.append(["Ziel", Ship.TARGETS[ship.target]["name"], Style.TARGET])
 	var gas := 0.0
 	var gas_max := 0.0
@@ -390,6 +410,15 @@ func _draw_help(ship: Ship, l: Dictionary) -> void:
 	bottom_y = r.position.y - 6.0
 
 
+## Kommt das Schiff ohne Treibstoff nicht mehr heim? Um die Sonne gibt es immer ein nächstes Ereignis, nur führt keines mehr zur Erde.
+func _lost(ship: Ship) -> bool:
+	if ship.delta_v() >= 1.0:
+		return false
+	if ship.body == Bodies.SONNE:
+		return not ship.event_list.any(func(e: Array) -> bool: return e[0] == Bodies.LIST[Bodies.ERDE]["name"] + "bereich")
+	return ship.escaping() and ship.next_event().is_empty()
+
+
 ## Was gerade zu tun ist: [Taste oder "", Text]
 func _hint(ship: Ship, l: Dictionary) -> Array:
 	for sc in flight.scenes:
@@ -402,11 +431,13 @@ func _hint(ship: Ship, l: Dictionary) -> Array:
 		return ["", "Vorspulen ..."]
 	if ship.hands_off():
 		return [l["skip"], "Flug abschließen" + (" (Vorsicht, Hitze!)" if ship.heat_forecast >= 0.95 and not ship.heat_proof else "")]
-	if ship.escaping() and ship.delta_v() < 1.0 and ship.next_event().is_empty():
+	if _lost(ship):
 		return [l["abort"], "halten: beenden, die Erde ist außer Reichweite"]
 	if ship.can_warp():
 		var e := ship.next_event()
 		if not e.is_empty():
+			if e[1] > 86400.0:
+				return [l["skip"], "vorspulen zu %s (%d Stunden)" % [e[0], int(e[1] / 3600.0)]]
 			return [l["skip"], "vorspulen zu %s (%d:%02d)" % [e[0], int(e[1]) / 60, int(e[1]) % 60]]
 	var weather: Dictionary = view.camp.find("s_weather")
 	if not view.simulation and view.camp.is_open(weather) and ship.max_alt < 2000.0 and ship.outcome == "" and not _warned(ship):
@@ -420,7 +451,7 @@ func _warned(ship: Ship) -> bool:
 
 
 func _heat_ahead(ship: Ship) -> bool:
-	return ship.heat_forecast >= 0.5 and not ship.heat_proof and ship.outcome == "" and not (ship.thrust_now > 0.0 and ship.vertical_speed() > 0.0)
+	return ship.heat_forecast >= 0.5 and not ship.challenges["sun"].near(ship) and not ship.heat_proof and ship.outcome == "" and not (ship.thrust_now > 0.0 and ship.vertical_speed() > 0.0)
 
 
 ## Hitzebalken und Warnung vor dem nächsten Eintritt.

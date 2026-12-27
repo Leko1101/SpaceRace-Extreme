@@ -192,7 +192,7 @@ func sites() -> void:
 		y.hangar = v.hangar; v.hangar.tabs["sites"].yard = y
 	for k in keys:
 		Parts.playable[k] = true
-		if main.camp.team.projects[k].modules.is_empty(): main.camp.team.projects[k].modules = [{"uid": "x1"}]
+		if main.camp.team.projects[k].modules.is_empty(): main.camp.team.projects[k].modules = [{"uid": "x1", "state": "gebaut"}]
 	await drawn()
 	for v in main.views:
 		var h = v.hangar

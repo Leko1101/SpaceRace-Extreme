@@ -159,7 +159,7 @@ func _limits(d: Arm.Load, arm: Arm, now: Dictionary) -> Array:
 		return [["Platz %.1f m" % r["far"], "höchstens %.1f" % d.REACH, r["far"] <= d.REACH], ["Tempo %.1f m/s" % r["speed"], "höchstens %.1f" % d.SPEED, r["speed"] <= d.SPEED],
 			["Schief %d°" % roundi(absf(r["tilt"])), "Spieler %d hält" % (2 - view.player), absf(r["tilt"]) <= d.ANGLE]]
 	return [["Griff %.1f m" % now["far"], "höchstens %.1f" % Arm.CATCH, now["far"] <= Arm.CATCH], ["Tempo %.1f m/s" % now["rush"], "höchstens %.1f" % Arm.GENTLE, now["rush"] <= Arm.GENTLE],
-		["Greifer", "offen" if arm.shut <= 0.0 else "geht auf: %.1f s" % arm.shut, arm.shut <= 0.0]]
+		["Greifer", "ist offen" if arm.shut <= 0.0 else "geht auf: %.1f s" % arm.shut, arm.shut <= 0.0]]
 
 
 # --- Bausteine für beide Hälften. on rechnet aus dem Bild des Arms auf den Schirm, k = Pixel je Meter --------------

@@ -14,10 +14,10 @@ func reset() -> void:
 	cursor = 0
 
 
-## Angenommene Wochenaufträge, dann offene Meilensteine, zuletzt der Mond.
+## Angenommene Wochenaufträge, Sonderaufträge wie eine Rettung, dann offene Meilensteine, zuletzt der Mond.
 func board() -> Array:
 	var camp: Campaign = view.camp
-	var list := camp.taken().filter(camp.is_open)
+	var list := (camp.taken() + camp.extras()).filter(camp.is_open)
 	for c in camp.contracts:
 		if c["expires"] == 0 and c["done"] == 0 and (c["id"] == "moon" or camp.is_open(c)):
 			list.append(c)
@@ -76,7 +76,7 @@ func toggle_pin(id: String) -> void:
 ## Zustand eines Auftrags: [Symbol, Text, Farbe]
 func _contract_state(c: Dictionary) -> Array:
 	if c["expires"] > 0:
-		return ["", "bis Sonntag, für beide offen", DIM]
+		return ["", "bis Sonntag, für beide offen" if c["expires"] <= view.camp.week else "bis Ende Woche %d, für beide offen" % c["expires"], DIM]
 	var open: Array = view.camp.open_steps(c)
 	return ["", "Meilenstein", DIM] if open.is_empty() else ["schloss", "vorher: " + " und ".join(open), DIM]
 
@@ -145,7 +145,8 @@ func draw(_top: float, _bottom: float) -> void:
 	var high := pitch - (3.0 if pitch >= 19.0 else 2.0)
 
 	var all := camp.taken().size()
-	Widgets.text(ci, Vector2(M + 2, TOP + 15), "Diese Woche angenommen: %d von %d erfüllt" % [all - own, all] if all > 0 else "Diese Woche", Style.SMALL, DIM)
+	var left := camp.taken().filter(camp.is_open).size()
+	Widgets.text(ci, Vector2(M + 2, TOP + 15), "Diese Woche angenommen: %d von %d erfüllt" % [all - left, all] if all > 0 else "Diese Woche", Style.SMALL, DIM)
 	if own == 0:
 		Widgets.text(ci, Vector2(M + 2, TOP + 38), "Alle Wochenaufträge erledigt" if all > 0 else "Ihr habt keine Wochenaufträge angenommen", Style.SMALL, DIM)
 	var y := TOP + 22.0
@@ -202,6 +203,8 @@ func _draw_good(box: Rect2, good: String) -> void:
 	var use: String = {"treibstoff": "Ein Stück im Tank bringt eine Rakete weiter, ihr schaltet es über dem Startknopf ein.", "bauteile": "Damit baut ihr Module für die Station ohne Geld.", "schmuck": "Nur zum Verkaufen, dafür am meisten wert."}[good]
 	if good == "schmuck" and view.camp.team.projects["hotel"].treats["wein"] > 0:
 		use = "Die Hälfte mehr wert als Schmuck, solange in eurem Hotelgarten jemand arbeitet."
+	if good == "treibstoff" and Goods.Fusion.left(camp.team) > 0:
+		use = "%d davon Fusionstreibstoff: Im Tank bringt er doppelt so viel. Raketen nehmen ihn zuerst, verkauft wird er zuletzt." % Goods.Fusion.left(camp.team)
 	var y := box.position.y + 30.0
 	y += Widgets.para(ci, Vector2(x, y), width, use, TEXT, HORIZONTAL_ALIGNMENT_LEFT, 2) + 4.0
 	var hot: bool = camp.wanted() == good
