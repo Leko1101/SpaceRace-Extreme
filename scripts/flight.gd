@@ -783,8 +783,8 @@ func _draw_targets(c: Vector2, s: float) -> void:
 	var ship: Ship = view.ship
 	for id in ship.targets.slice(1):
 		var around := Ship.target_body(id)
-		if around != ship.body and Bodies.LIST[around]["parent"] != ship.body or Ship.TARGETS[id].has("body") or Ship.TARGETS[id]["r"] * s < TINY:
-			continue                    # Himmelskörper stehen schon auf der Karte
+		if around != ship.body and Bodies.LIST[around]["parent"] != ship.body or Ship.TARGETS[id].has("body") or Ship.TARGETS[id]["r"] * s < (TINY if ship.target != id else TINY * 0.3):
+			continue                    # Himmelskörper stehen schon auf der Karte, das gewählte Ziel bleibt länger zu sehen
 		var off := Ship.body_offset(around, ship.body, ship.now())
 		var mid := c + Vector2(off[0], -off[1]) * s
 		var st := Ship.target_state(id, ship.now())
