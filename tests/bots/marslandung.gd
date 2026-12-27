@@ -106,6 +106,19 @@ func t_mars_korridor() -> void:
 		check(s.nav_plan()[0].begins_with("Zu flach" if low > 0.0 else "Zu steil"), "Ansage bei %d: %s" % [low, s.nav_plan()])
 	verdict("MARS KORRIDOR")
 
+## Beide Ränder des Korridors, mit und ohne Hitzeschild: Mit Lage Retrograd hält die Luft das Schiff jedes Mal, wie vorhergesagt.
+func t_mars_raender() -> void:
+	for stack: Array in [LANDER_MARS, ["kapsel", "beine", "tank_m", "tank_m", "luna"], ["kapsel", "hitzeschild", "tank_l", "luna"], ["sonde", "schirm", "beine", "tank_l", "tank_l", "luna"]]:
+		var first := arrive(stack, 3000.0); wait(first, 60 * 6); var band: Array = first.challenges["mars"].corridor; check(band.size() == 2 and band[1] > band[0], "%s: kein Korridor" % [stack])
+		for low: float in [band[0] + 50.0, band[1] - 50.0]:
+			var s := arrive(stack, low); var m = s.challenges["mars"]; wait(s, 60 * 6); check(s.nav_plan()[0] == "Im Korridor", "%s bei %d: %s" % [stack, low, s.nav_plan()]); var told: float = m.way["high"]
+			through(s); print("  %s, %.1f km: vorhergesagt %d km, geflogen %d km, Hitze %.2f" % [stack[0] + "+" + stack[1], low / 1000.0, told / 1000.0, s.orbit()[0] / 1000.0, s.max_heat])
+			check(s.outcome == "" and s.orbit()[0] < Bodies.soi(Bodies.MARS) and absf(s.orbit()[0] - told) < told * 0.25 + 15000.0, "%s bei %d m: %s, %d statt %d km" % [stack, low, s.outcome, s.orbit()[0] / 1000.0, told / 1000.0])
+	# Mit der Spitze voran warnt der Rechner
+	var s := arrive(LANDER_MARS, 3000.0); skip(s, "Atmos")
+	for i in 60 * 40: if not s.in_atmosphere() or i % 60 > 0 and i < 1200: s.sas = 1; frame(s, i)
+	check(s.nav_plan()[0] == "Dreht das Triebwerk nach vorn" and s.nav_plan()[2], "Keine Warnung mit der Spitze voran: %s" % [s.nav_plan()]); verdict("MARS RAENDER")
+
 ## Fliegt vom Anflug bis zum Platz.
 func whole(s) -> void:
 	var m = s.challenges["mars"]

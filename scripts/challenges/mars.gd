@@ -15,6 +15,7 @@ const Parts = preload("res://scripts/parts.gd")
 const READY := true
 const MARS := Bodies.MARS
 const TERRAIN := 2500.0             # so weit um den Landeplatz ist der Boden nicht glatt
+const DRAG := 1.6                   # Luftwiderstand mit dem Triebwerk nach vorn, wie in ship.gd. So rechnet die Vorhersage, so müssen sie fliegen
 const HOT := 0.9                    # mehr Hitze lässt der Korridor nicht zu
 const HIGHEST := 9000.0             # höher sucht der Korridor nicht, dort bremst die Luft kaum noch
 const PARTS := 31                   # in so vielen Schritten wird er abgesucht
@@ -103,7 +104,7 @@ func fly(s, px: float, py: float, ux: float, uy: float, hot: float, brake_at := 
 		var thick: float = s.density(MARS, alt)
 		if top["chute"] and falling and alt < CHUTE_BELOW and v < top["chute_speed"] and pull < s._chute_limit(v, alt):
 			open = minf(1.0, open + dt / 3.0)
-		var cda: float = (1.6 if falling else 0.4) + 400.0 * top["chute_size"] * open * open
+		var cda: float = DRAG + 0.15 * seg["sides"] + 400.0 * top["chute_size"] * open * open
 		hot = (hot + s.heating(v, thick, shield, not falling, MARS) * dt) * exp(-s.HEAT_COOL * dt)
 		peak = maxf(peak, hot)
 		var f := 1.0 / (1.0 + 0.6 * thick * cda / (mass * 1000.0) * v * dt)
@@ -307,7 +308,12 @@ func _plan_approach(_s, low: float) -> Array:
 		return ["Zu flach: Die Luft hält euch nicht", where, false]
 	if low < corridor[0]:
 		return ["Zu steil: %s" % ("Ihr verglüht" if way.get("heat", 0.0) >= HOT else "Ihr schlagt auf"), where, true]
-	return ["Im Korridor", "Die Luft bremst euch in eine Umlaufbahn. Haltet diesen Kurs.", false]
+	return ["Im Korridor", "Lage Retrograd, bis ihr wieder aus der Luft seid. Dann bremst sie genau richtig.", false]
+
+
+## Fliegt das Triebwerk voran? Nur so bremst die Luft wie vorhergesagt.
+func _tail_first(s) -> bool:
+	return absf(angle_difference(s.ang, atan2(-s.vy, -s.vx))) < 0.5
 
 
 ## Nach dem Bremsen in der Luft führt die Bahn wieder hinein: am höchsten Punkt anheben.
@@ -325,10 +331,12 @@ func _plan_air(s) -> Array:
 	# Wer von der Stadt aufsteigt, will nicht bremsen
 	if way.is_empty() or s.flags.has("at_mars") and s.vertical_speed() > 0.0:
 		return []
+	if s.chute_open <= 0.0 and not _tail_first(s):
+		return ["Dreht das Triebwerk nach vorn", "Lage Retrograd, sonst bremst die Luft zu wenig.", true]
 	if way["end"] == "weg":
 		return ["Zu flach: Die Luft hält euch nicht", "JETZT gegen die Flugrichtung bremsen.", true]
 	if way["end"] == "bahn":
-		return ["Die Luft bremst euch", "Danach steigt ihr noch einmal bis %d km." % int(way["high"] / 1000.0), false]
+		return ["Die Luft bremst euch", "Lage Retrograd. Danach steigt ihr noch einmal bis %d km." % int(way["high"] / 1000.0), false]
 	if s.chute_open > 0.0:
 		return ["Am Schirm", "Kurz über dem Boden mit dem Triebwerk unter 10 m/s bremsen.", false]
 	if stop.is_empty() or not city.is_valid():

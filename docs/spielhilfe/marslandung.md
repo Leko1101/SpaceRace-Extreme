@@ -16,9 +16,9 @@ Beim Anflug zeigt ein Balken, wie tief eure Bahn in die Luft führt. Der weiße 
 |---|---|---|
 | Zu flach | Die Luft bremst kaum, ihr fliegt am Mars vorbei | tiefster Punkt nach unten |
 | Zu steil | Ihr verglüht oder schlagt auf | tiefster Punkt nach oben |
-| Im Korridor | Die Luft bremst euch in eine Umlaufbahn | nichts tun |
+| Im Korridor | Die Luft bremst euch in eine Umlaufbahn | Lage auf Retrograd, bis ihr wieder aus der Luft seid |
 
-Schiebt dafür mit wenig Schub quer zur Flugrichtung. Je weiter weg ihr noch seid, desto weniger Treibstoff kostet es. Danach spult ihr bis zur Atmosphäre vor.
+Schiebt dafür mit wenig Schub quer zur Flugrichtung. Je weiter weg ihr noch seid, desto weniger Treibstoff kostet es. Danach stellt ihr die Lage auf Retrograd und spult bis zur Atmosphäre vor. Das Triebwerk muss in der Luft nach vorn zeigen: Mit der Spitze voran bremst sie viel zu wenig.
 
 ## 2. Oben bleiben
 
