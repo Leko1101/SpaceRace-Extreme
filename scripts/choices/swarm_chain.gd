@@ -38,7 +38,8 @@ static func preview(c, good: String) -> Dictionary:
 	base.chains = Production.chains(c)
 	var now: float = base.measure(list, staff, c.team.crew)["goods"].get(good, 0.0)
 	base.chains[good]["alone"] = true
-	var then: float = base.measure(list, rest, c.team.crew)["goods"].get(good, 0.0)
+	var whole := list.map(func(m: Dictionary) -> Dictionary: return m.merged({"hit": 0}, true))      # Meteoritentreffer sind zum Wochenende repariert
+	var then: float = base.measure(whole, rest, c.team.crew)["goods"].get(good, 0.0)
 	var better: float = base.chains[good]["price"] * (Goods.INES if "ines" in c.team.crew.members else 1.0)
 	var missing := ""
 	if plants.is_empty():

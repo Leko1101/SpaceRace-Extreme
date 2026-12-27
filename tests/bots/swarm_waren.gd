@@ -74,7 +74,9 @@ func t_schwarm_kette_leute() -> void:
 	swarm(c).free_chain = ""; crew.assign("juno", plant, b); check(is_equal_approx(rate(c, "bauteile"), alone * 0.7), "Juno ohne Schwarm: %s" % rate(c, "bauteile"))
 	# Was fehlt, sagt die Vorschau, und ansehen verändert nichts
 	var before := JSON.stringify(c.to_dict()); check(Choice.preview(c, "schmuck")["missing"] == "Atelier", "Es fehlt: %s" % Choice.preview(c, "schmuck")); check(JSON.stringify(c.to_dict()) == before, "Ansehen verändert den Stand"); b.find(mine)["type"] = "wohnen"; check(Choice.preview(c, "bauteile")["missing"] == "Mine über Metall", "Ohne Mine: %s" % Choice.preview(c, "bauteile")); b.find(mine)["type"] = "mine"
-	b.find(plant)["hit"] = 1; check(Choice.preview(c, "bauteile")["missing"] != "", "Getroffenes Werk läuft"); verdict("SCHWARM KETTE LEUTE")
+	# Ein Meteorit hat das Werk getroffen: Heute steht es, aber zum Wochenende ist es repariert. Ohne Strom fehlt wirklich etwas
+	b.find(plant)["hit"] = 1; p = Choice.preview(c, "bauteile"); check(p["now"] == 0.0 and is_equal_approx(p["then"], alone) and p["missing"] == "" and b.find(plant)["hit"] == 1, "Getroffenes Werk: %s" % p)
+	b.modules[0]["state"] = "bereit"; check(Choice.preview(c, "bauteile")["missing"] == "Strom auf dem Mond", "Ohne Strom: %s" % Choice.preview(c, "bauteile")); verdict("SCHWARM KETTE LEUTE")
 
 ## Gespeichert und geladen geht es genauso weiter, auch mitten in der Frage. Ältere Stände haben noch keine Wahl und werden gefragt.
 func t_schwarm_kette_speichern() -> void:
