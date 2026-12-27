@@ -12,7 +12,7 @@ func t_mars_schwer() -> void:
 	for turn: float in [1.0, -1.0]:
 		for high: float in [60000.0, 205000.0]:
 			var s := arrive(["kapsel", "schirm"] + Reise.UNTEN.slice(0, 4), 1000.0); var city: Mars = camp.team.projects["mars"]
-			var uid := city.add("baufabrik", Vector2i(4, 2)); city.find(uid)["state"] = "bereit"; city.register(city.find(uid)); s = arrive_with(s, uid)
+			city.find("r0")["state"] = "gebaut"; var uid := city.add("kuppel", Vector2i(4, 2)); city.find(uid)["state"] = "bereit"; city.register(city.find(uid)); s = arrive_with(s, uid)
 			var mu := Bodies.mu(Bodies.MARS); var low := Bodies.radius(Bodies.MARS) + 15000.0; var top := Bodies.radius(Bodies.MARS) + high
 			s.x = -top; s.y = 0.0; s.vx = 0.0; s.vy = turn * sqrt(2.0 * mu * low / (top * (top + low))); print("%d km hoch, %s, dv %d" % [high / 1000.0, "links herum" if turn > 0.0 else "rechts herum", s.delta_v()])
 			descend(s); check(s.outcome == "" and s.grounded and s.impact_speed < 10.0, "Aus %d km: %s mit %.0f m/s" % [high / 1000.0, s.outcome, s.impact_speed])

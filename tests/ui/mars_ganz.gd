@@ -61,7 +61,7 @@ func read(p: int, bild := "") -> void:
 ## Mit der eigenen Taste abheben, dann nach den Ansagen heim zur Erde.
 func home(p: int, bild := "") -> void:
 	var s = main.views[p].ship; check(s.bottom()["fuel"] >= s.bottom()["fuel_max"] * 0.49 and s.target == "erde", "Nicht getankt: %s, Ziel %s" % [s.bottom()["fuel"], s.target])
-	set_key(p, "thr_up", 1.0); await frames(180); set_key(p, "thr_up", 0.0); check(not s.grounded and s.altitude() > 5.0, "Spieler %d hebt nicht ab" % (p + 1)); trip.climb(s); trip.back(s)
+	set_key(p, "thr_up", 1.0); await frames(180); set_key(p, "thr_up", 0.0); await frames(2); check(not s.grounded and s.altitude() > 5.0, "Spieler %d hebt nicht ab" % (p + 1)); trip.climb(s); trip.back(s)
 	check(s.outcome == "recovered", "Spieler %d kommt nicht heim: %s" % [p + 1, s.outcome]); await read(p, bild)
 
 func deliver(p: int, uid: String) -> void:
