@@ -10,6 +10,8 @@ const TALL := 180.0                 # Höhe des Bildes
 const FIGURES := 52.0               # Höhe der Zahlen unten auf der Karte
 const TUMBLE := 0.25                # so schnell taumelt der Asteroid im Bild, im Bogenmaß je Sekunde
 const TRIP := 9.0                   # so viele Sekunden braucht er im Bild an der Erde vorbei
+const COMES := "+1 am Montag"
+const ALONE := "%d € sofort"
 const CLOTHES: Array[Color] = [Style.METAL, Style.GOOD, Style.TARGET, Style.WISSEN, Style.MOON]
 
 
@@ -31,7 +33,7 @@ func figures(id: String) -> Array:
 func newcomer() -> String:
 	if camp.team.crew.members.size() + camp.team.crew.hires >= camp.team.crew.PEOPLE.size():
 		return "schon alle da"
-	return "keine Zeit mehr" if camp.weeks_left() == 0 else "+1 am Montag"
+	return "keine Zeit mehr" if camp.weeks_left() == 0 else COMES
 
 
 ## Was mit dem Erz geschieht, wenn ihr ihn fangt.
@@ -39,6 +41,12 @@ func note() -> String:
 	if project.built().any(func(m: Dictionary) -> bool: return m["type"] in project.SMELTERS):
 		return "Ein gefangener Asteroid bleibt an der Werft hängen, bis eure Schmelze sein Erz verbraucht hat."
 	return "Ihr habt noch keine Schmelze. Ein gefangener Asteroid bleibt an der Werft hängen, bis eine steht."
+
+
+## Die Zeile auf der Karte verspricht nur dann jemand Neues, wenn auch noch jemand kommt.
+func card(id: String) -> Dictionary:
+	var c: Dictionary = super.card(id)
+	return c.merged({"gain": ALONE % project.THANKS}, true) if id == "schieben" and newcomer() != COMES else c
 
 
 # --- Zeichnen ----------------------------------------------------------------------------

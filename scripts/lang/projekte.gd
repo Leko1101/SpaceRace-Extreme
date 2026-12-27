@@ -292,6 +292,7 @@ const TEXTS := {
 	"Ein schwerer Flug. Bis Sonntag muss er da sein, sonst ist er weg.": ["A hard flight. It has to be there by Sunday or it is gone.", "Un vuelo difícil. Debe llegar antes del domingo o se perderá."],
 	"Den Asteroiden wegschieben": ["Push the asteroid away", "Apartar el asteroide"],
 	"Eine Sonde gibt ihm einen Schubs, und alle auf der Erde atmen auf.": ["A probe gives it a nudge, and everyone on Earth breathes again.", "Una sonda le da un empujón y en la Tierra todos respiran."],
+	"%d € sofort": ["%d € at once", "%d € al momento"],
 	"600 € sofort, und am Montag kommt jemand Neues in eure Besatzung": ["600 € at once, and on Monday someone new joins your crew", "600 € al momento, y el lunes se suma alguien a vuestra tripulación"],
 	"Das seltene Erz fliegt für immer davon.": ["The rare ore flies away forever.", "El mineral raro se va para siempre."],
 	"Ein Asteroid voller Erz rast knapp an der Erde vorbei": ["An asteroid full of ore is racing just past Earth", "Un asteroide lleno de mineral pasa rozando la Tierra"],
