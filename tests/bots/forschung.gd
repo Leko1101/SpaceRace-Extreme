@@ -54,8 +54,9 @@ func t_forschung_wirkung() -> void:
 	for known in [[], ["serienbau", "container"]]:
 		c = lab("industrie", known); p = c.progs[0]; var on := int(not known.is_empty()); p.settle_flight(0.0, freight); check(c.team.goods["bauteile"] == 2 * on, "Container %s: %s" % [known, c.team.goods])
 		p.settle_flight(0.0, module); check(c.team.goods["bauteile"] == 3 * on and c.team.base.goods["bauteile"] == 0, "Serienbau an der Station %s: %s" % [known, c.team.goods]); p.settle_flight(0.0, down); check(c.team.base.goods["bauteile"] == on and c.team.goods["bauteile"] == 3 * on, "Serienbau auf dem Mond %s" % [known])
+		p.settle_flight(0.0, {"ring_module": "h1", "dock_hotel": true}); check(c.team.goods["bauteile"] == 4 * on and c.team.base.goods["bauteile"] == on, "Serienbau am Hotel %s: %s" % [known, c.team.goods])
 		check(p.settle_flight(0.0, {}).is_empty(), "Zeilen ohne Lieferung")
-	check(again(c).team.goods["bauteile"] == 3, "Bauteile nach dem Laden")
+	check(again(c).team.goods["bauteile"] == 4, "Bauteile nach dem Laden")
 	# Menschen: Unterricht nur für Leute in Modulen, nur beim Andocken
 	c = lab("menschen", ["bordschule"]); p = c.progs[0]; var who: Array = c.team.crew.members; c.team.crew.jobs[who[0]] = "m1"; c.team.crew.jobs[who[1]] = "flug0"; c.team.crew.jobs[who[2]] = ""
 	c.team.crew.jobs[who[3]] = "l2"; p.settle_flight(0.0, {"orbit": true}); check(c.team.crew.xp[who[0]]["modul"] == 0, "Unterricht ohne Andocken")

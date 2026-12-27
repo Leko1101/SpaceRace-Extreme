@@ -244,7 +244,8 @@ func _draw_total(ci: Control, camp: Campaign, r: Rect2, built: Array) -> void:
 	ci.draw_rect(r, Style.FIELD)
 	var levels := 0
 	var all := 0
-	for q in Parts.RESEARCH:
+	var open: Array = camp.progs[0].branches()                 # was ihr nie öffnen konntet, zählt nicht
+	for q in Parts.RESEARCH.filter(func(r: Dictionary) -> bool: return r.get("branch", "") in [""] + open):
 		levels += camp.team.level(q["id"])
 		all += q["costs"].size()
 	var cells := [["Zusammen verdient", "%d €" % camp.team.earned], ["Forschung", "%d von %d" % [levels, all]], ["Satelliten", "%d" % camp.team.sats]]
