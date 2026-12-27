@@ -562,7 +562,7 @@ const TEXTS := {
 	"Rover": ["Rover", "Rover"],
 	"sicher": ["safe", "a salvo"],
 	"im Weg": ["in the way", "estorba"],
-	"defekt bis %s": ["out until %s", "roto hasta %s"],
+	"defekt bis %s": ["out until %s", "vuelve el %s"],
 	"Lichter %d von %d": ["Lights %d of %d", "Luces %d de %d"],
 	"Licht %d von %d steht": ["Light %d of %d is up", "Luz %d de %d colocada"],
 	"Alle Lichter stehen: Punktlandung bis %d m": ["All lights are up: precise landing up to %d m", "Todas las luces listas: aterrizaje de precisión hasta %d m"],
