@@ -19,7 +19,8 @@ const DRAG := 1.6                   # Luftwiderstand mit dem Triebwerk nach vorn
 const HOT := 0.9                    # mehr Hitze lässt der Korridor nicht zu
 const HIGHEST := 9000.0             # höher sucht der Korridor nicht, dort bremst die Luft kaum noch
 const PARTS := 31                   # in so vielen Schritten wird er abgesucht
-const DIVE := -3000.0               # so tief unter den Boden zielt die Bahn beim Abstieg zur Stadt
+const DIVES := [-3000.0, 0.0, 2000.0, 3500.0, 5000.0]   # so hoch zielt die Bahn beim Abstieg zur Stadt: die steilste, bei der das Triebwerk noch rechtzeitig bremst
+const SLOWED := 1500.0              # so hoch über dem Boden muss es dann langsam genug für den Schirm sein, sonst war der Abstieg zu steil
 const BRAKE_AT := 7000.0            # in dieser Höhe soll das Bremsen mit dem Triebwerk beginnen
 const CHUTE_BELOW := 8000.0         # wie in ship.gd: Darüber öffnet der Schirm nicht
 const STEADY := 15000.0             # so hoch liegt der tiefste Punkt einer sicheren Umlaufbahn mindestens
@@ -33,6 +34,9 @@ var way := {}                       # so geht es ohne Schub weiter, siehe fly(),
 var stop := {}                      # so geht es weiter, wenn das Triebwerk ab jetzt bis zum Schirm bremst
 var corridor: Array = []            # [unten, oben]: Hier darf der tiefste Punkt liegen, in Metern. [] wird noch gerechnet, [0, 0] = es gibt keinen
 var burn: Array = []                # nächster Abstieg zur Stadt: [Sekunden, m/s] oder []
+var falling := false                # der Abstieg zur Stadt läuft: angesagt gebremst, seitdem führt die Bahn in die Luft
+var _order: Array = []              # so stark war dafür zuletzt zu bremsen, bei so viel Δv im Tank: [m/s, Δv]
+var _dive: Array = []               # das letzte Ergebnis von _aim() und wofür es gilt: [Bahn und Masse, Ergebnis]
 var climbed := false                # beim Start von der Stadt reicht die Bahn schon hoch genug
 var uneven := false                 # die Bahn um den Mars ist zu schief für ein Startfenster
 var _scan: Array = []               # schon abgesuchte Höhen: [Höhe, Ausgang]
@@ -68,7 +72,7 @@ func slope(s) -> float:
 
 ## Fliegt von einem Punkt aus weiter, bis das Schiff aufkommt oder die Luft wieder verlässt. brake_at: Ab dieser Höhe bremst das
 ## Triebwerk voll, bis der Schirm aufgehen kann, ohne Schirm bis fast zum Stillstand. -INF = nie.
-## {"end": "boden" | "bahn" (danach eine Umlaufbahn) | "weg" (die Luft hält es nicht), "off", "speed" am Ende, "heat" = Spitze,
+## {"end": "boden" | "bahn" (danach eine Umlaufbahn) | "weg" (die Luft hält es nicht), "off", "speed" am Ende, "heat" = Spitze, "slow_at" = Höhe, in der brake_at fertig war,
 ## "high" = höchster Punkt danach, "swept" = Winkel bis dorthin}
 func fly(s, px: float, py: float, ux: float, uy: float, hot: float, brake_at := -INF) -> Dictionary:
 	var mu := Bodies.mu(MARS)
@@ -87,6 +91,7 @@ func fly(s, px: float, py: float, ux: float, uy: float, hot: float, brake_at := 
 	var from := atan2(py, px)
 	var turn := signf(px * uy - py * ux)
 	var done := false
+	var slow_at := 0.0
 	for i in 4000:
 		var r := sqrt(px * px + py * py)
 		var alt := r - ground_r
@@ -100,6 +105,8 @@ func fly(s, px: float, py: float, ux: float, uy: float, hot: float, brake_at := 
 		uy += g * py * dt
 		if alt < brake_at and not done and fuel > 0.0:
 			done = v < slow and (alt < CHUTE_BELOW or not top["chute"])
+			if done:
+				slow_at = alt
 			var a := minf(out[0] / mass * dt, v) / maxf(v, 0.01)
 			ux -= ux * a
 			uy -= uy * a
@@ -128,7 +135,7 @@ func fly(s, px: float, py: float, ux: float, uy: float, hot: float, brake_at := 
 	var end := "boden"
 	if end_r > ground_r + 500.0:
 		end = "bahn" if high < ROOF else "weg"
-	return {"end": end, "off": Mars.pad_gap(px, py), "speed": end_v, "heat": peak, "high": high, "swept": fposmod((atan2(py, px) - from) * turn, TAU)}
+	return {"end": end, "off": Mars.pad_gap(px, py), "speed": end_v, "slow_at": slow_at, "heat": peak, "high": high, "swept": fposmod((atan2(py, px) - from) * turn, TAU)}
 
 
 ## Dieselbe Reise vom Rand der Luft aus, mit einer Bahn dieser Energie und diesem tiefsten Punkt. [] = So eine Bahn gibt es nicht.
@@ -155,15 +162,21 @@ func forecast(s, b: int, _px: float, _py: float) -> void:
 	stop = {}
 	burn = []
 	if s.body != MARS or s.grounded or s.outcome != "":
+		falling = false
+		_order = []
 		_scan = []
 		corridor = []
 		return
 	var low: float = s.orbit()[1]
 	var air := Bodies.atmo(MARS)
 	_search(s)
+	if low >= air:
+		falling = false
+	elif not _order.is_empty():
+		falling = true
 	if s.altitude() < air:
 		way = fly(s, s.x, s.y, s.vx, s.vy, s.heat)
-		if way["end"] == "boden" and s.chute_open < 0.5:
+		if (way["end"] == "boden" or falling) and s.chute_open < 0.5:
 			stop = fly(s, s.x, s.y, s.vx, s.vy, s.heat, INF)
 	elif low < air and (s.vertical_speed() < 0.0 or s.orbit()[0] < Bodies.soi(MARS)):
 		way = enter(s, energy_of(s), low)
@@ -171,6 +184,7 @@ func forecast(s, b: int, _px: float, _py: float) -> void:
 			way["off"] = _offset(way["swept"] + _coast(s, Bodies.radius(MARS) + air), s)
 	if city.is_valid() and low >= air and s.orbit()[0] < ROOF and not s.flags.has("at_mars"):
 		burn = _descent(s)
+		_order = [burn[1], s.delta_v()] if not burn.is_empty() and burn[0] < 20.0 else []
 
 
 ## Sucht den Korridor ab, je Vorhersage zwei Höhen, damit das Bild nicht ruckelt. Ändern sich Tempo oder Masse deutlich, von vorn.
@@ -229,20 +243,18 @@ func _descent(s) -> Array:
 	var energy := -mu / (2.0 * semi)
 	var turn := signf(s.x * s.vy - s.y * s.vx)
 	var here := acos(clampf((flat / s.radius() - 1.0) / ecc, -1.0, 1.0)) * (1.0 if s.vertical_speed() >= 0.0 else -1.0)
-	# Die Strecke in der Luft hängt fast nur davon ab, wie hoch gebremst wird. Zwei Proben genügen.
-	var probes: Array = []
-	for r: float in [high, low]:
-		var trip := enter(s, -mu / (r + planet + DIVE), DIVE, BRAKE_AT)
-		if trip.is_empty():
-			return []
-		probes.append(trip["swept"])
+	var aim := _aim(s, high, low)
+	if aim.is_empty():
+		return []
+	var dive: float = aim[0]
+	var probes: Array = aim[1]
 	var goal: float = (Mars.ANGLE - s.up_angle()) * turn
 	var before := 0.0
 	for i in 97:
 		var at := here + TAU * i / 96.0
 		var r := flat / (1.0 + ecc * cos(at))
 		var v := sqrt(2.0 * (energy + mu / r))
-		var rp := planet + DIVE
+		var rp := planet + dive
 		var keep := sqrt((mu / rp - mu / r) / maxf(spin * spin / (2.0 * rp * rp) - v * v * 0.5, 1e-6))
 		var air: float = lerpf(probes[1], probes[0], (r - low) / maxf(high - low, 1.0)) if high - low > 1.0 else probes[0]
 		var climb := mu / spin * ecc * sin(at) * keep
@@ -255,6 +267,26 @@ func _descent(s) -> Array:
 			return [maxf(0.0, _clock(spot, ecc, semi) - _clock(here, ecc, semi) - dv / maxf(s._full_accel(), 0.5) * 0.5), dv]
 		before = miss
 	return []
+
+
+## Wie hoch der Abstieg aus dieser Bahn zielen soll und wie weit das Schiff danach in der Luft kommt: [Höhe, [Winkel von ganz oben,
+## Winkel von ganz unten]]. Dazwischen liegt die Strecke fast genau dazwischen. Schwere Schiffe aus hohen Bahnen kommen steil herein und
+## bremsen langsam: Für sie muss der Abstieg flacher sein. [] = es gibt keinen.
+func _aim(s, high: float, low: float) -> Array:
+	var what := [roundi(high / 2000.0), roundi(low / 500.0), roundi(Parts.total_mass(s.segs) * 20.0)]
+	if not _dive.is_empty() and _dive[0] == what:
+		return _dive[1]
+	var planet := Bodies.radius(MARS)
+	var out: Array = []
+	for aim: float in DIVES:
+		var trips := [high, low].map(func(r: float) -> Dictionary: return enter(s, -Bodies.mu(MARS) / (r + planet + aim), aim, BRAKE_AT))
+		if trips.any(func(trip: Dictionary) -> bool: return trip.get("end", "") != "boden"):
+			break
+		out = [aim, [trips[0]["swept"], trips[1]["swept"]]]
+		if trips.all(func(trip: Dictionary) -> bool: return trip["slow_at"] >= SLOWED):
+			break
+	_dive = [what, out]
+	return out
 
 
 ## Sekunden seit dem tiefsten Punkt einer Ellipse bis zum Winkel at, läuft über volle Runden weiter.
@@ -297,7 +329,9 @@ func plan(s) -> Array:
 		if burn[0] < 3.0:
 			return ["JETZT %d m/s gegen die Flugrichtung bremsen" % int(burn[1]), "Lage Retrograd. Danach fällt ihr auf die Stadt zu.", true]
 		return ["Abstieg zur Marsstadt in %d:%02d" % [int(burn[0]) / 60, int(burn[0]) % 60], "Dann %d m/s gegen die Flugrichtung bremsen." % int(burn[1]), false]
-	if way.get("end", "") == "boden" and absf(way["off"]) < 30000.0:
+	if falling and _order[0] - _order[1] + s.delta_v() > 1.0:
+		return ["JETZT %d m/s gegen die Flugrichtung bremsen" % int(_order[0] - _order[1] + s.delta_v()), "Lage Retrograd. Danach fällt ihr auf die Stadt zu.", true]
+	if falling or way.get("end", "") == "boden" and absf(way["off"]) < 30000.0:
 		return ["Kurs auf die Marsstadt", "Unter 10 km beginnt die Luft. Dann sagt der Rechner das Bremsen an.", false]
 	if high < ROOF:
 		return _plan_raise(s, high)
@@ -395,9 +429,9 @@ func _plan_air(s) -> Array:
 		return []
 	if s.chute_open <= 0.0 and not _tail_first(s):
 		return ["Dreht das Triebwerk nach vorn", "Lage Retrograd, sonst bremst die Luft zu wenig.", true]
-	if way["end"] == "weg":
+	if way["end"] == "weg" and not falling:
 		return ["Zu flach: Die Luft hält euch nicht", "JETZT gegen die Flugrichtung bremsen.", true]
-	if way["end"] == "bahn":
+	if way["end"] == "bahn" and not falling:
 		return ["Die Luft bremst euch", "Lage Retrograd. Danach steigt ihr noch einmal bis %d km." % int(way["high"] / 1000.0), false]
 	if s.chute_open > 0.0:
 		return ["Am Schirm", "Kurz über dem Boden mit dem Triebwerk unter 10 m/s bremsen.", false]
@@ -407,7 +441,9 @@ func _plan_air(s) -> Array:
 		return ["Langsam genug für den Fallschirm", "Er öffnet sich von selbst." if s.chute_armed else "Schaltet ihn mit der Taste für die Stufe scharf.", not s.chute_armed]
 	var wait := brake_in(s)
 	var warn := "Lage Retrograd, bis der Fallschirm aufgeht." if s.segs[0]["chute"] else "Lage Retrograd, ohne Schirm bis zum Boden."
-	if stop["speed"] > 60.0 or wait <= 0.5:
+	# Auch wer zu kurz hereinkommt, soll noch hoch genug langsam genug für den Schirm sein
+	var late: bool = stop["speed"] > 60.0 or s.segs[0]["chute"] and stop["slow_at"] < SLOWED
+	if stop["end"] == "boden" and late or wait <= 0.5:
 		return ["JETZT VOLLGAS gegen die Flugrichtung", warn, true]
 	return ["Bremsen in %d s" % int(wait), warn, wait < 5.0]
 
