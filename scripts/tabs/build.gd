@@ -67,6 +67,8 @@ func step() -> void:
 			hangar.try_launch()
 		elif view.pressed("dup") and has_fuel():
 			switch_fuel()
+		elif view.pressed("remove") and has_yard():
+			switch_yard()
 		return
 	if dy > 0 and not grabbed and (row >= palette_rows().size() - 1 if in_palette else slot >= stack.size() - 1):
 		on_launch = true
@@ -109,6 +111,21 @@ func has_fuel() -> bool:
 
 func switch_fuel() -> void:
 	view.prog.moon_fuel = not view.prog.moon_fuel
+	view.sound("click")
+
+
+## Gibt es die Wahl zwischen Boden und Raumwerft? Erst, wenn die Werft fertig ist.
+func has_yard() -> bool:
+	return view.school == null and view.camp.team.projects["shipyard"].done()
+
+
+## Nächster Start von der Raumwerft oder vom Boden. Geht es nicht, sagt eine Meldung den Grund. Zurück zum Boden geht immer.
+func switch_yard() -> void:
+	var problem: String = view.camp.team.projects["shipyard"].orbit_start_problem(view.camp)
+	if not view.prog.from_yard and problem != "":
+		hangar._say(problem, "kreuz")
+		return
+	view.prog.from_yard = not view.prog.from_yard
 	view.sound("click")
 
 
@@ -156,10 +173,15 @@ func draw(_top: float, _bottom: float) -> void:
 	slot = clampi(slot, 0, stack.size() - 1)
 	var bottom := low()
 	var stats := Parts.stage_stats(stack, prog.ship_levels())
-	var fuel := has_fuel()
-	_draw_pad(Rect2(M, TOP, 248, bottom - TOP - (86.0 if fuel else 54.0)), prog, stats[0]["mass"])
-	if fuel:
-		_draw_fuel(Rect2(M, bottom - 80.0, 248, 27))
+	# Schalter stehen über dem Startknopf, jeder nimmt der Rampe eine Zeile
+	var row_y := bottom - 80.0
+	if has_yard():
+		_draw_yard(Rect2(M, row_y, 248, 27))
+		row_y -= 32.0
+	if has_fuel():
+		_draw_fuel(Rect2(M, row_y, 248, 27))
+		row_y -= 32.0
+	_draw_pad(Rect2(M, TOP, 248, row_y + 26.0 - TOP), prog, stats[0]["mass"])
 	_draw_launch(Rect2(M, bottom - 48.0, 248, 48))
 
 	# Teileauswahl: je Zeile eine Gruppe mit ihrem Namen darüber, alle Teile auf einen Blick
@@ -213,17 +235,18 @@ func _draw_tile(r: Rect2, id: String, chosen: bool, prog: Progress) -> void:
 func _draw_pad(r: Rect2, prog: Progress, mass: float) -> void:
 	var stack: Array = prog.stack
 	var segs := Parts.build_segments(stack, prog.levels)
-	var over := mass > prog.pad_limit() + 0.0001
+	var space := prog.from_yard          # an der Werft gibt es weder Turm noch Waage
+	var over := not space and mass > prog.pad_limit() + 0.0001
 	var ground := r.end.y - 44.0
-	var high := Style.SKY.darkened(0.62)
-	var low := Style.SKY.darkened(0.3)
+	var high := Style.SKY.darkened(0.62) if not space else Style.BACK
+	var low := Style.SKY.darkened(0.3 if not space else 0.72)
 	ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), Vector2(r.end.x, ground), Vector2(r.position.x, ground)]), PackedColorArray([high, high, low, low]))
 	var left := Rect2(r.position + Vector2(0, 28), Vector2(114, ground - r.position.y - 28.0))
 	var base := Vector2(left.get_center().x + 6.0, ground)
 	# Turm wie im Flug
-	for k in 2:
+	for k in 0 if space else 2:
 		ci.draw_rect(Rect2(left.position.x + 4.0 + 12.0 * k, left.position.y + 12.0, 3, left.size.y - 12.0), Color("b04a3a"))
-	for k in int(left.size.y / 24.0):
+	for k in 0 if space else int(left.size.y / 24.0):
 		ci.draw_line(Vector2(left.position.x + 5.0, ground - k * 24.0), Vector2(left.position.x + 18.0, ground - (k + 1) * 24.0), Color("8f3a2d"), 1.5)
 	var tall := Parts.total_height(segs)
 	var s := minf(minf((left.size.y - 10.0) / maxf(tall, 1.0), 88.0 / (2.0 * Art.half_width(segs))), 56.0)
@@ -235,11 +258,14 @@ func _draw_pad(r: Rect2, prog: Progress, mass: float) -> void:
 	var tone := BAD if over else TEXT
 	ci.draw_rect(Rect2(r.position.x, ground, r.size.x, 44), Color("8a8f99").darkened(0.62) if not over else Style.EVENTS["sturm"])
 	ci.draw_rect(Rect2(r.position.x, ground, r.size.x, 4), Color("8a8f99") if not over else BAD)
-	Widgets.value(ci, r.position.x + 8.0, ground + 24.0, "gewicht", "%.2f / %d t" % [mass, int(prog.pad_limit())], Style.MEDIUM, TEXT, tone)
+	Widgets.value(ci, r.position.x + 8.0, ground + 24.0, "gewicht", "%.2f / %d t" % [mass, int(prog.pad_limit())] if not space else "%.2f t" % mass, Style.MEDIUM, TEXT, tone)
 	if over:
 		Symbols.draw(ci, "warnung", Vector2(r.end.x - 84.0, ground + 18.0), 8.0, BAD)
 		Widgets.text(ci, Vector2(r.end.x - 72.0, ground + 23.0), "zu schwer", Style.SMALL)
-	Widgets.bar(ci, Rect2(r.position.x + 8.0, ground + 32.0, r.size.x - 16.0, 6), mass / prog.pad_limit(), tone)
+	if space:
+		Widgets.text(ci, Vector2(r.position.x, ground + 24.0), "schon im Orbit", Style.SMALL, GOOD, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8.0)
+	else:
+		Widgets.bar(ci, Rect2(r.position.x + 8.0, ground + 32.0, r.size.x - 16.0, 6), mass / prog.pad_limit(), tone)
 
 	# Baupläne
 	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 28)), Style.FIELD)
@@ -284,16 +310,27 @@ func _draw_pad(r: Rect2, prog: Progress, mass: float) -> void:
 
 ## Schalter über dem Startknopf: Der nächste Flug tankt ein Stück Treibstoff vom Mond.
 func _draw_fuel(r: Rect2) -> void:
-	var prog: Progress = view.prog
-	var on := prog.moon_fuel
+	var left := str(view.camp.team.goods["treibstoff"])
+	_draw_switch(r, view.prog.moon_fuel, "Mondtreibstoff +%d %%" % roundi(view.prog.fuel_bonus() * 100.0), switch_fuel)
+	Widgets.value(ci, r.end.x - 7.0 - Widgets.value_width(left), r.position.y + 19.0, "treibstoff", left)
+
+
+## Der nächste Flug beginnt an der Raumwerft. Ist ihr Start für diese Woche weg, steht das da.
+func _draw_yard(r: Rect2) -> void:
+	var free: bool = view.camp.team.projects["shipyard"].orbit_start_problem(view.camp) == ""
+	_draw_switch(r, view.prog.from_yard, "Start von der Raumwerft", switch_yard, free)
+	if not free:
+		Symbols.draw(ci, "kreuz", Vector2(r.end.x - 14.0, r.get_center().y), 5.0, DIM)
+
+
+func _draw_switch(r: Rect2, on: bool, words: String, flip: Callable, free := true) -> void:
 	Widgets.card(ci, r, on, Color(GOLD, 0.18) if on else PANEL, GOLD if on else Style.DIVIDER)
 	var box := Rect2(r.position + Vector2(7, 7), Vector2(13, 13))
 	ci.draw_rect(box, GOLD if on else DIM, false, 1.5)
 	if on:
 		Symbols.draw(ci, "haken", box.get_center(), 5.0, GOLD)
-	Widgets.text(ci, r.position + Vector2(27, 19), "Mondtreibstoff +%d %%" % roundi(prog.fuel_bonus() * 100.0), Style.SMALL)
-	Widgets.value(ci, r.end.x - 7.0 - Widgets.value_width(str(view.camp.team.goods["treibstoff"])), r.position.y + 19.0, "treibstoff", str(view.camp.team.goods["treibstoff"]))
-	hangar.hits.append([r, switch_fuel])
+	Widgets.text(ci, r.position + Vector2(27, 19), words, Style.SMALL, TEXT if free or on else DIM)
+	hangar.hits.append([r, flip])
 
 
 func _draw_launch(r: Rect2) -> void:
@@ -355,26 +392,31 @@ func _draw_part_info(r: Rect2, id: String, prog: Progress) -> void:
 
 ## Δv als Reichweite: Marken aus den bekannten Richtwerten, jede Stufe ein Abschnitt.
 func _draw_reach(r: Rect2, stats: Array, ready: bool) -> void:
-	var total := 0.0
+	var own := 0.0
 	for st in stats:
-		total += st["dv"]
+		own += st["dv"]
+	# Wer an der Werft beginnt, hat den Weg dorthin schon hinter sich
+	var ahead: float = REACH[1][0] if view.prog.from_yard else 0.0
+	var total := own + ahead
 	var words := "Noch %d m/s bis zum Orbit" % ceili(REACH[0][0] - total)
 	for m in REACH:
 		if total >= m[0]:
 			words = "Reicht " + m[2] if ready else "Würde reichen: " + m[1]
-	Widgets.value(ci, r.position.x, r.position.y + 14.0, "dv", "Δv %d m/s" % int(total), Style.MEDIUM)
+	Widgets.value(ci, r.position.x, r.position.y + 14.0, "dv", "Δv %d m/s" % int(own), Style.MEDIUM)
 	Widgets.text(ci, Vector2(r.position.x, r.position.y + 14.0), words, Style.SMALL, TEXT if ready else DIM, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x)
 	var full := 3000.0
 	var b := Rect2(r.position.x, r.position.y + 22.0, r.size.x, 10)
 	ci.draw_rect(b, Color(1, 1, 1, 0.16))
-	var x := b.position.x
+	var x: float = b.position.x + b.size.x * ahead / full
+	if ahead > 0.0:
+		ci.draw_rect(Rect2(b.position, Vector2(x - b.position.x - 1.0, b.size.y)), Color(GOOD, 0.45))
 	for i in stats.size():
 		var w: float = minf(b.size.x * stats[i]["dv"] / full, b.end.x - x)
 		ci.draw_rect(Rect2(x, b.position.y, maxf(w - 1.0, 0.0), b.size.y), TEXT.darkened(0.12 * (i % 2)))
 		x += w
 	if view.prog.moon_fuel:
 		# Was der Mondtreibstoff dazu bringt, steht golden am Ende
-		var plain: float = Parts.stage_stats(view.prog.stack, view.prog.levels).reduce(func(sum: float, st: Dictionary) -> float: return sum + st["dv"], 0.0)
+		var plain: float = Parts.stage_stats(view.prog.stack, view.prog.levels).reduce(func(sum: float, st: Dictionary) -> float: return sum + st["dv"], ahead)
 		var from: float = minf(plain / full, 1.0) * b.size.x
 		ci.draw_rect(Rect2(b.position.x + from, b.position.y, minf(total / full, 1.0) * b.size.x - from, b.size.y), GOLD)
 	for m in REACH:
@@ -389,7 +431,7 @@ func _draw_reach(r: Rect2, stats: Array, ready: bool) -> void:
 	Widgets.text(ci, Vector2(x, r.end.y - 4.0), "Stufen", Style.SMALL, DIM)
 	x += 54.0
 	for i in mini(3, stats.size()):
-		var weak: bool = stats[i]["twr"] < (1.05 if i == 0 else 0.4)
+		var weak: bool = stats[i]["twr"] < (1.05 if i == 0 and ahead == 0.0 else 0.4)
 		# Je weniger Stufen, desto mehr steht ausgeschrieben da.
 		var s := ("%d: %d m/s" if stats.size() < 3 else "%d: %d") % [i + 1, int(stats[i]["dv"])] + (", Schub/Gewicht" if stats.size() == 1 else "")
 		Widgets.text(ci, Vector2(x, r.end.y - 4.0), s, Style.SMALL, DIM)
@@ -412,7 +454,7 @@ func hint() -> String:
 func help(l: Dictionary) -> Array:
 	var out: Array = []
 	if on_launch:
-		out = [[l["ok"], "Start"], [l["move"], "umbauen"]] + ([[l["dup"], "Mondtreibstoff"]] if has_fuel() else [])
+		out = [[l["ok"], "Start"], [l["move"], "umbauen"]] + ([[l["dup"], "Mondtreibstoff"]] if has_fuel() else []) + ([[l["remove"], "Boden/Werft"]] if has_yard() else [])
 	elif in_palette:
 		out = [[l["move"], "wählen"], [l["ok"], "anbauen"], [l["remove"], "entfernen"]]
 	else:
