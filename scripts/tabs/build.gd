@@ -4,12 +4,18 @@ extends "res://scripts/tabs/tab.gd"
 ## Marken der Reichweite: nötiges Δv in m/s
 const REACH := [[1700.0, "Orbit", "für den Orbit"], [2000.0, "Station", "bis zur Station"], [2500.0, "Mond", "bis zum Mond"]]
 
+const HEAD := 15.0                  # Platz für den Namen über jeder Gruppe
+const SPACE := 3.0                  # Abstand unter den Teilen
+const INFO := 91.0                  # Name, Werte und drei Zeilen zum gewählten Teil
+
 var in_palette := true
 var on_launch := true               # der Knopf STARTEN ist gewählt
 var row := 0
 var col := 0
 var slot := 3                       # gewähltes Teil in der Rakete
 var grabbed := false
+var heads: Array = []               # gezeichnete Gruppennamen: [Text, Rect2], für den Test
+var tiles := {}                     # gezeichnete Teile: Kennung -> Rect2, für den Test
 
 
 func reset() -> void:
@@ -152,27 +158,35 @@ func draw(_top: float, _bottom: float) -> void:
 		_draw_fuel(Rect2(M, bottom - 80.0, 248, 27))
 	_draw_launch(Rect2(M, bottom - 48.0, 248, 48))
 
-	# Teileauswahl: je Zeile eine Gruppe, alle Teile auf einen Blick
+	# Teileauswahl: je Zeile eine Gruppe mit ihrem Namen darüber, alle Teile auf einen Blick
 	var rows := palette_rows()
 	var px := 272.0
 	var tile := (ci.size.x - M - px + 4.0) / 6.0
-	var pitch := 270.0 / rows.size()
+	var info := bottom - 78.0 - INFO
+	var pitch := (info - TOP) / rows.size()
 	var described: String = stack[slot] if not in_palette and not on_launch else ""
+	heads.clear()
+	tiles.clear()
 	for ry in rows.size():
 		var ids: Array = rows[ry][1]
 		var offset := maxi(0, col - 5) if ry == row and in_palette else 0
+		var y := TOP + ry * pitch
+		var head := Rect2(px, y, ci.size.x - M - px, HEAD)
+		heads.append([Widgets.fit(rows[ry][0], Style.SMALL, head.size.x), head])
+		Widgets.text(ci, Vector2(px, y + 12.0), heads[-1][0], Style.SMALL, TEXT if ry == row and in_palette and not on_launch else DIM)
 		for cx in mini(6, ids.size() - offset):
 			var id: String = ids[cx + offset]
-			var r := Rect2(px + cx * tile, TOP + ry * pitch, tile - 4, pitch - 4)
+			var r := Rect2(px + cx * tile, y + HEAD, tile - 4, pitch - HEAD - SPACE)
 			var chosen := in_palette and not on_launch and ry == row and cx + offset == col
 			if chosen:
 				described = id
 			_draw_tile(r, id, chosen, prog)
+			tiles[id] = r
 			hangar.mark(id, r)
 			hangar.hits.append([r, func() -> void: row = ry; col = cx + offset; in_palette = true; add_part(id)])
 		if ids.size() > offset + 6:
-			Widgets.text(ci, Vector2(ci.size.x - M + 1.0, TOP + ry * pitch + pitch * 0.5), "›", Style.SMALL)
-	_draw_part_info(Rect2(px, TOP + 270.0, ci.size.x - M - px, 88), described, prog)
+			Widgets.text(ci, Vector2(ci.size.x - M + 1.0, y + (HEAD + pitch) * 0.5 + 4.0), "›", Style.SMALL)
+	_draw_part_info(Rect2(px, info, ci.size.x - M - px, INFO), described, prog)
 	_draw_reach(Rect2(px, bottom - 78.0, ci.size.x - M - px, 78), stats, view.camp.launch_problem(view.player) == "")
 
 
@@ -181,7 +195,7 @@ func _draw_tile(r: Rect2, id: String, chosen: bool, prog: Progress) -> void:
 	var tier: int = Parts.part(id).get("tier", 0)
 	var used: bool = Parts.special.has(id) and id in prog.stack
 	Widgets.card(ci, r, chosen, PANEL if have else Style.BACK, Market.TIER_COLORS[tier] if tier > 0 else Style.DIVIDER)
-	Art.tile(ci, Rect2(r.position + Vector2(5, 4), Vector2(r.size.x - 10.0, r.size.y - 24.0)), id, view.color)
+	Art.tile(ci, Rect2(r.position + Vector2(5, 3), Vector2(r.size.x - 10.0, r.size.y - 21.0)), id, view.color)
 	if not have or used:
 		ci.draw_rect(r.grow(-2.0), Color(Style.BACK, 0.68))
 	Widgets.text(ci, Vector2(r.position.x, r.end.y - 5.0), Widgets.fit(short_name(id), Style.SMALL, r.size.x - 2.0), Style.SMALL, TEXT if have and not used else DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
