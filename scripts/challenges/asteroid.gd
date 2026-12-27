@@ -234,7 +234,8 @@ class Flight extends "res://scripts/docking.gd":
 		var p := tip()
 		var a := p.angle() - turn
 		var out := rock.normal(a).rotated(turn)
-		var move := _speed_at(p)
+		var above := p - Vector2.from_angle(p.angle()) * rock.edge(a)
+		var move := _speed_at(p) + Vector2(-spin * above.y, spin * above.x)      # der Rand dreht mit, der Raum darüber nicht
 		return {"off": 0.0, "gap": p.length() - rock.edge(a), "far": INF, "speed": move.length(), "closing": -move.dot(out), "slide": move.dot(out.orthogonal()), "tilt": rad_to_deg(angle_difference((-out).angle(), ang))}
 
 	## Warum das Schiff so nicht halten würde, "" wenn alles passt.

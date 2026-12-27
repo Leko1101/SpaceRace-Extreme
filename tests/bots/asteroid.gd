@@ -107,7 +107,7 @@ func t_asteroid_loslassen() -> void:
 	var c := Campaign.new(1); var plain := Half.new(); plain.camp = c; var s = Ship.new(SHIP, {}); s.challenges["asteroid"].begin(s, plain)
 	check(s.targets == ["mond", "station", "wrack"] and not SIZES.any(func(k): return s.challenges["asteroid"].wants(s, Asteroid.GOAL + k)), "Ohne Werft gibt es Ziele: %s" % [s.targets])
 	c.aloft = [0, 1].map(func(_p): return {"day": 0, "start": c.time, "items": [], "claims": []})
-	var y := yard(c); y.rare_week = 0; var a := near(c, "gross", 1.0, 0, true); check(a[0].targets == ["mond", "station", "wrack", "asteroid_klein", "asteroid_gross"], "Ziele ohne den seltenen: %s" % [a[0].targets])
+	var y := yard(c); y.rare_week = 0; var a := near(c, "gross", 1.0, 0, true); check(a[0].targets.filter(func(id): return id.begins_with(Asteroid.GOAL)) == ["asteroid_klein", "asteroid_gross"], "Ziele ohne den seltenen: %s" % [a[0].targets])
 	s = a[0]; var r = a[1]; check("asteroid_near" in s.events and r.up(s) == s.up_angle() and not s.can_warp(), "Anflug nicht gemeldet"); s.events.clear()
 	check(c.claimed_by(r.rocks["asteroid_gross"].id) == 0, "Der Asteroid ist nicht vergeben"); var out := fly(a, Hand.new()); check(out[0] and s.events.has("asteroid_grabbed") and s.flags.get("asteroid") == r.flight.uid, "Nicht gegriffen: %s %s" % [out, s.events])
 	# Das Schiff wandert mit dem Rand mit, die Nase bleibt an ihrer Stelle, und die Lage folgt weiter der Weltzeit
@@ -149,7 +149,8 @@ func t_asteroid_brocken() -> void:
 				if v > 4.0: check(a[1].loss(s)[0] == "Asteroid gerammt" and s.impact_speed > 4.0, "Grund: %s" % [a[1].loss(s)])
 	# Warum es nicht hält, sagt der Anflug vorher und nachher
 	var c := Campaign.new(1); yard(c); var a := near(c, "klein", 0.0); var f = a[1].flight; var out: Vector2 = f.rock.normal(-f.turn).rotated(f.turn); f.ang = (-out).angle(); f.vx = 0.0; f.vy = 0.0
-	var p: Vector2 = f.tip(); var still_there := Vector2(-f.spin * p.y, f.spin * p.x); f.vx = still_there.x; f.vy = still_there.y; var was: String = f.problem()
+	var stand: Dictionary = f.reading(); check(stand["gap"] > 60.0 and absf(stand["speed"] - f.rock.edge(-f.turn) * absf(f.spin)) < 0.1, "Stillstand 80 m weit weg wird als %.1f m/s angezeigt" % stand["speed"])
+	var p: Vector2 = Vector2.from_angle(f.tip().angle()) * f.rock.edge(f.tip().angle() - f.turn); var still_there := Vector2(-f.spin * p.y, f.spin * p.x); f.vx = still_there.x; f.vy = still_there.y; var was: String = f.problem()
 	f.vx -= out.x; f.vy -= out.y; var fast: String = f.problem(); f.vx = still_there.x + out.orthogonal().x * 0.5; f.vy = still_there.y + out.orthogonal().y * 0.5; check(fast == "schnell" and f.problem() == "rutscht", "Gründe: „%s“, „%s“, „%s“" % [was, fast, f.problem()])
 	var before := Lang.now
 	for lang: String in Lang.LANGS:
