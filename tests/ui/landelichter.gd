@@ -1,6 +1,7 @@
 extends "res://tests/ui/helfer.gd"
 ## Landelichter mit echten Tasten an allen drei Orten: Eine Hälfte landet, die andere fährt den Rover. Tastatur, Controller und Ersatztasten, dazu Bilder,
-## wenn SHOTS gesetzt ist. Dafür hier die Zeile „## lauf: takt bild“ ergänzen.
+## wenn SHOTS gesetzt ist.
+## lauf: takt bild
 const Base = preload("res://scripts/projects/moonbase.gd")
 const Bot = preload("res://tests/bots/landelichter.gd")
 const Lights = preload("res://scripts/challenges/lights.gd")
@@ -9,8 +10,12 @@ const LANDER := ["sonde", "l1", "beine", "tank_m", "tank_m", "wespe", "wespe", "
 var bot := Bot.new()
 var down := {}                      # gerade gedrückte Tasten
 
+## Gemalt wird nur für die Bilder. Das spart ohne Grafikkarte fast die ganze Zeit und geht, weil mit "takt" jedes Bild gleich viel Spielzeit ist.
+func shot(name: String) -> void:
+	RenderingServer.render_loop_enabled = true; await frames(2); await super.shot(name); RenderingServer.render_loop_enabled = false
+
 func test() -> void:
-	Parts.moon = true
+	RenderingServer.render_loop_enabled = false; Parts.moon = true
 	await tour("ebene", 0, true); await tour("hoehle", 1, false); await tour("suedpol", 0, false)
 	await damaged()
 	check(bot.bad.is_empty(), "%s" % [bot.bad]); C.pad = -1; C.setup(); Parts.moon = false
@@ -57,7 +62,8 @@ func tour(site: String, p: int, pad: bool) -> void:
 	l.d = 4.0; l.work = 0.0; n = 0
 	while s.clearance() > 175.0 and n < 60 * 60: n += 1; steer(p, s, fly, true); await process_frame
 	check(a.flight.hud._hint(s, a.labels())[1].contains("Rover") and s.outcome == "", "%s: Keine Warnung, %.0f m" % [site, s.clearance()]); await shot("lichter_%s_5_im_weg" % site)
-	l.d = Lights.SITES[site]["home"] if site == "hoehle" else 60.0; n = 0; var low := false
+	# Am Südpol ist es bei 60 m so steil, dass ein stehender Rover zum Platz zurückrutscht. Sicher steht er dort in der Garage.
+	l.d = 60.0 if site == "ebene" else Lights.SITES[site]["home"]; n = 0; var low := false
 	while a.mode == "flug" and not s.grounded and s.outcome == "" and n < 60 * 90:
 		n += 1; steer(p, s, fly, false); await process_frame
 		if not low and s.clearance() < 60.0: low = true; await shot("lichter_%s_6_landung" % site)
