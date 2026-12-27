@@ -10,6 +10,8 @@ func copy(c) -> Campaign:
 	var e := Campaign.new(1); e.from_dict(JSON.parse_string(JSON.stringify(c.to_dict()))); return e
 
 func t_projekte() -> void:
+	var playable: Dictionary = Parts.playable.duplicate()
+	for k in Projects.future: Parts.playable[k] = false      # nur der Leuchtturm steht zur Wahl
 	Projects.register("leuchtturm", Turm)
 	for answer in ["fangen", "zusehen"]:
 		var c := with_base("ebene"); c.team.base.project = {}; next(c)
@@ -37,7 +39,7 @@ func t_projekte() -> void:
 		c.dock_module(0, "t3"); c.dock_module(1, "t4"); check(t.finished.size() == 1 and t.project.is_empty() and c.team.money == before + 500 and c.lead() == (boss + 1) % 2, "Nicht fertig: %s" % [t.checklist(t.built())])
 		check(t.ship_part(c) == {"energie": 1} and c.chronicle.any(func(k): return "Werbeturm" in k[2]), "Abschluss fehlt in der Chronik")
 		next(c); check(c.plan["stage"] == "projekt", "Danach ist nicht wieder die Station dran: %s" % c.plan)
-	Projects.unregister("leuchtturm")
+	Projects.unregister("leuchtturm"); Parts.playable = playable
 	verdict("PROJEKTE")
 
 ## Spielstände mit Regeln 11 (Etappe 3) und 12 ohne die neuen Projekte laden vollständig.

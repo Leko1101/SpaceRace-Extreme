@@ -11,7 +11,7 @@ extends "res://scripts/projects/project.gd"
 
 const Guests = preload("res://scripts/projects/hotel_guests.gd")
 
-const PLAYABLE := false
+const PLAYABLE := true
 
 const AROUND := 6                   # Spalten, einmal rund um den Ring. Gegenüber liegt immer drei Spalten weiter
 const DEEP := 4                     # Reihen von der Nabe nach außen
@@ -540,7 +540,11 @@ func ship_part(_c) -> Dictionary:
 	if finished.is_empty():
 		return {}
 	var now := measure(built())
-	return {"geld": int(now["sterne"] * SHIP_MONEY), "passagiere": clampi(roundi(now["sterne"]) - 2, 1, 3)}
+	return {"geld": int(now["sterne"] * SHIP_MONEY), "passagiere": seats(now["sterne"])}
+
+
+static func seats(stars: float) -> int:
+	return clampi(roundi(stars) - 2, 1, 3)
 
 
 func to_dict() -> Dictionary:
