@@ -224,6 +224,15 @@ func engine_earned() -> bool:
 	return done("forschung")
 
 
+## Die Versuchswerft schenkt euch das neue Triebwerk. Es zählt wie ein erforschtes Teil und wird mit der Forschung gespeichert.
+func finish(c, what: String) -> String:
+	var text := super.finish(c, what)
+	if what == "forschung":
+		c.team.levels[ENGINE] = 1
+		text += " und %s geschenkt" % Parts.part(ENGINE)["name"]
+	return text
+
+
 ## Leerer Text heißt: Jetzt darf eine Rakete von der Werft starten. Sie ist schon im Orbit und braucht keine erste Stufe.
 func orbit_start_problem(c) -> String:
 	if not done():
