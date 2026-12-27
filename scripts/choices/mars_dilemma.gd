@@ -24,7 +24,7 @@ func figures(id: String) -> Array:
 	if id == "ruhe":
 		return [["nächstes Modul", LATE if window() == 0 else "0 €"]] + list + [["Schaden", "keiner"]]
 	var fuel: int = project.fusion_rate(camp)
-	return list + [["Fusionstreibstoff", "%d → %d" % [fuel, fuel * times]], ["Modul kaputt", LATE if last() > camp.WEEKS else "%d %%" % roundi(project.STORM_RISK * 100.0)]]
+	return list + [["Fusionstreibstoff", "%d → %d" % [fuel, fuel * times]], ["Modul kaputt", "%d %%" % (0 if last() > camp.WEEKS else roundi(project.STORM_RISK * 100.0))]]
 
 
 ## Nach dieser Woche ist der Sturm vorbei.
