@@ -2,8 +2,11 @@ extends "res://tests/bots/helfer.gd"
 ## Das Triebwerk Nova aus der Versuchswerft: verdienen, in der Werkstatt sehen, damit fliegen, speichern, und wofür es taugt.
 const Shipyard = preload("res://scripts/projects/shipyard.gd")
 const Build = preload("res://scripts/tabs/build.gd")
+const Lang = preload("res://scripts/lang.gd")
+const W = preload("res://scripts/widgets.gd")
 
 const NOVA := Shipyard.ENGINE
+const WIDE := 356.0      # so breit ist die Beschreibung in der Werkstatt einer Bildschirmhälfte, unter zwei Zeilen steht schon das Δv
 ## Eine Versuchswerft, der letzte Eintrag ist das Modul, mit dem sie fertig wird: [Art, Spalte, Reihe]
 const YARD := [["solar", 0, 3], ["pruefstand", 1, 3], ["dock", 2, 3], ["labor", 0, 1]]
 const ROCKET := ["kapsel", "fracht", "tank_l", NOVA, "trenner", "tank_xl", "titan"]
@@ -73,3 +76,10 @@ func t_nova_vergleich() -> void:
 		p.stack = ["kapsel", tank, NOVA]; check(p.launch_problem() == "Zu wenig Schub zum Abheben", "Vom Boden mit %s: %s" % [tank, p.launch_problem()])
 	var most: float = Parts.PARTS[NOVA]["ve"]; check(Parts.PARTS.values().all(func(q: Dictionary) -> bool: return q.get("ve", 0.0) <= most), "Etwas ist sparsamer als Nova")
 	verdict("NOVA VERGLEICH")
+
+## Die Beschreibung passt in jeder Sprache über das Δv.
+func t_nova_text() -> void:
+	var before := Lang.now; var text: String = Parts.info(NOVA)
+	for lang: String in Lang.LANGS:
+		Lang.choose(lang); check((lang == "de") == (Lang.t(text) == text), "%s: keine Übersetzung" % lang); check(W.para_lines(text, WIDE) <= 2, "%s: %d Zeilen: %s" % [lang, W.para_lines(text, WIDE), Lang.t(text)])
+	Lang.choose(before); verdict("NOVA TEXT")

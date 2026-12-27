@@ -49,7 +49,7 @@ const INFO := {
 	"merkur": "Kräftig: gut für die erste Stufe.",
 	"luna": "Sparsam im Vakuum, schwach in der Luft: für Oberstufen.",
 	"titan": "Enormer Schub für schwere Raketen.",
-	"testtriebwerk": "Aus eurer Versuchswerft: sehr sparsam im Vakuum, aber schwer. Lohnt sich erst ab Tank L und schwerer Last.",
+	"testtriebwerk": "Sehr sparsam im Vakuum, aber schwer: lohnt sich erst mit großem Tank und viel Last.",
 	"trenner": "Alles darunter wird abgeworfen, wenn du die Stufe trennst.",
 	"booster": "Seitliche Starthilfe für 20 s, fällt leer ab.",
 	"beine": "Landung bis 12 m/s statt 6 m/s. Gehört an die oberste Stufe.",

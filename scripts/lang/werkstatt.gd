@@ -458,7 +458,7 @@ const TEXTS := {
 	"Kräftig: gut für die erste Stufe.": ["Strong: good for the first stage.", "Potente: bueno para la primera etapa."],
 	"Sparsam im Vakuum, schwach in der Luft: für Oberstufen.": ["Thrifty in a vacuum, weak in air: for upper stages.", "Ahorrador en el vacío, débil en el aire: para etapas superiores."],
 	"Enormer Schub für schwere Raketen.": ["Enormous thrust for heavy rockets.", "Empuje enorme para cohetes pesados."],
-	"Aus eurer Versuchswerft: sehr sparsam im Vakuum, aber schwer. Lohnt sich erst ab Tank L und schwerer Last.": ["From your test shipyard: very thrifty in a vacuum, but heavy. Only pays off from Tank L up with a heavy load.", "De vuestro astillero de pruebas: muy ahorrador en el vacío, pero pesado. Solo compensa desde el depósito L con carga pesada."],
+	"Sehr sparsam im Vakuum, aber schwer: lohnt sich erst mit großem Tank und viel Last.": ["Very thrifty in a vacuum, but heavy: only pays off with a big tank and a big load.", "Muy ahorrador en el vacío, pero pesado: solo compensa con mucho combustible y carga."],
 	"Alles darunter wird abgeworfen, wenn du die Stufe trennst.": ["Everything below is dropped when you separate the stage.", "Todo lo de abajo se suelta al separar la etapa."],
 	"Seitliche Starthilfe für 20 s, fällt leer ab.": ["Side boost for 20 s, drops off when empty.", "Ayuda lateral al despegue durante 20 s, se suelta al vaciarse."],
 	"Landung bis 12 m/s statt 6 m/s. Gehört an die oberste Stufe.": ["Landing at up to 12 m/s instead of 6 m/s. Belongs on the top stage.", "Aterrizaje hasta 12 m/s en vez de 6 m/s. Va en la etapa superior."],
