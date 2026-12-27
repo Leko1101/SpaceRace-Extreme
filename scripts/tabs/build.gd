@@ -34,8 +34,11 @@ func leave() -> void:
 func palette_rows() -> Array:
 	# Die Reisekapsel erscheint erst mit ihrer Forschung, vorher steht sie nur im Labor. Das Triebwerk Nova bringt erst die Raumwerft.
 	var rows: Array = Parts.PALETTE.map(func(g: Array) -> Array: return [g[0], g[1].filter(func(id: String) -> bool: return not id in ["kapsel_xl", "testtriebwerk"] or view.prog.has_part(id))])
-	# Gebaute Stationsmodule stehen vor den Spezialteilen, beide gibt es nur einmal.
-	var items: Array = view.camp.team.station.ready_modules() + view.prog.items.keys()
+	# Fertige Module aller Projekte stehen vor den Spezialteilen, beide gibt es nur einmal.
+	var items: Array = []
+	for p in view.camp.team.projects.values():
+		items.append_array(p.ready_modules())
+	items.append_array(view.prog.items.keys())
 	if not items.is_empty():
 		rows.append(["Spezialteile", items])
 	return rows
