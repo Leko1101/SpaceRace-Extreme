@@ -1,10 +1,9 @@
 extends "res://scripts/projects/project.gd"
 ## Raumwerft: Fängt Asteroiden und macht aus ihnen ganze Rümpfe. Noch ausgeschaltet.
 ##
-## Das hier ist der Rahmen: Namen, Texte und Funktionen stehen fest, Zahlen und Antworten sind erste Werte. Regeln: Issue 63.
-##
 ## Statt des Gleichgewichts zählt der freie Platz (balance): In der Mitte liegt das Baudock, dort wächst der Rumpf. Module dürfen
-## hinein, nehmen ihm aber die Länge. Links hält die Leitstelle alles zusammen, rechts fährt das fertige Schiff hinaus.
+## hinein, nehmen ihm aber die Länge. Fertig wird die Werft erst, wenn ein ganzer Rumpf hineinpasst, siehe checklist().
+## Links hält die Leitstelle alles zusammen, rechts fährt das fertige Schiff hinaus.
 ##
 ## Erz ist kein Vorrat zum Ausgeben: Ein gefangener Asteroid hängt an der Werft und wird Woche für Woche weniger, siehe ore.
 
@@ -74,6 +73,7 @@ var orbit_used := 0                 # und so viele waren es in dieser Woche
 
 func _init() -> void:
 	setup("shipyard", "Raumwerft", "y", TYPES, ORDER, LOUD, PROJECTS)
+	basics = "Dazu genug Strom und %d freie Felder im Baudock." % HULL_LENGTH
 	dilemma = NEAR_MISS
 	dilemma_news = "Ein Asteroid mit seltenem Erz kommt der Erde sehr nahe. Am Montag entscheidet ihr, was ihr tut."
 
@@ -150,17 +150,17 @@ func hull_progress() -> float:
 	return hull
 
 
-## So viel kommt in einer Woche dazu. 0, wenn nicht gebaut wird oder etwas im Weg steht. staff wie bei measure().
-func hull_rate(staff := {}) -> float:
+## So viel kommt in einer Woche dazu. 0, wenn nicht gebaut wird oder etwas im Weg steht. staff und crew wie bei measure().
+func hull_rate(staff := {}, crew = {}) -> float:
 	if modules.is_empty() or not hull_fits(built()):
 		return 0.0
-	return (1.0 + CRANE * working("kran", staff).size()) / HULL_WEEKS
+	return (1.0 + CRANE * working("kran", staff, crew).size()) / HULL_WEEKS
 
 
 ## Die fertigen Module dieser Art, die Strom haben und in denen jemand arbeitet.
-func working(type: String, staff: Dictionary) -> Array:
+func working(type: String, staff: Dictionary, crew = {}) -> Array:
 	var fixed := built()
-	var dark: Array = measure(fixed)["dark"]
+	var dark: Array = measure(fixed, staff, crew)["dark"]
 	return fixed.filter(func(m: Dictionary) -> bool: return m["type"] == type and staff.has(m["uid"]) and not m["uid"] in dark)
 
 
@@ -202,7 +202,7 @@ func ore_rate(c) -> int:
 	var staff := here(c.team.crew.staff(c.week))
 	var most := 0
 	for type in SMELTERS:
-		most += SMELTERS[type] * working(type, staff).size()
+		most += SMELTERS[type] * working(type, staff, c.team.crew).size()
 	return mini(ore, most)
 
 
@@ -249,6 +249,14 @@ func ship_part(_c) -> Dictionary:
 
 # --- Projekt und Woche ---------------------------------------------------------------------
 
+## Zu den Zielen jeder Richtung gehört ein Baudock, in das ein Rumpf passt. Es heißt "bucht" wie in measure().
+func checklist(list: Array) -> Array:
+	var out := super.checklist(list)
+	if not out.is_empty():
+		out.append(["bucht", hull_bay(list).size(), HULL_LENGTH, hull_fits(list)])
+	return out
+
+
 func half() -> bool:
 	return built().size() > HALF
 
@@ -265,9 +273,9 @@ func solve(c, choice: String) -> void:
 func week(c, staff: Dictionary, lines_out: Array, made: Array) -> int:
 	if modules.is_empty():
 		return 0
-	hull += hull_rate(here(staff))
-	if hull >= 1.0:
-		hull = 0.0
+	hull += hull_rate(here(staff), c.team.crew)
+	while hull >= 1.0:
+		hull -= 1.0                 # was übrig ist, gehört schon zum nächsten
 		hulls += 1
 		made.append(["Im Baudock fertig geworden", "ein Rumpf"])
 	var out := super.week(c, staff, lines_out, made)
