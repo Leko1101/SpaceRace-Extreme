@@ -247,12 +247,12 @@ func strip(ship: Ship, x0: float, col: float) -> bool:
 	return true
 
 
-## Die drei Werte für einen Anflug, turning steht klein unter dem Tempo.
-func _values(d: Ship.Docking, far: float, turning: String, x0: float, col: float) -> void:
+## Die drei Werte für einen Anflug, turning steht klein unter dem Tempo. Bis limit ist es grün.
+func _values(d: Ship.Docking, far: float, turning: String, x0: float, col: float, limit := Ship.Docking.SPEED) -> void:
 	var r := d.reading()
 	hud._value(x0, "Abstand", "%.1f m" % far)
 	W.text(hud.ci, Vector2(x0, 67), "%s %.1f m/s" % ["näher mit" if r["closing"] >= 0.0 else "weg mit", absf(r["closing"])], Style.SMALL, Style.DIM)
-	hud._value(x0 + col, "Tempo", "%.1f m/s" % r["speed"], Style.GOOD if r["speed"] <= Ship.Docking.SPEED else (Style.BAD if r["speed"] > Ship.Docking.CRASH else Style.TEXT))
+	hud._value(x0 + col, "Tempo", "%.1f m/s" % r["speed"], Style.GOOD if r["speed"] <= limit else (Style.BAD if r["speed"] > Ship.Docking.CRASH else Style.TEXT))
 	W.text(hud.ci, Vector2(x0 + col, 67), turning, Style.SMALL, Style.DIM)
 	var gas := d.gas / Ship.Docking.GAS
 	hud._value(x0 + 2.0 * col, "Schubgas", "%d %%" % ceili(gas * 100.0) if gas > 0.0 else "Reserve", Style.TEXT if gas > 0.2 else Style.BAD)
