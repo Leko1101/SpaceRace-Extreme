@@ -252,7 +252,9 @@ func draw_ship(ship: Ship, cam: Array) -> void:
 		_draw_jets(ship, f, 0.0, on, cam[4])
 		var r := f.reading()
 		if r["speed"] > 0.05:
-			var way := Vector2(f.vx, f.vy) - Vector2(-f.spin * f.y, f.spin * f.x)
+			# Dieselbe Bewegung wie in den Zahlen: gegenüber dem Rand vor der Nase
+			var out := -Vector2.from_angle(f.ang - deg_to_rad(r["tilt"]))
+			var way: Vector2 = -out * r["closing"] + out.orthogonal() * r["slide"]
 			flight._arrow(on.call(mid), (on.call(mid + way) - on.call(mid)).angle(), 46.0 + minf(way.length() * 14.0, 60.0), Style.GOOD if r["closing"] <= f.TOUCH and absf(r["slide"]) <= f.SLIDE else Style.BAD, "%.1f m/s" % r["speed"])
 	W.player_sign(flight, on.call(mid - Vector2.from_angle(f.ang) * (f.length * 0.5 + 2.0)), 7.0, view.player)
 
@@ -361,7 +363,7 @@ func strip(ship: Ship, x0: float, col: float) -> bool:
 	var f := grab(ship)
 	if f == null:
 		return super.strip(ship, x0, col)
-	_values(f, maxf(f.reading()["gap"], 0.0), "%s, dreht %s" % [_wide(f.rock), _turning(f.rock)], x0, col)
+	_values(f, maxf(f.reading()["gap"], 0.0), "%s, dreht %s" % [_wide(f.rock), _turning(f.rock)], x0, col, f.TOUCH)
 	return true
 
 
