@@ -7,7 +7,7 @@ const Projects = preload("res://scripts/projects/index.gd")
 const PLANS := {
 	"forschung": {
 		"mit Labor": [["solar", 3, 1], ["kuppel", 4, 2], ["wohnen", 4, 3], ["labor", 5, 2], ["eislabor", 5, 3]],
-		"zwei Eislabore": [["solar", 3, 1], ["kuppel", 4, 2], ["wohnen", 4, 3], ["eislabor", 5, 3], ["eislabor", 6, 3]]},
+		"nur ein Eislabor": [["solar", 3, 1], ["kuppel", 4, 2], ["wohnen", 4, 3], ["eislabor", 5, 3]]},
 	"industrie": {
 		"mit Garten": [["solar", 3, 1], ["kuppel", 4, 2], ["garten", 4, 3], ["dock", 2, 2], ["baufabrik", 3, 3]],
 		"zwei Fabriken": [["solar", 3, 1], ["dock", 2, 2], ["baufabrik", 4, 2], ["baufabrik", 3, 3]]},
@@ -106,14 +106,14 @@ func t_mars_rover() -> void:
 	check(y.land(c, 0, uid, Mars.FAR + 1.0) == "" and y.find(uid)["state"] == "bereit" and not y.window_hit(c), "Zu weit weg"); check("Rover" in y.land(c, 0, uid, -900.0) and y.find(uid)["state"] == "unterwegs" and y.finished.is_empty() and y.remove_problem(uid) != "", "Rover")
 	var made: Array = []; y.week(c, {}, [], made); check(has(made, "Der Rover hat gebracht") and y.finished == [["industrie", c.week]], "Der Rover schließt nichts ab: %s" % [y.finished]); verdict("MARS ROVER")
 
-## Leben unter dem Eis: mit Leuten nach zwei bis vier Wochen, ohne später, genau einmal. Im Sturm ruht die Suche.
+## Leben unter dem Eis: mit Leuten nach ein bis zwei Wochen, ohne später, genau einmal. Im Sturm ruht die Suche.
 func t_mars_entdeckung() -> void:
 	for staffed in [true, false]:
 		var c := round_with_city("forschung"); var y := city(c, LAB); y.dilemma_state = "ruhe"; var lab: String = y.modules[-1]["uid"]; var who: Dictionary = {lab: c.team.crew.members[0]} if staffed else {}; var when := 0
 		for i in 12:
 			var made: Array = []; var plain := int(y.measure(y.built(), who, c.team.crew)["wissen"]); var got := y.week(c, who, [], made); var hit := has(made, "Leben unter dem Eis"); check(got == plain + (Mars.DISCOVERY if hit else 0) and not (hit and when > 0), "Woche %d: %d statt %d" % [i, got, plain])
 			if hit: when = i + 1
-		check(y.found_life() and (when in [2, 3, 4] if staffed else when in [5, 6]), "Gefunden in Woche %d, jemand da: %s" % [when, staffed]); print("  Entdeckung nach %d Wochen, jemand da: %s" % [when, staffed])
+		check(y.found_life() and (when in [1, 2] if staffed else when in [3, 4]), "Gefunden in Woche %d, jemand da: %s" % [when, staffed]); print("  Entdeckung nach %d Wochen, jemand da: %s" % [when, staffed])
 	var c := round_with_city("forschung"); var y := city(c, LAB); y.solve(c, "ruhe"); y.week(c, {}, [], []); check(y.search == 0.0, "Im Sturm wird gesucht"); y = city(round_with_city("forschung"), LAB); y.modules[-1]["y"] = 1; check(y.search_rate(y.measure(y.built())) == 0.0, "Suche ohne Eis"); verdict("MARS ENTDECKUNG")
 
 ## Die Baufabrik stellt jede zweite Woche ein eingezeichnetes Modul auf, kostenlos und ohne Fenster. Sonst verschenkt sie das nächste.
@@ -124,7 +124,7 @@ func t_mars_baufabrik() -> void:
 	made = []; for i in 2: y.week(c, {}, [], made)
 	check(has(made, "kostet nichts") and y.gifts == 1, "Ohne Plan: %s" % [made]); var gift := put(y, ["solar", 5, 2], "plan"); money = c.team.money; check(c.build_module(0, gift) == "" and c.team.money == money and y.gifts == 0, "Das Geschenk kostet")
 	# Ein Modul der Fabrik kann das Projekt am Wochenende abschließen. Zwei Fabriken bauen nicht schneller, eine dunkle gar nicht
-	c = round_with_city("industrie"); y = city(c, FACTORY + [["baufabrik", 4, 2]]); put(y, ["dock", 2, 2], "plan"); y.growth = 0.5; money = c.team.money; var lines: Array = []; y.week(c, {}, lines, []); check(y.finished.size() == 1 and c.team.money == money + 3000 and y.growth == 0.0, "Abschluss am Wochenende: %s" % [y.finished])
+	c = round_with_city("industrie"); y = city(c, FACTORY + [["baufabrik", 4, 2]]); put(y, ["dock", 2, 2], "plan"); y.growth = 0.5; money = c.team.money; var lines: Array = []; y.week(c, {}, lines, []); check(y.finished.size() == 1 and c.team.money == money + Mars.PROJECTS["industrie"]["pay"]["geld"] and y.growth == 0.0, "Abschluss am Wochenende: %s" % [y.finished])
 	y = bare("industrie"); put(y, ["dock", 4, 2]); put(y, ["baufabrik", 3, 3]); check(y.growth_rate(y.measure(y.built())) == 0.0 and y.search_rate(y.measure(y.built())) == 0.0, "Dunkle Fabrik baut"); verdict("MARS BAUFABRIK")
 
 ## Staubsturm: abgeschaltet bringt die Stadt nichts, beim Weiterarbeiten das Doppelte. Danach fehlt höchstens ein Modul, und das kostet die Hälfte.

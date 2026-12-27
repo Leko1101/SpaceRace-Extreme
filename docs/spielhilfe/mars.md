@@ -6,8 +6,8 @@ Die Marsstadt ist ein Zukunftsprojekt. Ist die Mondbasis fertig, fragt die Bespr
 
 | Richtung | Stadt | Ziel | Besonderes Modul | Belohnung |
 |---|---|---|---|---|
-| Forschung | Leben unter dem Eis | 45 Wissen je Woche, 4 Plätze | Eislabor | 120 Wissen und die günstigste offene Teileforschung |
-| Industrie | Wachsende Fabrikstadt | 350 € je Woche, 2 Landefelder | Baufabrik | 3000 € |
+| Forschung | Leben unter dem Eis | 30 Wissen je Woche, 4 Plätze | Eislabor | 120 Wissen und die günstigste offene Teileforschung |
+| Industrie | Wachsende Fabrikstadt | 350 € je Woche, 2 Landefelder | Baufabrik | 2500 € |
 | Menschen | Kuppelstadt | 12 Plätze, 200 € je Woche | Stadtkuppel | 1000 € und noch jemand für die Besatzung |
 
 Dazu braucht jede Stadt genug Strom für alles.
@@ -52,7 +52,7 @@ Stehen neben der Landestation drei Module, zieht ein Sturm auf. Am Montag entsch
 
 ## Was die Stadt kann
 
-- **Eislabor:** Es sucht nach Leben unter dem Eis. Arbeitet dort jemand, geht es viel schneller. Für die Entdeckung gibt es einmal 150 Wissen.
+- **Eislabor:** Es sucht nach Leben unter dem Eis. Arbeitet dort jemand, dauert es ein bis zwei Wochen, sonst etwa drei. Für die Entdeckung gibt es einmal 150 Wissen.
 - **Baufabrik:** Jede zweite Woche stellt sie ein eingezeichnetes Modul auf, ohne Geld und ohne Flug. Ist nichts eingezeichnet, kostet euer nächstes Modul nichts.
 - **Fusionswerk:** Zusammen mit einem Eisbohrer macht es Fusionstreibstoff, wenn an einem von beiden jemand arbeitet. Er liegt jedes Wochenende gleich in eurem Lager und bringt Raketen doppelt so viel wie normaler Treibstoff. Außerdem füllt das Fusionswerk gelandete Raketen ganz auf.
 
