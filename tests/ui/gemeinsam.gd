@@ -21,6 +21,11 @@ func hold(p: int, action: String, on: bool) -> void:
 	else: e = InputEventKey.new(); e.physical_keycode = C.KEYS[p][action][0]
 	e.pressed = on; Input.parse_input_event(e); await frames(2)
 
+## Die wartende oder sichtbare Meldung mit diesem Text, {} wenn sie schon weg ist.
+func told(v, what: String) -> Dictionary:
+	for m in v.messages.list: if m["text"] == what: return m
+	return {}
+
 func orbit(s) -> void:
 	s.grounded = false; s.ignited = true; s.heat_proof = true; s.max_alt = 90000.0; s.target = "station"
 	var r := 190000.0; s.x = 0.0; s.y = r; s.vx = sqrt(s.MU[0] / r); s.vy = 0.0; s.predict()
@@ -76,7 +81,16 @@ func round_with(p: int) -> void:
 	await press(p, "ok"); await frames(10); check(j.state == "" and s.t > t and s.segs.size() == stages and not s.chute_armed and not b.card.visible, "Allein weiter: %s, %d Stufen" % [j.state, s.segs.size()])
 	await press(p, "skip"); check(s.skip_left > 0.0, "Allein vorspulen geht nicht mehr"); s.stop_skip()
 	# Flugende bringt die helfende Person zurück
-	j.closed = [[], []]; await frames(3); await press(q, "payload"); check(b.mode == "hilfe", "Zweites Manöver"); s.outcome = "abort"; a.finish_flight(); await frames(3); check(b.mode == "hangar" and j.state == "" and a.mode == "ergebnis" and b.messages.list.any(func(m: Dictionary) -> bool: return "vorbei" in m["text"]), "Nach dem Flug: %s" % b.mode)
+	j.closed = [[], []]; await frames(3)
+	# Was unter dem Ruf oder während der Hilfe ankommt, wartet und steht danach in der Werkstatt
+	b.messages.list.clear(); b.toast("Unter dem Ruf", 0.5); await frames(40); check(b.card.visible and told(b, "Unter dem Ruf").get("left", 0.0) == 0.5, "Meldung unter dem Ruf läuft ab: %s" % [b.messages.list])
+	await press(q, "payload"); check(b.mode == "hilfe", "Zweites Manöver"); b.toast("Beim Helfen", 0.5); await frames(60)
+	for word in ["Unter dem Ruf", "Beim Helfen"]: check(told(b, word).get("left", 0.0) > 0.4, "Meldung läuft ungesehen ab: %s, übrig %s" % [word, b.messages.list])
+	s.outcome = "abort"; a.finish_flight(); await frames(3); check(b.mode == "hangar" and j.state == "" and a.mode == "ergebnis" and b.messages.list.any(func(m: Dictionary) -> bool: return "vorbei" in m["text"]), "Nach dem Flug: %s" % b.mode)
+	for word in ["Unter dem Ruf", "Beim Helfen"]:
+		var seen := false; var guard := 0
+		while not told(b, word).is_empty() and guard < 120: seen = seen or told(b, word)["visible"]; guard += 1; await frames(1)
+		check(seen and guard < 120, "Meldung nach der Rückkehr: %s, gezeigt %s, %d Bilder" % [word, seen, guard])
 	# Speichern mittendrin: beide stehen vor dem Start, auch der Start ist wieder da
 	fresh(); main.joint.reset(); await begin(); a.prog.stack = ["kapsel", "schirm", "tank_m", "funke"]; a.launch(); orbit(a.ship); await frames(5); await press(q, "payload"); check(b.mode == "hilfe", "Drittes Manöver")
 	main.save_game(); check(main.load_slot(main.SAVE_PATH) or main.load_slot(main.BACKUP_PATH), "Laden"); await frames(10); camp = main.camp

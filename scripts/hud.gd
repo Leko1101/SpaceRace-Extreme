@@ -77,10 +77,10 @@ func _phase(ship: Ship) -> String:
 	for sc in flight.scenes:
 		if sc.phase(ship) != "":
 			return sc.phase(ship)
-	if not Bodies.is_home(ship.body):
-		return "mond"
 	if docking(ship):
 		return "docken"
+	if not Bodies.is_home(ship.body):
+		return "mond"
 	if not ship.in_atmosphere():
 		return "all"
 	return "aufstieg" if ship.vertical_speed() >= 0.0 or ship.thrust_now > 0.0 else "abstieg"
@@ -94,11 +94,11 @@ func help_of(name: String) -> Array:
 	return HELP[name]
 
 
-## Nah genug an Station, Wrack oder Notruf, dass die Mitte ganz frei bleiben soll.
+## Nah genug an Station, Wrack, Notruf oder einem Ziel am Mond, dass die Mitte ganz frei bleiben soll.
 func docking(ship: Ship) -> bool:
 	if flight.stage() != null:
 		return true
-	if not Bodies.is_home(ship.body) or ship.target == "mond" or ship.in_atmosphere():
+	if not ship.at_target_body() or ship.target == "mond" or ship.in_atmosphere():
 		return false
 	return ship.target_relative(ship.target)[4] < 20000.0
 
@@ -111,7 +111,9 @@ func draw() -> void:
 	_draw_strip(ship)
 	left_y = STRIP + 2.0 + G
 	right_y = left_y
-	if not view.simulation:
+	if view.school != null:
+		left_y = view.school.draw_field(ci, Vector2(G, left_y), flight.size.x * 0.5 - G * 1.5) + G
+	elif not view.simulation and not view.last:
 		_draw_contracts(ship, small)
 	if flight.show_map:
 		_draw_course(ship)
@@ -135,8 +137,8 @@ func _draw_strip(ship: Ship) -> void:
 	ci.draw_rect(Rect2(0, STRIP, width, 2), view.color)
 	W.player_sign(ci, Vector2(20, 16), 8.0, view.player)
 	W.text(ci, Vector2(36, 22), "Spieler %d" % (view.player + 1), Style.MEDIUM, view.color)
-	W.text(ci, Vector2(12, 45), "Simulator" if view.simulation else Campaign.date_text(view.mission.clock(ship)), Style.SMALL)
-	W.text(ci, Vector2(12, 67), "%d Stufe%s" % [ship.segs.size(), "" if ship.segs.size() == 1 else "n"], Style.SMALL, Style.DIM)
+	W.text(ci, Vector2(12, 45), ("Flugschule" if view.school != null else "Simulator") if view.simulation else Campaign.date_text(view.mission.clock(ship)), Style.SMALL)
+	W.text(ci, Vector2(12, 67), "Sternenschiff" if view.last else "%d Stufe%s" % [ship.segs.size(), "" if ship.segs.size() == 1 else "n"], Style.SMALL, Style.DIM)
 	var x0 := 136.0
 	var col := (width - x0 - 12.0) / 3.0
 	if flight.scenes.any(func(sc) -> bool: return sc.strip(ship, x0, col)):
@@ -147,7 +149,8 @@ func _draw_strip(ship: Ship) -> void:
 	W.text(ci, Vector2(x0, 67), "%s %.1f m/s" % ["sinkt" if vs < -0.05 else "steigt", absf(vs)], Style.SMALL, Style.BAD if falling else Style.DIM)
 	_value(x0 + col, "Tempo", "%d m/s" % int(ship.speed()))
 	W.text(ci, Vector2(x0 + col, 67), "Schub", Style.SMALL, Style.DIM)
-	W.bar(ci, Rect2(x0 + col + 48, 58, col - 64, 10), ship.throttle, Style.TEXT)
+	var thrust_w := maxf(48.0, W.text_width("Schub", Style.SMALL) + 8.0)
+	W.bar(ci, Rect2(x0 + col + thrust_w, 58, col - 16.0 - thrust_w, 10), ship.throttle, Style.TEXT)
 	var seg := ship.bottom()
 	var fuel: float = Parts.seg_fuel(seg) / maxf(seg["fuel_max"] + (seg["side_max"] if seg["sides"] > 0 else 0.0), 0.001)
 	_value(x0 + 2.0 * col, "Treibstoff", "%d %%" % ceili(fuel * 100.0), Style.TEXT if fuel > 0.25 else Style.BAD)
@@ -242,7 +245,7 @@ func _draw_orbit(ship: Ship) -> void:
 		rows.append(["Periapsis", view.dist(o[1]), Style.GOOD if o[1] > Bodies.atmo(ship.body) else Style.TEXT])
 	if ship.has_computer():
 		rows.append(["Lage", Ship.SAS_NAMES[ship.sas], Style.TEXT])
-	if flight.show_map or (space and Bodies.is_home(ship.body) and ship.target != "mond"):
+	if flight.show_map or (space and ship.at_target_body() and ship.target != "mond"):
 		rows.append(["Ziel", Ship.TARGETS[ship.target]["name"], Style.TARGET])
 	var gas := 0.0
 	var gas_max := 0.0

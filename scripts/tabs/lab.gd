@@ -195,6 +195,7 @@ func draw(_top: float, _bottom: float) -> void:
 				if r["costs"].size() > 1:
 					x += Widgets.pips(ci, Vector2(x, y - 10.0), view.prog.level(r["id"]), r["costs"].size(), TEXT if can else DIM) + 5.0
 				Widgets.cost(ci, rect.end.x - 6.0, y, price, Style.SMALL, TEXT if can else DIM, can)
+				hangar.mark(r["id"], rect)
 	_draw_band(blocks[2], pick)
 
 	var left := Parts.RESEARCH.filter(func(e: Dictionary) -> bool: return not camp.price(e).is_empty())
@@ -251,6 +252,7 @@ func _draw_band(band: Dictionary, pick: Callable) -> void:
 			if not price.is_empty():
 				end = Widgets.cost(ci, end, y, price, Style.SMALL, TEXT if can else DIM, can) - 4.0
 			Widgets.slim(ci, Vector2(rect.position.x + 26.0, y), r["name"], Style.SMALL, TEXT if can or price.is_empty() else DIM, end - rect.position.x - 26.0)
+			hangar.mark(r["id"], rect)
 
 
 func hint() -> String:

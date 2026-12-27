@@ -70,6 +70,8 @@ const PALETTE := [
 ]
 
 const START_PARTS := ["kapsel", "tank_s", "funke", "messgeraet"]
+const CLOSER := 1.4                 # mehrere Triebwerke rücken um so viel enger zusammen
+const OVERHANG := 0.4               # so viele Meter dürfen sie zusammen breiter sein als der Tank darüber
 const PAD_LIMIT: Array[float] = [2.0, 5.0, 12.0, 30.0]
 
 ## Forschung: "part" schaltet ein Teil frei, sonst ist es ein Upgrade.
@@ -243,6 +245,43 @@ static func build_segments(stack: Array, levels: Dictionary) -> Array:
 				cur["dry"] += p["mass"]
 	segs.append(cur)
 	return segs
+
+
+## Breite des dicksten Tanks einer Stufe, ohne Tank so breit wie die Kapsel.
+static func tank_width(seg: Dictionary) -> float:
+	return seg["tanks"].reduce(func(w: float, id: String) -> float: return maxf(w, part(id)["w"]), 1.2)
+
+
+## So breit stehen diese Triebwerke nebeneinander. Mehrere rücken enger zusammen, als sie allein breit sind.
+static func engines_width(engines: Array) -> float:
+	return engines.reduce(func(w: float, id: String) -> float: return w + part(id)["w"], 0.0) / (1.0 if engines.size() < 2 else CLOSER)
+
+
+## So viele von den Triebwerken dieser Stufe passen höchstens unter ihren Tank, die schmalsten zuerst gezählt. Eines passt immer.
+static func engines_fit(seg: Dictionary) -> int:
+	var list: Array = seg["engines"].duplicate()
+	list.sort_custom(func(a: String, b: String) -> bool: return part(a)["w"] < part(b)["w"])
+	while list.size() > 1 and engines_width(list) > tank_width(seg) + OVERHANG + 0.0001:
+		list.pop_back()
+	return list.size()
+
+
+## Stehen mehr Triebwerke unter der Stufe, als nebeneinander passen?
+static func crowded(seg: Dictionary) -> bool:
+	return engines_fit(seg) < seg["engines"].size()
+
+
+## Wo jedes Triebwerk hängt: [Mitte, Breite]. Sind es zu viele, werden sie schmaler gezeichnet, damit die Rakete in ihrem Bild bleibt.
+static func engine_spots(seg: Dictionary) -> Array:
+	var all := engines_width(seg["engines"])
+	var k := (1.0 if seg["engines"].size() < 2 else 1.0 / CLOSER) * (minf(1.0, (tank_width(seg) + OVERHANG) / all) if crowded(seg) else 1.0)
+	var x := -0.5 * seg["engines"].reduce(func(w: float, id: String) -> float: return w + part(id)["w"] * k, 0.0) as float
+	var out: Array = []
+	for id in seg["engines"]:
+		var w: float = part(id)["w"] * k
+		out.append([x + w * 0.5, w])
+		x += w
+	return out
 
 
 static func seg_mass(seg: Dictionary) -> float:

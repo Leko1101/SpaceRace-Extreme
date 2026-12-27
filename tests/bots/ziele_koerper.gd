@@ -24,8 +24,8 @@ class Mondziel extends "res://scripts/challenges/challenge.gd":
 
 func t_ziele_koerper() -> void:
 	Challenges.scripts["mondziel"] = Mondziel; Challenges.with_goals(Ship.TARGETS)
-	places(); foreign(); foresight()
-	fly(12000.0, 0.0); fly(80000.0, 5000.0)
+	places(); foreign(); nearby(); foresight()
+	fly(12000.0, 0.0); fly(80000.0, 5000.0); fly_by_hand()
 	Challenges.scripts.erase("mondziel"); Ship.TARGETS.erase("mondziel"); Ship.TARGETS.erase("mondfern")
 	verdict("ZIELE_KOERPER")
 
@@ -61,6 +61,20 @@ func foreign() -> void:
 		var word := "%s im Bereich von %s" % [l[0], Ship.Bodies.LIST[l[1]]["name"]]
 		check(hit == l[2], "%s: angekommen %s" % [word, hit]); check(phase.is_empty() != l[2], "%s: Dockrechner sagt %s" % [word, phase])
 		check((s.closest_dist < 1000.0) == l[2], "%s: Vorhersage %.0f m" % [word, s.closest_dist])
+
+## Der Anflug beginnt dort, wo es zur Größe der Bahn passt: an der Station bei 60 km, um den Mond auf 60 km Bahnradius bei 22,5 km.
+## Lagehilfe, Dockrechner und die Marke zum Vorspulen halten sich daran.
+func nearby() -> void:
+	for l in [["station", Ship.ERDE, 59000.0, true, false], ["station", Ship.ERDE, 61000.0, false, false], ["station", Ship.ERDE, 39000.0, true, true],
+			["mondziel", MOND, 30000.0, false, false], ["mondziel", MOND, 22000.0, true, true], ["mondfern", MOND, 55000.0, true, false], ["mondfern", MOND, 57000.0, false, false]]:
+		var s := _ship(l[0], 50.0); _beside(s, l[0], l[1]); var out: float = 1.0 + l[2] / Ship.TARGETS[l[0]]["r"]
+		var at: Array = Ship.target_state(l[0], s.now()); s.x = at[0] * out; s.y = at[1] * out
+		var word := "%s, %d km" % [l[0], int(l[2] / 1000.0)]; var phase := s.dock_phase()
+		check(phase.is_empty() != l[3], "%s: Dockrechner sagt %s" % [word, phase])
+		var modes := []
+		for i in 6: s.cycle_sas(); modes.append(s.sas)
+		check((6 in modes) == l[4] and not 4 in modes, "%s: Lagehilfen %s" % [word, modes])
+		s.event_list = []; s.closest_dist = l[2]; s._add_closest(); check(s.event_list.is_empty() != l[3], "%s: Marken %s" % [word, s.event_list])
 
 ## Von der Erde kommend sagt die Vorhersage die Annäherung im Mondbereich voraus. Danach fliegt das Schiff die Bahn wirklich.
 ## Vor der Grenze rechnet sie mit Schritten von rund zwei Minuten und wechselt den Bereich deshalb etwas zu spät, dahinter stimmt der Abstand auf 100 m.
@@ -101,3 +115,22 @@ func fly(high: float, epoch: float) -> void:
 	var e: Array = s.target_relative("mondziel")
 	print("  angekommen %s nach %d s, Abstand %d m, Tempo %.1f m/s, dv %d" % [s.flags.has("dock_mondziel"), int(s.t), int(e[4]), e[5], int(s.delta_v())])
 	check(s.flags.has("dock_mondziel") and s.body == MOND and s.outcome == "", "Aus %d km nicht am Mondziel angekommen: %d m, %.1f m/s, %s" % [int(high / 1000.0), int(e[4]), e[5], s.outcome])
+
+## Mit dem ersten Bordcomputer gibt es weder Dockrechner noch „Docken“. Dann führen „Ziel bremsen“, „Zum Ziel“ und Steuerdüsen hin.
+func fly_by_hand() -> void:
+	var s := Ship.new(["kapsel", "duesen", "tank_m", "luna"], {"computer": 1}); s.challenges["mondziel"].begin(s, null)
+	s.target = "mondfern"; s.grounded = false; s.ignited = true; moon_orbit(s, 8000.0); skip(s, "Startfenster"); var g := 0
+	check(s.nav_plan().is_empty() and s.dock_phase().is_empty(), "Der erste Bordcomputer kann zu viel")
+	while s.window_time() > 1.0 and s.window_time() < INF and g < 60 * 600: s._step(D); g += 1
+	while s.transfer_dv() > 0.3 and s.delta_v() > 0.0:
+		s.sas = 1; s.ang = atan2(s.vy, s.vx); s.throttle = 1.0 if s.transfer_dv() > 15.0 else 0.1; s._step(D)
+	off(s); s.predict(); var told := s.closest_dist; skip(s, "Ann"); g = 0
+	check(told < 8000.0, "Das Startfenster führt am Ziel vorbei: %d m" % int(told))
+	while not s.flags.has("dock_mondfern") and g < 60 * 900 and s.outcome == "":
+		var r: Array = s.target_relative("mondfern"); var closing: float = (r[0] * r[2] + r[1] * r[3]) / r[4]
+		if r[4] > Ship.DOCK_DIST * 0.9 and closing < 10.0: s.sas = 5; s.throttle = 0.3
+		elif r[4] < 6000.0 or closing <= 0.0: s.sas = 4; s.throttle = 1.0 if r[5] > 12.0 and r[4] < 2000.0 + r[5] * r[5] / 4.0 else 0.0
+		else: s.throttle = 0.0
+		s._step(D); g += 1
+	var e: Array = s.target_relative("mondfern"); print("VON HAND angekommen %s nach %d s, Annäherung %d m, Abstand %d m, Tempo %.1f m/s" % [s.flags.has("dock_mondfern"), g / 60, int(told), int(e[4]), e[5]])
+	check(s.flags.has("dock_mondfern") and s.body == MOND, "Von Hand kommt niemand am fernen Mondziel an")

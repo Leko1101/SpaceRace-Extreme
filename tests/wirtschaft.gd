@@ -37,6 +37,7 @@ func play(skill: String, sd: int, verbose: bool) -> Dictionary:
 	var plans: Array = STRATEGIES.map(func(t): return t.new())
 	deal(c, skill)
 	while not c.over:
+		if c.last_ready(): c.launch_last(0); c.land(0, 150.0); out["flights"] += 1      # das Sternenschiff, an Geld und Wissen ändert es nichts
 		if c.week_finished():
 			if verbose: print("  W%d: verdient %d, Geld %d, Wissen %d, Technik bis %s, gelungen %s" % [c.week, c.team.earned, c.team.money, c.team.wissen, order[0] if order.size() > 0 else "fertig", c.week_log.map(func(l): return l[1])])
 			c.next_week()

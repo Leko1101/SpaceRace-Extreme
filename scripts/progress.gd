@@ -148,6 +148,10 @@ func launch_problem() -> String:
 	if cargo.size() == 1 and team.home(cargo[0]).approach(cargo[0]) < 0:
 		return "Der Platz für dieses Modul ist gerade nicht erreichbar"
 	var segs := Parts.build_segments(stack, levels)
+	for i in range(segs.size() - 1, -1, -1):        # wie in der Werkstatt von unten gezählt
+		if Parts.crowded(segs[i]):
+			var most := Parts.engines_fit(segs[i])
+			return "Stufe %d: höchstens %d Triebwerk%s nebeneinander" % [segs.size() - i, most, "" if most == 1 else "e"]
 	if Parts.total_mass(segs) > pad_limit() + 0.0001:
 		return "Zu schwer für die Startrampe"
 	var bottom: Dictionary = segs[-1]
