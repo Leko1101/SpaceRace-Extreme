@@ -1,6 +1,7 @@
 extends "res://scripts/scenes/scene.gd"
 ## Der Mars im Flug: der Korridor beim Anflug, die Instrumente für die letzten Kilometer, Landeplatz und Stadt am Boden.
-## Die Regeln und die Vorhersage stehen in challenges/mars.gd, hier wird nur gezeigt. Himmel, Staub und Dünen kommen mit Issue 73.
+## Die Regeln und die Vorhersage stehen in challenges/mars.gd, hier wird nur gezeigt. Himmel, Tag und Nacht
+## zeichnet world.gd nach der Tabelle in bodies.gd, hier kommen der Staub über dem Boden und die Lichter der Stadt dazu.
 ##
 ## Die Höhe des Bodens kommt aus Mars.height(), genau wie in den Regeln. d ist überall der Weg in Metern rechts vom Landeplatz.
 
@@ -11,11 +12,15 @@ const Views = preload("res://scripts/views/index.gd")
 const Craft = preload("res://scripts/craft.gd")
 const Decor = preload("res://scripts/decor.gd")
 const W = preload("res://scripts/widgets.gd")
+const Tex = preload("res://scripts/textures.gd")
 
 const FLAT := 22.0                  # halbe Breite der Platte am Landeplatz
 const NEAR := 30000.0               # unter dieser Höhe zählen die Instrumente für den Landeplatz
 const CLOSE_BY := 10000.0           # näher steht die Richtung dabei, und erst dann zählt, wo das Schiff aufkommt
 const SCALE := [-4000.0, 12000.0]   # diese Höhen zeigt der Balken für den Korridor
+const DUST := [[0.06, 260.0, 60.0], [0.35, 420.0, 90.0], [1.6, 520.0, 110.0]]   # Schleier je Ebene: Pixel je Meter, Abstand und Höhe in Pixeln
+const DUST_TOP := 3000.0            # so hoch liegt der Staub
+const WIND := 9.0                   # so schnell zieht er nach rechts, in m/s
 const HELP := {"marsstadt": [["thr", "wieder starten"], ["abort", "halten: hierbleiben"], ["zoom", "Zoom"]]}
 
 var look := Views.of("mars")
@@ -100,6 +105,9 @@ func rows(ship: Ship) -> Array:
 	var miss := _miss(ship)
 	if absf(miss) < CLOSE_BY and not ship.grounded:
 		out.append(["Trifft", _way(miss, miss), Style.GOOD if Mars.rating(miss) >= 2 else Style.TEXT])
+	if ship.in_atmosphere() and ship.clearance() >= 1500.0:
+		# Wie dicht die Luft hier schon ist, verglichen mit der am Boden
+		out.append(["Luft", "%d %%" % roundi(100.0 * ship.air() / Bodies.LIST[Bodies.MARS]["density"]), Style.TEXT])
 	if ship.clearance() < 1500.0:
 		var drift := ship.vx * sin(ship.up_angle()) - ship.vy * cos(ship.up_angle())
 		out.append(["Drift", "%.1f m/s %s" % [absf(drift), side(drift)], Style.TEXT if absf(drift) < 3.0 else Style.BAD])
@@ -147,6 +155,20 @@ func height(ship: Ship, off: float) -> float:
 	return Mars.height(d) if absf(d) < Rules.TERRAIN else 0.0
 
 
+## Nachts leuchten die Lampen am Platz und die Fenster der Stadt den Boden an, dazu die Lampe des Schiffs.
+func light(ship: Ship, off: float) -> float:
+	var night: float = flight.world.night
+	if night <= 0.0:
+		return 1.0
+	var d := _gap(ship) + off
+	var lit := 0.9 * (1.0 - smoothstep(FLAT, FLAT + 45.0, absf(d)))
+	if _city().open():
+		lit = maxf(lit, 1.0 - smoothstep(20.0, 70.0, absf(d + Mars.PAD)))
+	var lamp := clampf(ship.clearance() * 0.6, 14.0, 90.0)
+	lit = maxf(lit, 0.8 * (1.0 - smoothstep(lamp * 0.4, lamp, absf(off))) * (1.0 - smoothstep(150.0, 500.0, ship.clearance())))
+	return 1.0 - 0.4 * night * (1.0 - lit)
+
+
 ## Ein Punkt über dem Landeplatz: d nach rechts, up über der glatten Kugel.
 func _spot(cam: Array, d: float, up: float) -> Vector2:
 	var planet := Bodies.radius(Bodies.MARS)
@@ -154,9 +176,54 @@ func _spot(cam: Array, d: float, up: float) -> Vector2:
 	return at(cam, cos(a) * (planet + up), sin(a) * (planet + up))
 
 
+## Staub zieht mit dem Wind über den Boden. Jeder Schleier hängt an einem festen Feld, das mit der Zeit wandert, die Ebenen folgen
+## derselben Perspektive wie die Berge. Im Staubsturm sind sie dichter und alles liegt im Dunst, aber der Boden bleibt zu sehen.
+func _draw_dust(ship: Ship) -> void:
+	var world = flight.world
+	var high: float = world.alt
+	var fade: float = 1.0 - smoothstep(DUST_TOP * 0.3, DUST_TOP, high)
+	if fade <= 0.0:
+		return
+	var tint: Color = Style.MARS_GLOW.darkened(0.6 * world.night)
+	if _city().storm():
+		flight.draw_rect(Rect2(Vector2.ZERO, flight.size), Color(tint, 0.32 * fade))
+	for tier in DUST.size():
+		var scale: float = DUST[tier][0]
+		var a: float = fade * world._calm(scale) * (0.55 if _city().storm() else 0.2)
+		var base: float = world.line + high * scale
+		if a <= 0.01 or base > flight.size.y + 120.0:
+			continue
+		var pitch: float = DUST[tier][1]
+		var count := roundi(TAU * world.radius * scale / pitch)
+		var at: float = (world.arc - fposmod(ship.now() * WIND, TAU * world.radius)) * scale / pitch
+		var reach: float = flight.size.x * 0.5 / pitch + 1.0
+		for i in range(floori(at - reach), ceili(at + reach) + 1):
+			var r := absi(hash(Vector2i(posmod(i, count), 500 + tier)))
+			var wide: float = pitch * (0.9 + 0.7 * (r % 100) / 100.0)
+			var tall: float = DUST[tier][2] * (0.5 + 0.5 * ((r >> 8) % 100) / 100.0)
+			var x: float = flight.size.x * 0.5 + (i + 0.5 * ((r >> 16) % 100) / 100.0 - at) * pitch
+			flight.draw_texture_rect_region(Tex.sheet(), Rect2(x - wide * 0.5, base + world._sag(clampf(x - flight.size.x * 0.5, -world.bend, world.bend)) - tall * 0.8, wide, tall), Tex.CLOUDS[(r >> 5) % 4], Color(tint, a))
+
+
+## Nachts sieht man die Stadt schon aus der Umlaufbahn als Schein am Boden.
+func _draw_glow(cam: Array, d: float) -> void:
+	var a: float = flight.world.night
+	var s: float = cam[4]
+	if a <= 0.01 or _city().built().is_empty() or absf(d) > Bodies.radius(Bodies.MARS):
+		return
+	var p := _spot(cam, -Mars.PAD, 3.0)
+	var r := maxf(9.0, 42.0 * s)
+	if Rect2(Vector2.ZERO, flight.size).grow(r).has_point(p):
+		flight.draw_texture_rect_region(Tex.sheet(), Rect2(p - Vector2(r, r * 0.6), Vector2(r * 2.0, r * 1.2)), Tex.DOT, Color(Style.FLAME, 0.26 * a))
+
+
 func draw_back(ship: Ship, cam: Array) -> void:
+	if ship.body != Bodies.MARS:
+		return
+	_draw_dust(ship)
 	var d := _gap(ship)
 	var s: float = cam[4]
+	_draw_glow(cam, d)
 	if absf(d) > Rules.TERRAIN or (absf(d) - 150.0) * s > flight.size.x * 0.5:
 		return
 	flight.draw_colored_polygon(PackedVector2Array([_spot(cam, -FLAT, 0.0), _spot(cam, FLAT, 0.0), _spot(cam, FLAT - 0.6, -0.7), _spot(cam, -FLAT + 0.6, -0.7)]), Style.PAD)

@@ -153,16 +153,16 @@ func _emit(ship: Ship, delta: float) -> void:
 			owed_ground -= 1.0
 			var side := 1.0 if rng.randi() % 2 == 0 else -1.0
 			var v := side * rng.randf_range(6.0, 19.0) * power
-			var p := _puff(ship.x, ship.y, sin(up) * v, -cos(up) * v, rng.randf_range(1.6, 2.6), wide, rng.randf_range(1.6, 2.6), Color(tone, 0.5))
+			var p := _puff(ship.x, ship.y, sin(up) * v, -cos(up) * v, rng.randf_range(1.6, 2.6), wide, rng.randf_range(1.6, 2.6), Color(tone if Bodies.LIST[ship.body]["biome"] else Bodies.LIST[ship.body]["glow"], 0.5))
 			p.drag = 1.3
 
 
-## Mondstaub: fliegt flach vom Rand der Rakete weg, damit Beine und Boden frei bleiben.
+## Staub von Mond und Mars: fliegt flach vom Rand der Rakete weg, damit Beine und Boden frei bleiben.
 func _dust(ship: Ship, up: float, out: float, high: float, alpha: float) -> void:
 	var side := 1.0 if rng.randi() % 2 == 0 else -1.0
 	var at := side * (Art.half_width(ship.segs) + rng.randf_range(0.6, 2.2))
 	var ground: float = Bodies.radius(ship.body) + ship.ground_level()
-	var p := _puff(cos(up) * ground + sin(up) * at, sin(up) * ground - cos(up) * at, sin(up) * side * out + cos(up) * high, -cos(up) * side * out + sin(up) * high, rng.randf_range(0.9, 1.7), 0.3, rng.randf_range(0.4, 0.9), Color(Style.MOON.lightened(0.35), alpha))
+	var p := _puff(cos(up) * ground + sin(up) * at, sin(up) * ground - cos(up) * at, sin(up) * side * out + cos(up) * high, -cos(up) * side * out + sin(up) * high, rng.randf_range(0.9, 1.7), 0.3, rng.randf_range(0.4, 0.9), Color(Bodies.LIST[ship.body]["glow"].lightened(0.35), alpha))
 	p.falls = true
 
 
@@ -226,7 +226,7 @@ func explode() -> void:
 	elif not burned:
 		for k in 14:
 			var v := rng.randf_range(-3.2, 3.2) * b
-			var p := _puff(ship.x, ship.y, uy * v, -ux * v, rng.randf_range(1.2, 2.2), b * 0.14, b * 0.22, Color(Tex.biome(PI / 2.0 - up).lerp(Color(0.75, 0.72, 0.66), 0.6), 0.55))
+			var p := _puff(ship.x, ship.y, uy * v, -ux * v, rng.randf_range(1.2, 2.2), b * 0.14, b * 0.22, Color(Tex.biome(PI / 2.0 - up).lerp(Color(0.75, 0.72, 0.66), 0.6) if Bodies.LIST[ship.body]["biome"] else Bodies.LIST[ship.body]["glow"], 0.55))
 			p.drag = 2.2
 
 
