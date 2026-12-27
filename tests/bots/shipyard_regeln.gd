@@ -6,14 +6,14 @@ const Projects = preload("res://scripts/projects/index.gd")
 ## Je Richtung zwei verschiedene Werften in der Reihenfolge, in der die Module ankommen: [Art, Spalte, Reihe]
 const PLANS := {
 	"forschung": {
-		"mit Labor": [["solar", 0, 3], ["pruefstand", 1, 3], ["dock", 2, 3], ["labor", 0, 1]],
-		"zwei Prüfstände": [["pruefstand", 0, 1], ["solar", 0, 3], ["dock", 1, 1], ["pruefstand", 0, 0]]},
+		"mit Labor": [["solar", 0, 3], ["pruefstand", 1, 3], ["dock", 2, 3], ["labor", 0, 1], ["pruefstand", 1, 4], ["solar", 2, 4]],
+		"drei Prüfstände": [["pruefstand", 0, 1], ["solar", 0, 3], ["dock", 1, 1], ["pruefstand", 0, 0], ["pruefstand", 1, 3], ["solar", 1, 4]]},
 	"industrie": {
-		"mit Kran": [["dock", 0, 3], ["kran", 0, 1], ["solar", 1, 2], ["giesserei", 1, 1], ["giesserei", 0, 0]],
-		"zwei Gießereien": [["giesserei", 0, 3], ["solar", 1, 3], ["dock", 0, 4], ["giesserei", 0, 1]]},
+		"mit Kran": [["dock", 0, 3], ["kran", 0, 1], ["solar", 1, 2], ["giesserei", 1, 1], ["giesserei", 0, 0], ["solar", 0, 4], ["schmelze", 1, 0]],
+		"drei Gießereien": [["giesserei", 0, 3], ["solar", 1, 3], ["dock", 0, 4], ["giesserei", 0, 1], ["giesserei", 1, 1], ["solar", 0, 0]]},
 	"menschen": {
-		"mit Wohnen": [["kabinen", 0, 1], ["kabinen", 1, 1], ["solar", 0, 3], ["wohnen", 0, 0]],
-		"mit Dock und Kran": [["kabinen", 0, 1], ["solar", 0, 3], ["kabinen", 1, 1], ["solar", 1, 3], ["kran", 2, 3], ["wohnen", 0, 0]]},
+		"mit Wohnen": [["kabinen", 0, 1], ["kabinen", 1, 1], ["solar", 0, 3], ["wohnen", 0, 0], ["wohnen", 1, 0], ["wohnen", 2, 0]],
+		"mit Dock und Kran": [["kabinen", 0, 1], ["solar", 0, 3], ["kabinen", 1, 1], ["solar", 1, 3], ["kran", 2, 3], ["wohnen", 0, 0], ["wohnen", 1, 0], ["wohnen", 2, 0]]},
 }
 ## Eine Werft mit Kran und Schmelze, die Strom für beide hat.
 const WORKS := [["solar", 0, 3], ["kran", 0, 1], ["schmelze", 1, 1]]

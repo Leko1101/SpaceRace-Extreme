@@ -1,5 +1,5 @@
 extends "res://scripts/projects/project.gd"
-## Raumwerft: Fängt Asteroiden und macht aus ihnen ganze Rümpfe. Noch ausgeschaltet.
+## Raumwerft: Fängt Asteroiden und macht aus ihnen ganze Rümpfe.
 ##
 ## Statt des Gleichgewichts zählt der freie Platz (balance): In der Mitte liegt das Baudock, dort wächst der Rumpf. Module dürfen
 ## hinein, nehmen ihm aber die Länge. Fertig wird die Werft erst, wenn ein ganzer Rumpf hineinpasst, siehe checklist().
@@ -7,7 +7,7 @@ extends "res://scripts/projects/project.gd"
 ##
 ## Erz ist kein Vorrat zum Ausgeben: Ein gefangener Asteroid hängt an der Werft und wird Woche für Woche weniger, siehe ore.
 
-const PLAYABLE := false
+const PLAYABLE := true
 
 const OFFICE := Vector2i(0, 2)      # Feld der Leitstelle
 const HULL_ROW := 2                 # Reihe des Baudocks, es reicht von der Leitstelle bis zum rechten Rand
@@ -38,11 +38,11 @@ const ORDER: Array[String] = ["solar", "wohnen", "labor", "dock", "kran", "schme
 const LOUD := ["dock", "kran", "schmelze", "pruefstand", "giesserei"]
 
 const PROJECTS := {
-	"forschung": {"name": "Forschung", "title": "Versuchswerft", "special": "pruefstand", "goal": {"wissen": 40, "docks": 2}, "extra": {},
+	"forschung": {"name": "Forschung", "title": "Versuchswerft", "special": "pruefstand", "goal": {"wissen": 60, "docks": 2}, "extra": {},
 		"desc": "Ein Prüfstand für Triebwerke, die es noch nirgends gibt.", "reward": "Zum Abschluss: 80 Wissen und ein neues Triebwerk", "pay": {"wissen": 80}},
-	"industrie": {"name": "Industrie", "title": "Schmelze", "special": "giesserei", "goal": {"geld": 450, "docks": 2}, "extra": {},
+	"industrie": {"name": "Industrie", "title": "Schmelze", "special": "giesserei", "goal": {"geld": 650, "docks": 2}, "extra": {},
 		"desc": "Aus Asteroiden werden Metall und Bauteile, mehr als irgendwo sonst.", "reward": "Zum Abschluss: 2500 €", "pay": {"geld": 2500}},
-	"menschen": {"name": "Menschen", "title": "Werft für Passagierschiffe", "special": "kabinen", "goal": {"platz": 8, "geld": 200}, "extra": {},
+	"menschen": {"name": "Menschen", "title": "Werft für Passagierschiffe", "special": "kabinen", "goal": {"platz": 12, "geld": 300}, "extra": {},
 		"desc": "Schiffe, in denen viele Leute bequem reisen.", "reward": "Zum Abschluss: noch jemand für eure Besatzung und 800 €", "pay": {"geld": 800, "leute": 1}},
 }
 

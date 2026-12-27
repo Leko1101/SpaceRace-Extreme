@@ -8,9 +8,9 @@ const Decor = preload("res://scripts/decor.gd")
 const Style = preload("res://scripts/style.gd")
 const W = preload("res://scripts/widgets.gd")
 const PLANS := {
-	"forschung": [["solar", 0, 3], ["pruefstand", 1, 3], ["dock", 2, 3], ["labor", 0, 1]],
-	"industrie": [["dock", 0, 3], ["kran", 0, 1], ["solar", 1, 2], ["giesserei", 1, 1], ["giesserei", 0, 0]],
-	"menschen": [["kabinen", 0, 1], ["kabinen", 1, 1], ["solar", 0, 3], ["wohnen", 0, 0]],
+	"forschung": [["solar", 0, 3], ["pruefstand", 1, 3], ["dock", 2, 3], ["labor", 0, 1], ["pruefstand", 1, 4], ["solar", 2, 4]],
+	"industrie": [["dock", 0, 3], ["kran", 0, 1], ["solar", 1, 2], ["giesserei", 1, 1], ["giesserei", 0, 0], ["solar", 0, 4], ["schmelze", 1, 0]],
+	"menschen": [["kabinen", 0, 1], ["kabinen", 1, 1], ["solar", 0, 3], ["wohnen", 0, 0], ["wohnen", 1, 0], ["wohnen", 2, 0]],
 }
 ## Zwei Module im Baudock: Es bleiben nur vier Felder am Stück.
 const BLOCKED := [["solar", 0, 3], ["dock", 1, 3], ["kran", 1, 2], ["schmelze", 2, 2]]
