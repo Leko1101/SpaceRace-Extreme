@@ -8,7 +8,7 @@ const W = preload("res://scripts/widgets.gd")
 const NOVA := Shipyard.ENGINE
 const WIDE := 356.0      # so breit ist die Beschreibung in der Werkstatt einer Bildschirmhälfte, unter zwei Zeilen steht schon das Δv
 ## Eine Versuchswerft, der letzte Eintrag ist das Modul, mit dem sie fertig wird: [Art, Spalte, Reihe]
-const YARD := [["solar", 0, 3], ["pruefstand", 1, 3], ["dock", 2, 3], ["labor", 0, 1]]
+const YARD := [["solar", 0, 3], ["pruefstand", 1, 3], ["dock", 2, 3], ["labor", 0, 1], ["pruefstand", 1, 4], ["solar", 2, 4]]
 const ROCKET := ["kapsel", "fracht", "tank_l", NOVA, "trenner", "tank_xl", "titan"]
 
 ## So viel Werkstatt, wie die Teileauswahl braucht.
