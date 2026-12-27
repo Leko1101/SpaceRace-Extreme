@@ -333,7 +333,7 @@ func _draw_tow(ship: Ship, haul: Asteroid.Load, cam: Array) -> void:
 	Art.outline(flight, mid, rot, cam[4], ship.segs, 0.0, Style.DIM)
 	Art.rocket(flight, mid, rot, cam[4], ship.segs, maxf(0.3, ship.throttle) if ship.thrust_now > 0.0 else 0.0, 0.0, view.color)
 	_draw_clamps(tip, ship.ang, true, on, cam[4])
-	W.player_sign(flight, on.call(-nose * 2.0), 7.0, view.player)
+	W.player_sign(flight, on.call(tip * 0.4 + nose.orthogonal() * 3.0), 7.0, view.player)
 	var next: Dictionary = _rule(ship).next_push(ship)
 	if next["way"] == 0.0 or ship.skip_left > 0.0:
 		return
