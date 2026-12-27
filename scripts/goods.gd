@@ -7,6 +7,7 @@ extends RefCounted
 ## c ist die Kampagne aus campaign.gd.
 
 const Production = preload("res://scripts/production/index.gd")
+const Fusion = preload("res://scripts/production/mars.gd")
 
 const LIST := {
 	"treibstoff": {"name": "Treibstoff", "price": 110},
@@ -78,6 +79,7 @@ static func sell(c, player: int, good: String) -> int:
 	if n == 0:
 		return 0
 	c.team.goods[good] -= n
+	Fusion.trim(c.team)
 	c.team.add_money(money)
 	c.news.append([1 - player, "Spieler %d hat verkauft: %d %s" % [player + 1, n, Production.chains(c)[good]["name"]]])
 	c.log_events.append(["sell", player, {"good": good, "count": n, "money": money, "week": c.week}])

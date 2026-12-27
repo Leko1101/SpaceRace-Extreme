@@ -203,6 +203,8 @@ const TEXTS := {
 	"Dieses Teil gibt es nur einmal": ["There is only one of this part", "Solo hay una pieza de estas"],
 	"zu schwer": ["too heavy", "muy pesado"],
 	"Bauplan %d/%d": ["Blueprint %d/%d", "Plano %d/%d"],
+	"Fusionstreibstoff +%d %%": ["Fusion fuel +%d%%", "Combustible fusión +%d %%"],
+	"%d davon Fusionstreibstoff: Im Tank bringt er doppelt so viel. Raketen nehmen ihn zuerst, verkauft wird er zuletzt.": ["%d of it is fusion fuel: twice the boost in the tank. Rockets take it first, it is sold last.", "%d es de fusión: el doble de efecto en el depósito. Los cohetes lo usan primero y se vende al final."],
 	"Mondtreibstoff +%d %%": ["Moon fuel +%d%%", "Combustible lunar +%d %%"],
 	"Start von der Raumwerft": ["Launch from the shipyard", "Salir del astillero"],
 	"Boden/Werft": ["ground/shipyard", "suelo/astillero"],

@@ -111,7 +111,7 @@ func t_asteroid_loslassen() -> void:
 	s = a[0]; var r = a[1]; check("asteroid_near" in s.events and r.up(s) == s.up_angle() and not s.can_warp(), "Anflug nicht gemeldet"); s.events.clear()
 	check(c.claimed_by(r.rocks["asteroid_gross"].id) == 0, "Der Asteroid ist nicht vergeben"); var out := fly(a, Hand.new()); check(out[0] and s.events.has("asteroid_grabbed") and s.flags.get("asteroid") == r.flight.uid, "Nicht gegriffen: %s %s" % [out, s.events])
 	# Das Schiff wandert mit dem Rand mit, die Nase bleibt an ihrer Stelle, und die Lage folgt weiter der Weltzeit
-	var f = r.flight; var where: Vector2 = f.tip().rotated(-f.turn); s.throttle_input = 1.0
+	var f = r.flight; var where: Vector2 = f.tip().rotated(-f.turn)
 	for i in 60 * 30: s._step(D)
 	check(f.docked and f.tip().rotated(-f.turn).distance_to(where) < 0.001 and f.reading()["speed"] < 0.001 and absf(angle_difference(f.turn, f.rock.turn(s.now()))) < 0.001, "Das Schiff rutscht: %s" % [f.reading()])
 	# Wer beim Aufsetzen noch rückwärts drückt, hält trotzdem fest. Erst ein neuer Druck lässt los

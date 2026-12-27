@@ -919,6 +919,8 @@ func _far_window() -> float:
 
 ## Zeit bis zum Zündpunkt für einen Hohmann-Transfer zum Ziel, INF wenn nicht sinnvoll.
 func window_time() -> float:
+	if challenges.values().any(func(c) -> bool: return c.quiet(self, target)):
+		return INF
 	if leaving():
 		return _far_window()
 	if TARGETS[target].get("body", -1) == body:

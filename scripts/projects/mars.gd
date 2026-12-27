@@ -71,6 +71,7 @@ var founded := 0                    # Woche des Baubeginns, danach richten sich 
 var window_week := 0                # in dieser Woche hat zuletzt jemand das Startfenster getroffen, 0 = noch nie
 var storm_left := 0                 # so viele Wochen dauert der Sturm noch
 var search := 0.0                   # so weit ist die Suche nach Leben unter dem Eis, 0 bis 1
+var fusion := 0                     # so viele Stücke Treibstoff im Lager sind Fusionstreibstoff, siehe production/mars.gd
 var growth := 0.0                   # so weit ist die Baufabrik mit dem nächsten Modul, 0 bis 1
 
 
@@ -329,7 +330,7 @@ func _grow(c, out: Dictionary, made: Array) -> void:
 func fusion_rate(c) -> int:
 	var staff := here(c.team.crew.staff(c.week))
 	var fixed := built()
-	var dark: Array = measure(fixed)["dark"]
+	var dark: Array = measure(fixed, staff, c.team.crew)["dark"]
 	var on := fixed.filter(func(m: Dictionary) -> bool: return not m["uid"] in dark)
 	var plants := on.filter(func(m: Dictionary) -> bool: return m["type"] == "fusionswerk")
 	var drills := on.filter(func(m: Dictionary) -> bool: return m["type"] == "bohrer" and ice_at(cell(m)) > 0)
@@ -412,7 +413,7 @@ func ship_part(_c) -> Dictionary:
 
 
 func to_dict() -> Dictionary:
-	return super.to_dict().merged({"founded": founded, "window_week": window_week, "storm_left": storm_left, "search": search, "growth": growth})
+	return super.to_dict().merged({"founded": founded, "window_week": window_week, "storm_left": storm_left, "search": search, "growth": growth, "fusion": fusion})
 
 
 func from_dict(d: Dictionary) -> void:
@@ -421,4 +422,5 @@ func from_dict(d: Dictionary) -> void:
 	storm_left = int(d.get("storm_left", 0))
 	search = float(d.get("search", 0.0))
 	growth = float(d.get("growth", 0.0))
+	fusion = int(d.get("fusion", 0))
 	super.from_dict(d)
