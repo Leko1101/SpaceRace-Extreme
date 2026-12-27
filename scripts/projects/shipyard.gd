@@ -1,5 +1,5 @@
 extends "res://scripts/projects/project.gd"
-## Raumwerft: Fängt Asteroiden und macht aus ihnen ganze Rümpfe. Noch ausgeschaltet.
+## Raumwerft: Fängt Asteroiden und macht aus ihnen ganze Rümpfe.
 ##
 ## Statt des Gleichgewichts zählt der freie Platz (balance): In der Mitte liegt das Baudock, dort wächst der Rumpf. Module dürfen
 ## hinein, nehmen ihm aber die Länge. Fertig wird die Werft erst, wenn ein ganzer Rumpf hineinpasst, siehe checklist().
@@ -7,7 +7,7 @@ extends "res://scripts/projects/project.gd"
 ##
 ## Erz ist kein Vorrat zum Ausgeben: Ein gefangener Asteroid hängt an der Werft und wird Woche für Woche weniger, siehe ore.
 
-const PLAYABLE := false
+const PLAYABLE := true
 
 const OFFICE := Vector2i(0, 2)      # Feld der Leitstelle
 const HULL_ROW := 2                 # Reihe des Baudocks, es reicht von der Leitstelle bis zum rechten Rand
