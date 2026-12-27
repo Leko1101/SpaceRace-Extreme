@@ -20,6 +20,10 @@ func open() -> Array:
 		at += 1
 	return out
 
+## Beide drücken im selben Bild.
+func together(action: String) -> void:
+	press(0, action); await press(1, action)
+
 func test() -> void:
 	Parts.moon = true; var had: int = C.pad
 	for pad in [0, -1]:
@@ -37,6 +41,16 @@ func test() -> void:
 			# Mit dem Basislager an Bord geht es wirklich los
 			v.prog.stack = ["kapsel", "l0"] + REST; h.on_launch = true; await frames(2); var problem: String = main.camp.launch_problem(p); check(problem == "", "Kein Start mit dem Basislager: %s" % problem)
 			await press(p, "ok"); await frames(3); check(v.mode == "flug" and "l0" in v.ship.parts_aboard() and main.camp.item_aloft("l0") == p, "Das Basislager fliegt nicht mit: %s" % v.mode)
+		# Beide Hälften zugleich: dasselbe Modul in beiden Bauplänen, fliegen darf es nur einmal. Mit einem anderen geht es
+		var both: Array = await open()
+		for p in 2: main.views[p].hangar.set_tab(0); main.views[p].prog.stack = ["kapsel"] + REST; main.views[p].hangar.on_launch = true; main.views[p].hangar.tabs["build"].col = 0
+		await together("up"); await together("right"); await together("ok")
+		for p in 2: check(main.views[p].prog.modules_aboard() == ["l0"], "Beide zugleich, Person %d: %s" % [p + 1, main.views[p].prog.stack]); main.views[p].hangar.on_launch = true
+		await press(0, "ok"); await frames(3); var o = main.views[1]
+		check(main.views[0].mode == "flug" and "fliegt gerade mit Spieler 1" in main.camp.launch_problem(1), "Kein Grund: %s" % main.camp.launch_problem(1))
+		await press(1, "ok"); await frames(3); check(o.mode == "hangar" and main.camp.used == [1, 0], "Das Basislager fliegt zweimal: %s" % o.mode)
+		o.prog.stack = ["kapsel"] + REST; o.hangar.tabs["build"].col = 0; await press(1, "up"); await press(1, "ok"); check(o.prog.modules_aboard() == [both[0]], "Kein anderes Modul: %s" % [o.prog.stack])
+		o.hangar.on_launch = true; await press(1, "ok"); await frames(3); check(o.mode == "flug" and main.camp.item_aloft(both[0]) == 1 and main.camp.item_aloft("l0") == 0, "Zwei Module zugleich: %s, %s" % [o.mode, main.camp.launch_problem(1)])
 	# Maus
 	C.pad = had; C.setup(); var all: Array = await open(); var v = main.views[0]; v.hangar.set_tab(0); v.prog.stack = ["kapsel"] + REST; await frames(4)
 	await click(v.hangar, v.hangar.tabs["build"].tiles["l0"].get_center()); check(v.prog.modules_aboard() == ["l0"] and all.size() == 4, "Maus lädt das Basislager nicht: %s" % [v.prog.stack])
