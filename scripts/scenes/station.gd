@@ -74,8 +74,9 @@ func help() -> Dictionary:
 	return HELP
 
 
+## Hilft jemand, sagt der Ort dieser Rolle, was zu tun ist.
 func hint(ship: Ship, _l: Dictionary) -> Array:
-	return ["", "Bringt das Modul langsam in den Rahmen"] if docks(ship) else []
+	return ["", "Bringt das Modul langsam in den Rahmen"] if docks(ship) and not view.joint.helping(view.player) else []
 
 
 ## Beim Andocken schaltet die Lagehilfe das Mitdrehen, alle anderen Tasten ruhen.

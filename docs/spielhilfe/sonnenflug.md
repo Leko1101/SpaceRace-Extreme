@@ -24,6 +24,18 @@ Dreht ihr euch weg, steigt die Hitze. Genau das müsst ihr aber, wenn ihr bremse
 
 Vorspulen und Zeitraffer gehen in der Heißen Zone nur im Schatten.
 
+## Spiegel aussetzen
+
+Das geht ab 20 000 km Höhe, solange eure Bahn geschlossen ist und nicht in die Sonne führt.
+
+1. Fliegt im Schatten bis zum tiefsten Punkt und lasst das Schiff ganz abkühlen.
+2. Öffnet die Klammern mit der Taste für die **Fracht**. Nochmal drücken schließt sie wieder.
+3. Dreht die Nase in Flugrichtung, am einfachsten mit der Lage **Prograd**. Der Schub muss aus sein.
+4. Haltet sie anderthalb Sekunden still. Dann gleiten die Spiegel von selbst hinaus.
+5. Sofort zurück in den Schatten: Lage **Senkrecht**.
+
+Je näher ihr sie aussetzt, desto mehr Strom liefern sie: bei 4000 km doppelt so viel Licht wie ganz weit draußen. Andere Module für den Schwarm setzt ihr genauso aus, bei ihnen zählt der Abstand nicht.
+
 ## Wenn es zu heiß wird
 
 | Hitze | Was passiert |
@@ -32,4 +44,4 @@ Vorspulen und Zeitraffer gehen in der Heißen Zone nur im Schatten.
 | ab 70 % | Spiegel an Bord verbrennen, jede Sekunde ein paar mehr |
 | 100 % | Das Schiff verglüht |
 
-Je näher ihr die Spiegel an der Sonne aussetzt, desto mehr Strom liefern sie. Verbrannte Spiegel liefern keinen.
+Verbrannte Spiegel liefern keinen Strom. Sind alle verbrannt, ist die Gruppe verloren, der Ersatz kostet die Hälfte.
