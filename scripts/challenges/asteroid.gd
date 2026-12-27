@@ -60,6 +60,9 @@ func begin(s, view) -> void:
 		var id: String = GOAL + a["size"]
 		rocks[id] = Rock.new(a)
 		s.targets.append(id)
+		# Der andere ist gerade bei ihm und hat ihn vielleicht schon verschoben. Gebucht wird das erst nach der Landung
+		if view.camp.claimed_by(a["id"]) >= 0 and s.TARGETS.has(id):
+			continue
 		var path: Array = yard.drift.get(a["id"], [GOALS[id]["r"], GOALS[id]["start"]])
 		s.TARGETS[id] = GOALS[id].merged({"r": path[0], "start": path[1]}, true)
 

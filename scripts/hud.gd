@@ -47,6 +47,7 @@ func begin() -> void:
 	seen = {}
 	help_left = 0.0
 	help_all = false
+	bottom_y = flight.size.y - flight.FREE_BOTTOM    # bis zum ersten Zeichnen, die Kamera rechnet schon vorher damit
 
 
 func step(delta: float) -> void:
