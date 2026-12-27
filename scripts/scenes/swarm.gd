@@ -95,7 +95,7 @@ func bottom(ship: Ship) -> void:
 	if not _here(ship) or ship.radius() > Rules.hot_zone() or ship.outcome != "":
 		return
 	var part := cover(ship)
-	var col: Color = Style.GOOD if part > 0.9 else (Style.GOLD if part > 0.4 else Style.BAD)
+	var col: Color = Style.BAD if ship.radius() < Rules.nearest(ship) else Style.GOOD if part > 0.9 else (Style.GOLD if part > 0.4 else Style.BAD)
 	var r: Rect2 = hud._row(46.0, minf(flight.size.x - 24.0, 400.0))
 	W.text(hud.ci, r.position + Vector2(12, 18), "%s %d %%" % ["Schatten vom Schild" if ship.has_shield() else "Schatten vom Triebwerk", roundi(part * 100.0)], Style.SMALL, col)
 	W.text(hud.ci, r.position + Vector2(12, 18), "Sonne %d km" % int(ship.altitude() / 1000.0), Style.SMALL, Style.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 24.0)

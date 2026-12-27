@@ -82,6 +82,7 @@ const TEXTS := {
 	"Ihr stürzt in die Sonne": ["You are falling into the Sun", "Caéis hacia el Sol"],
 	"In Flugrichtung beschleunigen, je früher, desto billiger.": ["Speed up in flight direction, the sooner the cheaper.", "Acelerad en la dirección de vuelo: cuanto antes, más barato."],
 	"Zu nah: Selbst im Schatten zu heiß": ["Too close: too hot even in the shade", "Demasiado cerca: arde hasta la sombra"],
+	"Heck zur Sonne und Schub: hinauf auf %d km.": ["Tail to the Sun and thrust: climb to %d km.", "Cola hacia el Sol y empuje: subid a %d km."],
 	"Tiefster Punkt mindestens %d km. In Flugrichtung beschleunigen.": ["Lowest point at least %d km. Speed up in flight direction.", "Punto más bajo: mínimo %d km. Acelerad en la dirección de vuelo."],
 	"Zur Sonne, tiefster Punkt %d km": ["To the Sun, lowest point %d km", "Hacia el Sol, punto más bajo %d km"],
 	"Dort im Schatten %d %% Hitze.": ["In the shade there: %d%% heat.", "Allí, a la sombra: %d %% de calor."],

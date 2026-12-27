@@ -245,6 +245,8 @@ func plan(s) -> Array:
 
 func _plan_hot(s) -> Array:
 	var turned := lit(s) > 0.5
+	if s.radius() < nearest(s):      # Heck zur Sonne allein hilft hier nicht mehr
+		return ["Zu nah: Selbst im Schatten zu heiß", "Heck zur Sonne und Schub: hinauf auf %d km." % ceili((nearest(s) - Bodies.radius(SONNE)) / 1000.0), true]
 	if s.heat >= SCORCH:
 		return ["ZU HEISS: Heck zur Sonne", "Lage Senkrecht. " + ("Die Spiegel verbrennen." if has_mirrors(s) and whole > 0.0 else "Sonst verglüht das Schiff."), true]
 	var time := spare(s)
