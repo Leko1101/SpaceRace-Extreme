@@ -72,6 +72,7 @@ const TEXTS := {
 	"hier zünden": ["ignite here", "encender aquí"],
 	"hier zünden, in %d Stunden": ["ignite here, in %d hours", "encender aquí, en %d horas"],
 	"Abflug in %d Stunden": ["Leave in %d hours", "Salida en %d horas"],
+	"Abflug in %d Minuten": ["Leave in %d minutes", "Salida en %d minutos"],
 	"Abflug jetzt": ["Leave now", "Salida ahora"],
 	"%s nach %d Stunden Flug": ["%s after %d hours of flight", "%s tras %d horas de vuelo"],
 	"%s: am nächsten %s": ["%s: closest %s", "%s: más cerca %s"],

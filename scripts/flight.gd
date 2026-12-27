@@ -862,9 +862,13 @@ func _draw_trip(c: Vector2, s: float) -> void:
 	var there := Vector2.from_angle(from - PI) * far
 	if goal != Bodies.SONNE:
 		there = _spot(goal, plan["leave"] + plan["travel"])
-	var hours := int(window / 3600.0)
+	var start := "Abflug jetzt"
+	if window >= 3600.0:
+		start = "Abflug in %d Stunden" % int(window / 3600.0)
+	elif window >= 60.0:
+		start = "Abflug in %d Minuten" % int(window / 60.0)
 	_mark("ankunft", sun + Vector2(there.x, -there.y) * s, "%s nach %d Stunden Flug" % [Ship.TARGETS[ship.target]["name"], int((plan["climb"] + plan["travel"]) / 3600.0)], TARGET)
-	_mark("abflug", sun + Vector2(gate.x, -gate.y) * s, "Abflug in %d Stunden" % hours if hours > 0 else "Abflug jetzt", TEXT)
+	_mark("abflug", sun + Vector2(gate.x, -gate.y) * s, start, TEXT)
 
 
 ## Die vorausberechnete Bahn um die Sonne und wo sie dem Ziel am nächsten kommt.

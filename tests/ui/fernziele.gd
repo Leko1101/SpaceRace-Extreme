@@ -62,7 +62,7 @@ func test() -> void:
 			var sun: Vector2 = f._map_at(Bodies.SONNE, f.map_ship - Vector2(s.x, -s.y) * f.map_scale, f.map_scale)
 			check(absf(marks(p)["abflug"][0].distance_to(sun) - Bodies.dist(Bodies.ERDE) * f.map_scale) < 3.0, "%s: Abflug neben der Erdbahn" % id); check(absf(marks(p)["ankunft"][0].distance_to(sun) - Ship.TARGETS[id]["r"] * f.map_scale) < 3.0, "%s: Ankunft neben der Bahn des Ziels" % id)
 			# Rechner und Karte nennen dasselbe
-			check(marks(p)["abflug"][2] == ("Abflug in %d Stunden" % int(s.window_time() / 3600.0) if s.window_time() >= 3600.0 else "Abflug jetzt"), "%s: %s" % [id, marks(p)["abflug"]]); check(plan["travel"] > 3600.0, id)
+			check(marks(p)["abflug"][2] == ("Abflug in %d Stunden" % int(s.window_time() / 3600.0) if s.window_time() >= 3600.0 else "Abflug in %d Minuten" % int(s.window_time() / 60.0) if s.window_time() >= 60.0 else "Abflug jetzt"), "%s: %s" % [id, marks(p)["abflug"]]); check(plan["travel"] > 3600.0, id)
 		await shot("ziel_%s_plan" % id)
 		# Los, ohne das Fenster abzuwarten: Person 1 am richtigen Punkt, Person 2 an der falschen Stelle. Beide sehen, wie nah sie kommen
 		for p in 2:
