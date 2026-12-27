@@ -60,12 +60,10 @@ static func outline(ci: CanvasItem, center: Vector2, rot: float, s: float, segs:
 		var seg: Dictionary = segs[i]
 		var low := y
 		var eh := 0.0
-		var n: int = seg["engines"].size()
 		for id in seg["engines"]:
 			eh = maxf(eh, Parts.part(id)["h"])
-		for k in n:
-			var ew: float = Parts.part(seg["engines"][k])["w"] / (1.0 if n == 1 else 1.4)
-			_trace(ci, (k - (n - 1) * 0.5) * ew, y, ew * 0.5, ew * 0.25, eh, col, w)
+		for spot in Parts.engine_spots(seg):
+			_trace(ci, spot[0], y, spot[1] * 0.5, spot[1] * 0.25, eh, col, w)
 		y -= eh
 		var width := 1.2
 		for id in seg["tanks"] + seg["payload"]:
@@ -145,11 +143,11 @@ static func _segment(ci: CanvasItem, seg: Dictionary, y: float, is_bottom: bool,
 	var eh := 0.0
 	for id in seg["engines"]:
 		eh = maxf(eh, Parts.part(id)["h"])
-	var n: int = seg["engines"].size()
-	for k in n:
+	var spots := Parts.engine_spots(seg)
+	for k in spots.size():
 		var id: String = seg["engines"][k]
-		var ew: float = Parts.part(id)["w"] / (1.0 if n == 1 else 1.4)
-		var ex: float = (k - (n - 1) * 0.5) * ew
+		var ex: float = spots[k][0]
+		var ew: float = spots[k][1]
 		if is_bottom and flame > 0.0 and Parts.seg_fuel(seg) > 0.0:
 			_flame(ci, ex, y, ew, flame)
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(ex - ew * 0.5, y), Vector2(ex + ew * 0.5, y), Vector2(ex + ew * 0.25, y - eh), Vector2(ex - ew * 0.25, y - eh)]), _tint(id, DARK))

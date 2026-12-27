@@ -337,6 +337,8 @@ const TEXTS := {
 	"Der Platz für dieses Modul ist gerade nicht erreichbar": ["The place for this module cannot be reached right now", "Ahora no se puede llegar al sitio de este módulo"],
 	"Zu schwer für die Startrampe": ["Too heavy for the launch pad", "Pesa demasiado para la plataforma"],
 	"Unterste Stufe braucht Triebwerk und Tank": ["Bottom stage needs an engine and a tank", "La etapa inferior necesita motor y depósito"],
+	"Stufe %d: höchstens %d Triebwerk nebeneinander": ["Stage %d: at most %d engine side by side", "Etapa %d: como mucho %d motor"],
+	"Stufe %d: höchstens %d Triebwerke nebeneinander": ["Stage %d: at most %d engines side by side", "Etapa %d: como mucho %d motores juntos"],
 	"Zu wenig Schub zum Abheben": ["Too little thrust to lift off", "Falta empuje para despegar"],
 	"Neuer Höhenrekord": ["New height record", "Nuevo récord de altura"],
 	"Erstmals: %s": ["For the first time: %s", "Por primera vez: %s"],
