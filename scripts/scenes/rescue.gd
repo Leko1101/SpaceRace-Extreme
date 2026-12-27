@@ -69,7 +69,7 @@ func step(ship: Ship, delta: float) -> void:
 	var way := _way(ship, who)
 	if not _rule(ship).help(ship, who, way):
 		return
-	view.toast(("%s ist an Bord! Jetzt sicher zur Erde." if way == Rescue.BOARD else "%s hat wieder Treibstoff und fliegt nach Hause.") % Crew.first_name(who), 7.0)
+	view.toast(("%s ist an Bord! Jetzt sicher zur Erde." if way == Rescue.BOARD else "%s fliegt selbst heim. Lande sicher, dann gibt es den Lohn.") % Crew.first_name(who), 7.0)
 	view.sound("buy")
 
 

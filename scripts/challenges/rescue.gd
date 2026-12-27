@@ -2,7 +2,7 @@ extends "res://scripts/challenges/challenge.gd"
 ## Rettung: Wer mit leerem Tank im Orbit festsitzt, ruft um Hilfe, statt den Flug zu beenden. Die Kapsel bleibt dort und ist für beide ein Ziel.
 ## Wer an Bord war, fehlt so lange in der Besatzung. Nach zwei vollen Wochen holt ein Schiff die Person für Geld ab.
 ## Bis dahin steht ein Auftrag aus: hinfliegen und entweder Treibstoff abgeben, dann fliegt die Kapsel selbst heim, oder die Person
-## an Bord nehmen und sicher zur Erde bringen. Gespeichert wird in crew.stranded und bei den Aufträgen.
+## an Bord nehmen. Lohn gibt es für beides erst, wenn der Retter sicher auf der Erde steht. Gespeichert wird in crew.stranded und bei den Aufträgen.
 
 const Bodies = preload("res://scripts/bodies.gd")
 const Crew = preload("res://scripts/crew.gd")
@@ -16,7 +16,7 @@ const WAIT := 2                     # so viele volle Wochen bleibt Zeit für ein
 const PICKUP := 400                 # Preis des Abholschiffs, mehr als auf dem Konto ist kostet es nie
 const LOW := 3000.0                 # tiefer kommt am Mond kein Retter hin, dort schweigt der Dockrechner
 const TYPE := "kapsel"              # Auftragsart, erfüllt wird sie in fulfils()
-const PAY := {Bodies.ERDE: [600, 15], Bodies.MOND: [1200, 30]}      # Geld und Wissen. Zwei Starts bringen sonst mehr: Absichtlich stranden lohnt nie
+const PAY := {Bodies.ERDE: [600, 15], Bodies.MOND: [1200, 30]}      # Geld und Wissen, nur nach sicherer Landung: Sonst strandet der Retter selbst und ist gleich der nächste Auftrag
 const NEED := {Bodies.ERDE: [1980.0, 2, 0.4, ""], Bodies.MOND: [2450.0, 3, 1.8, ""]}      # für den Berater, siehe advisor.gd
 const SPARE := 1.3                  # so viel mehr als nötig bekommt die Kapsel für den Heimweg
 const LEAST := 0.2                  # weniger Treibstoff in Tonnen gibt niemand ab
@@ -58,9 +58,9 @@ func _show(s) -> void:
 		var o: Dictionary = crew.stranded[who]
 		var id := goal(who)
 		s.TARGETS[id] = GOALS["kapsel"].merged({"name": "Kapsel " + Crew.first_name(who), "r": o["r"], "start": o["start"], "around": o["body"]}, true)
-		if not id in s.targets:
+		if not id in s.targets and not who in fueled:
 			s.targets.append(id)
-	for id in s.targets.filter(func(t: String) -> bool: return t.begins_with("kapsel_") and not crew.stranded.has(t.trim_prefix("kapsel_"))):
+	for id in s.targets.filter(func(t: String) -> bool: return t.begins_with("kapsel_") and (not crew.stranded.has(t.trim_prefix("kapsel_")) or t.trim_prefix("kapsel_") in fueled)):
 		s.targets.erase(id)
 		if s.target == id:
 			s.target = s.targets[0]
@@ -95,7 +95,7 @@ static func _ask(c, who: String, stamp: int) -> void:
 static func _text(o: Dictionary, high: String) -> String:
 	if o["fuel"] <= 0.0:
 		return "Festgesessen im %s, %s hoch. Der Kapsel hilft kein Treibstoff mehr: Mit Großer Kapsel abholen und heil zur Erde bringen" % [Crew.orbit_name(o["body"]), high]
-	return "Festgesessen im %s, %s hoch. Hinfliegen und %s t Treibstoff abgeben, oder mit Großer Kapsel abholen und heil zur Erde bringen" % [Crew.orbit_name(o["body"]), high, tons(o["fuel"])]
+	return "Festgesessen im %s, %s hoch. Gib %s t Treibstoff ab oder nimm die Person in der Großen Kapsel mit. Lohn gibt es, wenn du danach heil auf der Erde landest" % [Crew.orbit_name(o["body"]), high, tons(o["fuel"])]
 
 
 static func tons(t: float) -> String:
@@ -145,7 +145,7 @@ func need(who: String) -> float:
 ## Was diesem Weg im Weg steht, "" wenn er geht.
 func problem(s, who: String, way: String) -> String:
 	if real and camp.claimed_by(goal(who)) == 1 - player:
-		return "Spieler %d hat %s schon an Bord" % [2 - player, Crew.first_name(who)]
+		return "Spieler %d hilft %s schon" % [2 - player, Crew.first_name(who)]
 	if way == BOARD:
 		return "" if s.free_seats() > 0 else "Kein freier Platz: dafür brauchst du die Große Kapsel"
 	if need(who) <= 0.0:
@@ -179,15 +179,12 @@ func help(s, who: String, way: String) -> bool:
 		return true
 	s.bottom()["fuel"] -= need(who)
 	fueled.append(who)
-	if real:
-		crew.stranded.erase(who)
-		camp.log_events.append(["rescued", player, {"id": who, "way": way, "week": camp.week}])
 	return true
 
 
-## Treibstoff zählt sofort, wer an Bord ist, erst nach der sicheren Landung auf der Erde.
+## Bezahlt wird erst, wenn der Retter sicher auf der Erde steht.
 func fulfils(s, c: Dictionary) -> bool:
-	return c["type"] == TYPE and (c["who"] in fueled or c["who"] in aboard and s.outcome == "recovered")
+	return c["type"] == TYPE and s.outcome == "recovered" and (c["who"] in fueled or c["who"] in aboard)
 
 
 func wants(s, id: String) -> bool:
@@ -203,7 +200,7 @@ func arrive(s, id: String) -> bool:
 
 
 func quiet(_s, id: String) -> bool:
-	return id.trim_prefix("kapsel_") in aboard
+	return id.trim_prefix("kapsel_") in aboard + fueled
 
 
 ## Der Notruf beendet den Flug. Gebucht wird er in der Abrechnung.
@@ -215,6 +212,12 @@ func call_help(s) -> void:
 ## Wie ein Satellit bleibt die Kapsel auf einer Kreisbahn in mittlerer Höhe, genau über dem Ort, an dem sie gerufen hat.
 func result(s, view) -> Array:
 	var lines: Array = []
+	# Mit Treibstoff kommt die Person immer heim. Landet der Retter nicht, verfällt nur der Lohn.
+	for w in fueled:
+		crew.stranded.erase(w)
+		view.camp.log_events.append(["rescued", player, {"id": w, "way": FUEL, "paid": s.outcome == "recovered", "week": view.camp.week}])
+		lines.append([Crew.first_name(w), "ist wieder zu Hause" if s.outcome == "recovered" else "ist zu Hause, aber ohne Landung kein Lohn"])
+		view.camp.contracts = view.camp.contracts.filter(func(c: Dictionary) -> bool: return c["type"] != TYPE or c["who"] != w or c["done"] > 0)
 	for w in aboard:
 		if s.outcome == "recovered":
 			crew.stranded.erase(w)

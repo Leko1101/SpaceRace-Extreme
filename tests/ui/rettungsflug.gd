@@ -57,7 +57,10 @@ func test() -> void:
 	for p in 2:
 		job = strand(first, 1, 35000.0); await beside(p, ["kapsel", "schirm", "tank_m", "luna"], first); if p == 0: await shot("rettungsflug_6_mond")
 		check(way(main.views[p]) == Rescue.FUEL, "Am Mond geht nichts"); await hold(p, 1.3)
-		check(job["done"] == c.week and c.team.crew.stranded.is_empty() and main.views[p].ship.outcome == "", "Person %d: Treibstoff nicht abgegeben" % (p + 1)); if p == 1: await shot("rettungsflug_7_treibstoff")
-		main.views[p].ship.outcome = "abort"; await create_timer(2.5).timeout; await press(p, "ok")
+		check(job["done"] == 0 and first in place(main.views[p])._rule(main.views[p].ship).fueled and main.views[p].ship.outcome == "", "Person %d: Treibstoff nicht abgegeben" % (p + 1)); if p == 1: await shot("rettungsflug_7_treibstoff")
+		# Person 1 landet und bekommt den Lohn, Person 2 bricht ab und geht leer aus
+		main.views[p].ship.outcome = "recovered" if p == 0 else "abort"; main.views[p].ship.on_step.call(0.01); await create_timer(2.5).timeout
+		check(c.team.crew.stranded.is_empty() and job["done"] == (c.week if p == 0 else 0) and (p == 0 or not job in c.contracts), "Person %d: falsch abgerechnet, %s" % [p + 1, job]); if p == 1: await shot("rettungsflug_9_ohne_lohn")
+		await press(p, "ok")
 	# Wer gar nicht helfen kann, liest beim Ankommen, woran es liegt
 	strand(first, 0, 60000.0, 0.0); await beside(0, ["kapsel", "schirm", "tank_m", "luna"], first); check(way(a) == "" and "Große Kapsel" in place(a)._reason(a.ship), "Kein Grund: %s" % place(a)._reason(a.ship)); await shot("rettungsflug_8_kein_platz")

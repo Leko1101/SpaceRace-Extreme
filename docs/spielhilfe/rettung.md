@@ -30,13 +30,15 @@ Ihr habt den Rest dieser Woche und zwei volle Wochen Zeit. Danach bringt ein Abh
 
 Haltet neben der Kapsel die Taste für die **Nutzlast** eine Sekunde lang. Gehen beide Wege, wechselt ein kurzer Druck zwischen ihnen.
 
-| Weg | Was ihr braucht | Wann es zählt |
+| Weg | Was ihr braucht | Wann die Person zu Hause ist |
 |---|---|---|
-| Treibstoff abgeben | so viel, wie im Auftrag steht, in eurer untersten Stufe | sofort, die Kapsel fliegt selbst heim |
-| An Bord nehmen | einen freien Platz in der Großen Kapsel | erst, wenn ihr sicher auf der Erde landet |
+| Treibstoff abgeben | so viel, wie im Auftrag steht, in eurer untersten Stufe | nach eurem Flug immer, denn die Kapsel fliegt selbst |
+| An Bord nehmen | einen freien Platz in der Großen Kapsel | wenn ihr sicher auf der Erde landet |
+
+**Lohn gibt es für beides erst, wenn ihr danach selbst sicher auf der Erde landet.** Strandet der Retter auch, geht er leer aus.
 
 - Unten im Bild steht, wie viel Δv euch nach dem Abgeben bleibt. Hebt genug für den eigenen Heimweg auf.
 - Treibstoff hilft nur einer Kapsel mit Triebwerk und Fallschirm, vom Mond nur mit Hitzeschild. Sonst steht im Auftrag, dass ihr die Person abholen müsst.
 - Seid ihr beide dort, hilft, wer zuerst drückt.
-- Stürzt ihr auf dem Heimweg ab, wartet die Person weiter in ihrer Kapsel. Ihr dürft es noch einmal versuchen.
+- Stürzt ihr mit der Person an Bord ab, wartet sie weiter in ihrer Kapsel. Ihr dürft es noch einmal versuchen.
 - Im Simulator könnt ihr alles üben. Gerettet ist damit niemand.

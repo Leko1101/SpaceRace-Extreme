@@ -86,10 +86,12 @@ func t_rettungsflug() -> void:
 	var fuel: float = s.bottom()["fuel"]; var dv: float = s.delta_v(); var left: float = w["rule"].left_after(s, who); var money := c.team.money
 	check(w["rule"].ways(s, who) == [Rescue.FUEL] and w["rule"].problem(s, who, Rescue.BOARD) != "", "Falsche Wege: %s" % [w["rule"].ways(s, who)])
 	check(w["rule"].help(s, who, Rescue.FUEL) and absf(fuel - s.bottom()["fuel"] - o["fuel"]) < 0.0001 and absf(s.delta_v() - left) < 0.01 and left < dv, "Treibstoff stimmt nicht")
-	s._step(D); check(w["mission"].pays.get(job["id"], [0])[0] == Rescue.PAY[Bodies.ERDE][0] and c.team.money >= money + Rescue.PAY[Bodies.ERDE][0], "Nicht bezahlt: %s, %d €" % [w["mission"].done, c.team.money - money])
-	check(c.team.crew.away(who, c.week) == "" and not w["rule"].help(s, who, Rescue.FUEL), "%s ist nicht zurück" % who)
+	s._step(D); check(not job["id"] in w["mission"].done and not w["rule"].help(s, who, Rescue.FUEL), "Schon vor der Landung bezahlt, oder zweimal geholfen")
+	# Wird das Spiel jetzt beendet, wartet die Kapsel wieder, und der Auftrag passt dazu
+	var mid := _again(c); check(mid.team.crew.stranded.has(who) and mid.is_open(mid.find(job["id"])), "Mitten im Flug gespeichert passt es nicht")
 	s.predict(); check(not "kapsel_" + who in s.targets and s.target == "mond", "Die leere Bahn ist noch ein Ziel")
-	_home(s); check(s.outcome == "recovered", "Der Retter kommt nicht heim: %s" % s.outcome); check(_settle(w).is_empty(), "Zeile zu viel")
+	_home(s); check(s.outcome == "recovered", "Der Retter kommt nicht heim: %s" % s.outcome); check(w["mission"].pays.get(job["id"], [0])[0] == Rescue.PAY[Bodies.ERDE][0] and c.team.money >= money + Rescue.PAY[Bodies.ERDE][0], "Nicht bezahlt: %s" % [w["mission"].pays])
+	var lines := _settle(w); check(lines.size() == 1 and lines[0][1] == "ist wieder zu Hause" and c.team.crew.away(who, c.week) == "", "%s ist nicht zurück: %s" % [who, lines])
 	check(_again(c).team.crew.stranded.is_empty() and _again(c).find(job["id"])["done"] == c.week, "Nach dem Laden sitzt sie wieder fest")
 	verdict("RETTUNGSFLUG")
 
@@ -113,7 +115,8 @@ func t_rettungsflug_mond() -> void:
 		if way == Rescue.BOARD:
 			# Wer am Mond bleibt, bringt niemanden heim. Danach darf es der Nächste versuchen.
 			s.outcome = "moon"; var lines := _settle(w); check("wartet weiter" in lines[0][1] and c.team.crew.stranded.has(who) and c.claimed_by("kapsel_" + who) == -1, "Falsch abgerechnet: %s" % [lines]); c.used[1] = 0
-		else: check(c.team.crew.stranded.is_empty() and w["mission"].done.size() == 1, "Am Mond nicht gerettet")
+		else:
+			s.outcome = "recovered"; s._step(D); s.on_step.call(D); _settle(w); check(c.team.crew.stranded.is_empty() and w["mission"].done.any(func(id: String) -> bool: return id.begins_with("kapsel_")), "Am Mond nicht gerettet: %s" % [w["mission"].done])
 	for r in [32000.0, 60000.0, 150000.0]: _return(Bodies.MOND, r)
 	for r in [125000.0, 160000.0, 260000.0]: _return(Bodies.ERDE, r)
 	verdict("RETTUNGSFLUG_MOND")
@@ -137,6 +140,19 @@ func _return(body: int, r: float) -> void:
 	print("HEIMWEG %s: %.1f t, tiefster Punkt %d km" % [word, gas, int(best / 1000.0)])
 	check(gas > 0.0 and best < Ship.ATMO, "Der Treibstoff reicht nicht heim: %s, %.1f t, %d m" % [word, gas, best])
 
+## Absichtlich stranden lohnt nicht: Wer Treibstoff abgibt und dann selbst um Hilfe ruft, bekommt nichts. Fünf Starts als Kette.
+func t_rettungsflug_kette() -> void:
+	var c := _fresh(); var v := _start(c, 0, STUCK); _circle(v["ship"], 60000.0); var who := _strand(v); var money := c.team.money
+	for i in 5:
+		c.used = [0, 0] as Array[int]; var p := 1 - i % 2; var w := _start(c, p, STUCK)
+		if w["pilot"] == "": c.team.crew.jobs[c.team.crew.members.filter(func(m: String) -> bool: return m != who and m != "rosa" and not c.team.crew.jobs[m].begins_with("flug"))[0]] = "flug%d" % p; c.aloft[p] = {}; w = _start(c, p, STUCK)
+		var s = w["ship"]; _circle(s, 60000.0); s._step(D); var id := "kapsel_" + who; var t: Array = Ship.target_state(id, s.now()); s.x = t[0] + 300.0; s.y = t[1]; s.vx = t[2]; s.vy = t[3]
+		for k in w["mission"].done: money += w["mission"].pays[k][0]
+		var seen: int = w["mission"].done.size(); check(w["rule"].help(s, who, Rescue.FUEL), "Glied %d: Hilfe geht nicht" % i); s._step(D); var next := _strand(w)
+		check(w["mission"].done.size() == seen and c.team.money == money, "Glied %d bringt %d €" % [i, c.team.money - money]); check(not c.team.crew.stranded.has(who) and c.team.crew.away(who, c.week) == "", "%s kommt nicht heim" % who)
+		check(c.contracts.filter(func(k: Dictionary) -> bool: return k["type"] == Rescue.TYPE).size() == 1, "Glied %d: Ein Auftrag bleibt stehen, den niemand erfüllen kann" % i); who = next
+	verdict("RETTUNGSFLUG_KETTE")
+
 ## Wer wann helfen darf, zwei Retter zugleich, Simulator, Wochen, alte Stände.
 func t_rettungsflug_grenzen() -> void:
 	var beside := func(s, who: String, off_by := 500.0, fast := 0.0) -> void:
@@ -149,7 +165,7 @@ func t_rettungsflug_grenzen() -> void:
 	a["ship"].events.clear(); a["ship"]._step(D); check(not a["ship"].events.has("kapsel_da"), "Ankunft doppelt gemeldet")
 	# Wer zuerst da ist, hat die Person. Stürzt er ab, kommt der andere dran
 	check(a["rule"].help(a["ship"], who, Rescue.BOARD) and b["rule"].ways(b["ship"], who).is_empty() and not b["rule"].help(b["ship"], who, Rescue.FUEL), "Zwei retten dieselbe Person")
-	check("Spieler 1" in b["rule"].problem(b["ship"], who, Rescue.FUEL), "Falscher Grund: %s" % b["rule"].problem(b["ship"], who, Rescue.FUEL))
+	check("Spieler 1 hilft" in b["rule"].problem(b["ship"], who, Rescue.FUEL), "Falscher Grund: %s" % b["rule"].problem(b["ship"], who, Rescue.FUEL))
 	a["ship"].outcome = "crash"; var lines := _settle(a); check("wartet weiter" in lines[0][1] and c.team.crew.stranded.has(who) and _job(c, who)["done"] == 0, "Nach dem Absturz: %s" % [lines])
 	beside.call(b["ship"], who); b["ship"].bottom()["fuel"] = 0.1; check(b["rule"].ways(b["ship"], who) == [Rescue.BOARD], "Mit leerem Tank: %s" % [b["rule"].ways(b["ship"], who)])
 	b["ship"].bottom()["fuel"] = 1.0; check(b["rule"].ways(b["ship"], who) == [Rescue.FUEL, Rescue.BOARD], "Beide Wege: %s" % [b["rule"].ways(b["ship"], who)])
