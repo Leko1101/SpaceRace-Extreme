@@ -454,7 +454,7 @@ func hint() -> String:
 func help(l: Dictionary) -> Array:
 	var out: Array = []
 	if on_launch:
-		out = [[l["ok"], "Start"], [l["move"], "umbauen"]] + ([[l["dup"], "Mondtreibstoff"]] if has_fuel() else []) + ([[l["remove"], "Boden/Werft"]] if has_yard() else [])
+		out = [[l["ok"], "Start"], [l["move"], "umbauen"]] + ([[l["dup"], "Treibstoff"]] if has_fuel() else []) + ([[l["remove"], "Boden/Werft"]] if has_yard() else [])
 	elif in_palette:
 		out = [[l["move"], "wählen"], [l["ok"], "anbauen"], [l["remove"], "entfernen"]]
 	else:
