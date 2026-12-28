@@ -493,7 +493,7 @@ const TEXTS := {
 	"Feststoffbooster: viel Schub für den Start.": ["Solid boosters: lots of thrust for the launch.", "Propulsores sólidos: mucho empuje al despegar."],
 	"Leere Stufen abwerfen: der Schlüssel zum Orbit.": ["Drop empty stages: the key to orbit.", "Soltar etapas vacías: la clave para la órbita."],
 	"Flugcomputer": ["Flight computer", "Ordenador de vuelo"],
-	"1: Lagehilfe und Startfenster. 2: sagt, wann und wie viel du zu Mond und Station zünden musst. 3: Hilfe beim Docken.": ["1: attitude hold and launch windows. 2: tells you when and how much to burn for the Moon and the station. 3: docking help.", "1: estabilizador y ventanas de lanzamiento. 2: dice cuándo y cuánto encender para la Luna y la estación. 3: ayuda al acoplar."],
+	"1: Lagehilfe und Startfenster. 2: Flüge zu Mond und Station. 3: Docken und, außer in „Klassisch“, Mondlandung.": ["1: attitude hold and launch windows. 2: flights to the Moon and the station. 3: docking and, except in \"Legacy\", Moon landing.", "1: estabilizador y ventanas de lanzamiento. 2: vuelos a la Luna y la estación. 3: acoplar y, salvo en «Clásico», alunizar."],
 	"Nutzlast: Satelliten bringen jede Woche Geld.": ["Payload: satellites bring money every week.", "Carga útil: los satélites dan dinero cada semana."],
 	"Unbemannter Kopf: 0,3 t statt 0,8 t, aber nicht für Rückkehraufträge.": ["Uncrewed nose: 0.3 t instead of 0.8 t, but not for return contracts.", "Punta sin tripulación: 0,3 t en vez de 0,8 t, pero no para contratos de regreso."],
 	"Winziges, sparsames Triebwerk für kleine Oberstufen.": ["Tiny, thrifty engine for small upper stages.", "Motor pequeño y ahorrador para etapas superiores ligeras."],

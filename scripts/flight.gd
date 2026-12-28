@@ -157,12 +157,18 @@ func _fly(delta: float) -> void:
 	if view.pressed("ok") and free:
 		ship.next_stage()
 	ship.strafe = view.held("hold")
-	if view.pressed("sas") and free:
-		if ship.has_computer():
+	_give_way(ship)
+	if view.pressed("sas") and autopilot_takes(ship):
+		_toggle_autopilot(ship)
+	elif view.pressed("sas") and free:
+		if ship.may_hold():
 			ship.cycle_sas()
 		else:
 			view.toast("Lagehilfe: Flugcomputer im Labor freischalten", 5.0, Messages.ANTWORT)
-	if view.pressed("target") and free:
+	if view.pressed("target") and free and ship.pilot != null:
+		ship.pilot.cycle(ship)
+		view.toast("Ziel: " + ship.pilot.goal_name(ship), 5.0, Messages.ANTWORT)
+	elif view.pressed("target") and free:
 		var ids: Array = ship.targets
 		ship.target = ids[(ids.find(ship.target) + 1) % ids.size()]
 		view.toast("Ziel: " + Ship.TARGETS[ship.target]["name"], 5.0, Messages.ANTWORT)
@@ -201,6 +207,8 @@ func _fly(delta: float) -> void:
 		view.toast("NACHBRENNER!", 2.0, Messages.ANTWORT)
 		view.sound("boom")
 		Controls.rumble(view.player, 0.8, 1.0, 0.5)
+	if ship.pilot != null:
+		ship.pilot.look_ahead(ship)
 	ship.update(minf(delta, 0.05))
 	streak = fmod(streak + ship.speed() * delta * 7.0, 100000.0)
 	for e in ship.events:
@@ -256,6 +264,27 @@ func _fly(delta: float) -> void:
 		effects.explode()
 		view.sound("boom")
 		Controls.rumble(view.player, 1.0, 1.0, 0.6)
+
+
+## Greift jemand selbst zum Steuer, gibt der Autopilot es sofort her.
+func _give_way(ship: Ship) -> void:
+	if ship.pilot == null or not ship.pilot.engaged or ship.grounded and ship.at_home():
+		return
+	if absf(ship.turn_input) > 0.4 or absf(ship.throttle_input) > 0.4:
+		ship.pilot.release(ship)
+		view.toast("Autopilot aus, ihr steuert selbst. %s schaltet ihn wieder ein" % view.labels()["sas"], 5.0, Messages.ANTWORT)
+		view.sound("click")
+
+
+## In der Stufe Autopilot schaltet die Taste der Lagehilfe ihn ein und aus, auch beim Andocken.
+func autopilot_takes(ship: Ship) -> bool:
+	return ship.pilot != null and ship.pilot.mode == ship.pilot.AUTO and ship.pilot.knows(ship)
+
+
+func _toggle_autopilot(ship: Ship) -> void:
+	ship.pilot.toggle(ship)
+	view.toast("Autopilot an: " + ship.pilot.goal_name(ship) if ship.pilot.engaged else "Autopilot aus, ihr steuert selbst", 5.0, Messages.ANTWORT)
+	view.sound("click")
 
 
 ## Bodenziele aus Aufträgen: [Position, Farbe]
@@ -532,6 +561,8 @@ func _draw_close() -> void:
 		return
 	if ship.outcome == "" and ship.speed() > 2.0:
 		_arrow(c, -angle_difference(up, atan2(ship.vy, ship.vx)) - PI / 2.0, 150.0, GOOD, "")
+	if ship.outcome == "" and ship.pilot != null and ship.pilot.points(ship):
+		_arrow(c, -angle_difference(up, ship.pilot.aim) - PI / 2.0, 120.0, GOLD, "Nase")
 	if ship.outcome == "" and ship.target != "mond" and ship.at_target_body():
 		var rel := ship.target_relative(ship.target)
 		if framed:
@@ -817,6 +848,9 @@ func _draw_targets(c: Vector2, s: float) -> void:
 ## Wo der Transfer zum Ziel beginnt, wenn der Bordcomputer ein Startfenster kennt.
 func _draw_window(c: Vector2, s: float) -> void:
 	var ship: Ship = view.ship
+	if ship.pilot != null and ship.pilot.knows(ship):
+		_draw_plan(c, s)
+		return
 	var window := ship.window_time() if ship.computer_level() >= 2 else INF
 	if window == INF or ship.radius() * s < TINY:
 		return
@@ -830,6 +864,18 @@ func _draw_window(c: Vector2, s: float) -> void:
 	draw_arc(bp, 7.0, 0, TAU, 24, TEXT, 2.5)
 	var text := "hier zünden" if window < 86400.0 else "hier zünden, in %d Stunden" % int(window / 3600.0)
 	map_taken.append(Widgets.plate(self, bp + Vector2(12, -11), text))
+
+
+## Der Plan des Bordcomputers: wo gezündet wird und wie die Bahn danach läuft.
+func _draw_plan(c: Vector2, s: float) -> void:
+	var way: PackedVector2Array = view.ship.pilot.route(view.ship)
+	if way.is_empty():
+		return
+	_path(way, c, s, GOLD)
+	var from := c + Vector2(way[0].x, -way[0].y) * s
+	draw_arc(from, 7.0, 0, TAU, 24, CONTOUR, 6.5)
+	draw_arc(from, 7.0, 0, TAU, 24, GOLD, 2.5)
+	map_taken.append(Widgets.plate(self, from + Vector2(12, -11), "hier zünden", GOLD))
 
 
 ## Der Weg zu einem anderen Himmelskörper, solange er noch vor einem liegt: von wo es wann losgeht und wo das Ziel dann steht.

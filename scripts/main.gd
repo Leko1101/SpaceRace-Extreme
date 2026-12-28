@@ -14,6 +14,7 @@ const Summary = preload("res://scripts/summary.gd")
 const Joint = preload("res://scripts/joint.gd")
 const Ending = preload("res://scripts/ending.gd")
 const Lang = preload("res://scripts/lang.gd")
+const Pilot = preload("res://scripts/pilot.gd")
 const School = preload("res://scripts/school.gd")
 
 const SAVE_PATH := "user://kampagne.json"
@@ -31,6 +32,7 @@ var sfx: Node
 var menu: Menu
 var draft: Draft
 var volume := 100
+var computer := [Pilot.NAVI, Pilot.NAVI]      # Stufe des Bordcomputers je Person, siehe pilot.gd
 var state := "titel"                # titel, spiel, bericht, auswahl, ende, bilanz, pause
 var paused_state := "spiel"         # wohin es nach der Pause zurückgeht
 var parked := false                 # wartet hinter dem Titelbild eine Runde aus der Pause? Siehe to_title()
@@ -87,6 +89,10 @@ func _ready() -> void:
 	Lang.choose(OS.get_environment("SPRACHE") if OS.has_environment("SPRACHE") else str(cfg.get_value("text", "sprache", "de")))
 	if stored:
 		set_volume(int(cfg.get_value("ton", "lautstaerke", 100)))
+	for p in 2:
+		var how := str(cfg.get_value("bordcomputer", "spieler%d" % (p + 1), Pilot.NAVI))
+		views[p].set_computer(how if how in Pilot.MODES else Pilot.NAVI)
+		computer[p] = views[p].computer
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	menu.open("titel")
@@ -313,6 +319,13 @@ func set_volume(v: int) -> void:
 	volume = clampi(v, 0, 100)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume / 100.0, 0.0001)))
 	_keep_setting("ton", "lautstaerke", volume)
+
+
+## Gilt sofort, auch mitten im Flug.
+func set_computer(player: int, how: String) -> void:
+	computer[player] = how
+	views[player].set_computer(how)
+	_keep_setting("bordcomputer", "spieler%d" % (player + 1), how)
 
 
 func set_language(lang: String) -> void:

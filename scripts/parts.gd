@@ -98,7 +98,7 @@ const RESEARCH := [
 	{"id": "sponsoren", "name": "Sponsoren", "costs": [[250, 0], [500, 0], [1000, 0], [2000, 0]], "desc": "+10 % Geld aus Aufträgen je Stufe."},
 	{"id": "booster", "name": "Booster-Paar", "part": true, "costs": [[300, 0]], "desc": "Feststoffbooster: viel Schub für den Start."},
 	{"id": "trenner", "name": "Stufentrenner", "part": true, "costs": [[400, 10]], "desc": "Leere Stufen abwerfen: der Schlüssel zum Orbit."},
-	{"id": "computer", "name": "Flugcomputer", "costs": [[500, 15], [900, 25], [1500, 40]], "desc": "1: Lagehilfe und Startfenster. 2: sagt, wann und wie viel du zu Mond und Station zünden musst. 3: Hilfe beim Docken."},
+	{"id": "computer", "name": "Flugcomputer", "costs": [[500, 15], [900, 25], [1500, 40]], "desc": "1: Lagehilfe und Startfenster. 2: Flüge zu Mond und Station. 3: Docken und, außer in „Klassisch“, Mondlandung."},
 	{"id": "satellit", "name": "Satellit", "part": true, "costs": [[700, 10]], "desc": "Nutzlast: Satelliten bringen jede Woche Geld."},
 	{"id": "sonde", "name": "Sonde", "part": true, "costs": [[350, 5]], "desc": "Unbemannter Kopf: 0,3 t statt 0,8 t, aber nicht für Rückkehraufträge."},
 	{"id": "wespe", "name": "Triebwerk Wespe", "part": true, "costs": [[900, 15]], "desc": "Winziges, sparsames Triebwerk für kleine Oberstufen."},

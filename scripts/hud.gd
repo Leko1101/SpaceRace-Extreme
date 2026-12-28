@@ -18,7 +18,7 @@ const G := Style.GAP
 
 ## Tastenhilfe je Flugphase: [Kurzname in Controls.SHORT, Text]
 const HELP := {
-	"rampe": [["ok", "Zünden"], ["thr", "Schub"], ["turn", "Drehen"], ["zoom", "Zoom"]],
+	"rampe": [["ok", "Zünden"], ["thr", "Schub"], ["turn", "Drehen"], ["target", "Ziel"], ["zoom", "Zoom"]],
 	"aufstieg": [["turn", "Drehen"], ["thr", "Schub"], ["ok", "Stufe, Schirm"], ["map", "Karte"]],
 	"all": [["map", "Karte"], ["skip", "Vorspulen"], ["hold", "halten: Zeitraffer"], ["target", "Ziel"], ["sas", "Lagehilfe"]],
 	"docken": [["sas", "Lagehilfe"], ["thr", "Schub"], ["turn", "Drehen"], ["target", "Ziel"], ["zoom", "Zoom"]],
@@ -260,9 +260,14 @@ func _draw_orbit(ship: Ship) -> void:
 		rows.append(["Apoapsis", view.dist(o[0]), Style.TEXT])
 	if space or o[0] > Bodies.atmo(Bodies.ERDE) or flight.show_map:
 		rows.append(["Periapsis", view.dist(o[1]), Style.GOOD if o[1] > Bodies.atmo(ship.body) else Style.TEXT])
-	if ship.has_computer():
+	var planned: bool = ship.pilot != null and ship.pilot.knows(ship)
+	if planned and ship.pilot.engaged:
+		rows.append(["Lage", "Autopilot", Style.GOLD])
+	elif ship.may_hold():
 		rows.append(["Lage", Ship.SAS_NAMES[ship.sas], Style.TEXT])
-	if flight.show_map or (space and ship.at_target_body() and ship.target != "mond"):
+	if planned:
+		rows.append(["Ziel", ship.pilot.goal_name(ship), Style.TARGET])
+	elif flight.show_map or (space and ship.at_target_body() and ship.target != "mond"):
 		rows.append(["Ziel", Ship.TARGETS[ship.target]["name"], Style.TARGET])
 	var gas := 0.0
 	var gas_max := 0.0
@@ -360,9 +365,12 @@ func _draw_bottom(ship: Ship) -> void:
 
 	for sc in flight.scenes:
 		sc.bottom(ship)
-	var plan := ship.dock_plan()
-	if plan.is_empty():
+	var planned: bool = ship.pilot != null and ship.pilot.knows(ship)
+	var plan: Array = ship.pilot.tell if planned else ship.dock_plan()
+	if not planned and plan.is_empty():
 		plan = ship.nav_plan()
+	if planned:
+		_draw_pilot(ship, l)
 	if not plan.is_empty() and ship.skip_left <= 0.0 and not ship.finishing:
 		var need := maxf(W.text_width(plan[0], Style.MEDIUM), W.text_width(plan[1], Style.SMALL)) + 32.0
 		var r := _row(50.0, minf(need, flight.size.x - 2.0 * G), Style.TEXT if plan[2] else Color(Style.TARGET, 0.8), 2.0 if plan[2] else 1.0)
@@ -378,6 +386,19 @@ func _draw_bottom(ship: Ship) -> void:
 		_gauge("Flug beenden", flight.abort_hold, Style.BAD)
 	if not ship.ignited:
 		_prompt(l["ok"], "ZÜNDEN", Style.LARGE, 48.0)
+
+
+## Über der Ansage: ob der Treibstoff reicht, solange man noch etwas ändern kann, und wie man den Autopiloten einschaltet.
+func _draw_pilot(ship: Ship, l: Dictionary) -> void:
+	var pilot = ship.pilot
+	if ship.skip_left > 0.0 or ship.finishing or ship.outcome != "":
+		return
+	if pilot.mode == pilot.AUTO and not pilot.engaged and not pilot.done and pilot.stuck == "":
+		_prompt(l["sas"], "Autopilot an: %s" % pilot.goal_name(ship), Style.SMALL, 30.0)
+	var said: Array = pilot.verdict(ship)
+	if not said.is_empty():
+		var r := _row(28.0, W.text_width(said[0], Style.SMALL) + 24.0)
+		W.text(ci, r.position + Vector2(12, 19), said[0], Style.SMALL, Style.GOOD if said[1] else Style.BAD)
 
 
 ## Warum die Rakete weg ist.
@@ -398,7 +419,7 @@ func _draw_help(ship: Ship, l: Dictionary) -> void:
 		W.keys(ci, r.position + Vector2(8, 4), [[l["help"], "Hilfe"]], [Vector2.ZERO], 1.0, Controls.on_pad(view.player))
 		return
 	var entries: Array = help_of("alle" if help_all else phase).filter(func(e: Array) -> bool:
-		return help_all or e[0] != "sas" or ship.has_computer())
+		return help_all or (e[0] != "sas" or ship.may_hold()) and (e[0] != "target" or phase != "rampe" or ship.pilot != null))
 	entries = entries.map(func(e: Array) -> Array: return [l[e[0]], e[1]])
 	var width: float = flight.size.x - 2.0 * G
 	var layout := W.keys_layout(entries, width - 16.0)
@@ -440,7 +461,7 @@ func _hint(ship: Ship, l: Dictionary) -> Array:
 				return [l["skip"], "vorspulen zu %s (%d Stunden)" % [e[0], int(e[1] / 3600.0)]]
 			return [l["skip"], "vorspulen zu %s (%d:%02d)" % [e[0], int(e[1]) / 60, int(e[1]) % 60]]
 	var weather: Dictionary = view.camp.find("s_weather")
-	if not view.simulation and view.camp.is_open(weather) and ship.max_alt < 2000.0 and ship.outcome == "" and not _warned(ship):
+	if ship.pilot == null and not view.simulation and view.camp.is_open(weather) and ship.max_alt < 2000.0 and ship.outcome == "" and not _warned(ship):
 		return ["", "Vollgas, nicht lenken: ab 2 km gibt es Wetterdaten"]
 	return ["", ""]
 

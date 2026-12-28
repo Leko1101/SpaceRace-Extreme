@@ -64,6 +64,7 @@ func round_with(p: int) -> void:
 	await frames(3); check(not place.areas.is_empty() and place.areas[-1].size.x == b.size.x and place.areas[-1].size.y > 350.0, "Das Bild der Rolle fehlt")
 	check(b.role_keys()[0] == ["turn", "bremsen"] and b.role_keys().all(func(k: Array) -> bool: return b.labels().get(k[0], "") != ""), "Tastenhilfe der Rolle")
 	# Helfen mit den eigenen Tasten
+	s.sas = 0; await frames(2); s.om = 0.0      # sonst dreht der Navigator die Nase nach seinem Plan
 	var spin: float = h.spin; var ang: float = s.ang; await hold(q, "right", true); await frames(10); await hold(q, "right", false); check(h.spin < spin and s.ang == ang, "Die zweite Rolle lenkt nicht oder lenkt die Rakete"); await press(q, "payload"); check(h.clamps == 1, "Klammern: %d" % h.clamps)
 	await shot("gemeinsam_%d_hilfe" % p)
 	# Pause gilt für beide
