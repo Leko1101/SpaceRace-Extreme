@@ -108,7 +108,9 @@ func choose(s, id: String) -> void:
 ## Das naheliegende erste Ziel: Wer ein Bauteil bringt, will zu dessen Bauplatz, sonst erst einmal in die Umlaufbahn.
 func first_goal(s) -> void:
 	var docking = s.challenges.get("docking")
-	if s.at_home() and s.computer_level() >= TARGET_LEVEL and docking != null and s.targets.any(func(id: String) -> bool: return id != "mond" and docking.wants(s, id)):
+	if not s.grounded and s.target != "mond":
+		choose(s, s.target)             # mitten im Flug und beim Start an der Raumwerft bleibt es beim gewählten Ziel
+	elif s.at_home() and s.computer_level() >= TARGET_LEVEL and docking != null and s.targets.any(func(id: String) -> bool: return id != "mond" and docking.wants(s, id)):
 		choose(s, s.targets.filter(func(id: String) -> bool: return id != "mond" and docking.wants(s, id))[0])
 	elif s.at_home() and s.computer_level() >= DOCK_LEVEL and s.has_payload("modul") and Parts.part(s.find_payload("modul")).get("place", "") == "l":
 		choose(s, "landung")            # ein Bauteil der Mondbasis
