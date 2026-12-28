@@ -83,7 +83,7 @@ func hint(ship: Ship, _l: Dictionary) -> Array:
 func input(ship: Ship) -> bool:
 	if not docks(ship):
 		return false
-	if view.pressed("sas"):
+	if view.pressed("sas") and not flight.autopilot_takes(ship):
 		if ship.computer_level() >= 2:
 			ship.docking.follow = not ship.docking.follow
 			view.sound("click")

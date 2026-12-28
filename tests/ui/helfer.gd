@@ -48,6 +48,10 @@ func fresh(seed_value := 7) -> void:
 	main._close_menu(); main.camp = Campaign.new(seed_value)
 	for v in main.views: v.camp = main.camp; v.reset(); v.messages.list.clear()
 
+## Für Testflüge, die nach den alten Ansagen und Haltepunkten fliegen: beide mit dem klassischen Bordcomputer.
+func classic() -> void:
+	for p in 2: main.set_computer(p, "klassisch")
+
 ## Beschließt die Vorschläge der Besprechung und öffnet die Werkstatt.
 func begin() -> void:
 	main.camp.decide()

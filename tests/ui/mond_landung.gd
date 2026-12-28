@@ -5,6 +5,7 @@ const Ship = preload("res://scripts/ship.gd")
 const MOND := 1
 
 func test() -> void:
+	classic()
 	Parts.moon = true
 	await whole()
 	Parts.moon = false

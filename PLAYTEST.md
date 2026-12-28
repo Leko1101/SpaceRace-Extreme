@@ -36,7 +36,7 @@ Spieler 1 spielt mit der Tastatur, Spieler 2 mit dem Controller. Ohne Controller
 | Schub mehr / weniger | W / S | RT / LT | Hoch / Runter |
 | Drehen | A / D | Stick oder Steuerkreuz | Links / Rechts |
 | Zünden, nächste Stufe, Fallschirm | Leertaste | A | Enter |
-| Lagehilfe (ab Flugcomputer 1) | Q | X | I |
+| Lagehilfe, Autopilot an und aus | Q | X | I |
 | Vorspulen, Flug abschließen | E | RB | O |
 | Zeitraffer (halten) | C | LB | L |
 | Karte | F | Y | K |
@@ -82,7 +82,8 @@ View-Taste und Menü-Taste sind die kleinen Tasten links und rechts vom Xbox-Log
 
 - **Eine Welt:** Mond, Station, Wrack und eure Satelliten ziehen nach einer gemeinsamen Weltuhr ihre Bahn. Ein Flug beginnt dort, wo die Welt gerade steht. Ausgesetzte Satelliten bleiben auf ihrer Bahn, in der Farbe dessen, der sie ausgesetzt hat.
 - **Beide gleichzeitig unterwegs:** Jeder fliegt in seiner eigenen Zeit, Vorspulen stört den anderen nicht. Was einmalig ist, etwa der Gestrandete im All, bekommt, wer zuerst da ist. Stürzt er ab, ist es wieder frei.
-- **Flugcomputer:** Stufe 1 bringt die Lagehilfe. Stufe 2 sagt, wann und wie viel ihr zu Mond und Station zünden müsst. Stufe 3 hilft beim Annähern an die Station: Lagehilfe auf „Docken“ stellen und den Ansagen folgen.
+- **Bordcomputer:** Im Menü wählt jede Person, wie viel er abnimmt: Autopilot, Navigator, Flugplan oder Klassisch. Die Zieltaste wählt das Ziel, der Probeflug sagt auf der Rampe, ob der Treibstoff reicht. Alles dazu steht in `docs/spielhilfe/bordcomputer.md`.
+- **Flugcomputer im Labor:** Ohne ihn kennt der Bordcomputer nur Umlaufbahn und Heimweg. Stufe 1 bringt die übrigen Lagehilfen, Stufe 2 die Flüge zu Mond und Station, Stufe 3 Mondlandung und Andocken. In der Einstellung „Klassisch“ gilt wie früher: Stufe 2 sagt, wann und wie viel ihr zünden müsst, Stufe 3 hilft beim Annähern mit der Lagehilfe „Docken“.
 - **Abstürze** kosten vor allem Zeit. Spezialteile und Module an Bord können dabei verloren gehen, und wer aus der Besatzung mitflog, fällt aus.
 - **Hitze:** Vom Mond zurück nur mit Hitzeschild. Beim Eintritt nicht lenken, dann dreht sich die Rakete von selbst richtig.
 - **Orbit verfehlt?** Die Abrechnung zeigt, wie viel m/s zum ersten Orbit gefehlt haben.

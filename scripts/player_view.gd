@@ -16,6 +16,7 @@ const Messages = preload("res://scripts/messages.gd")
 const Result = preload("res://scripts/result.gd")
 const Joint = preload("res://scripts/joint.gd")
 const School = preload("res://scripts/school.gd")
+const Pilot = preload("res://scripts/pilot.gd")
 const Goods = preload("res://scripts/goods.gd")
 const YARD_GAP := 60.0              # so viele Meter vor der Raumwerft beginnt ein Flug von dort, beide sind dann im Bild
 
@@ -37,6 +38,7 @@ var sfx: Node = null
 var active := false
 var joint := Joint.new()            # das gemeinsame Manöver, main.gd gibt beiden Hälften dasselbe Objekt
 
+var computer := "navigator"         # Stufe des Bordcomputers, aus dem Menü
 var school: School = null           # die Flugschule dieser Hälfte, sonst null
 
 var mode := "hangar"                # hangar, flug, ergebnis, hilfe
@@ -231,6 +233,32 @@ func launch_ship() -> void:
 	set_mode("flug")
 
 
+## Gibt dem Schiff den Bordcomputer der gewählten Stufe. In der Flugschule und im Sternenschiff gelten die Ansagen von früher.
+func set_computer(how: String) -> void:
+	computer = how
+	if ship == null:
+		return
+	var goal := ""
+	if ship.pilot != null:
+		goal = ship.pilot.goal
+	ship.pilot = null
+	if ship.sas == 7:
+		ship.sas = 0
+	if how == Pilot.LEGACY or school != null or last or not in_flight():
+		return
+	ship.pilot = Pilot.new(how)
+	if goal != "":
+		ship.pilot.choose(ship, goal)
+	else:
+		ship.pilot.first_goal(ship)
+	if how == Pilot.NAVI:
+		ship.sas = 7
+
+
+func in_flight() -> bool:
+	return ship != null and ship.outcome == ""
+
+
 func launch() -> void:
 	if may_fly_ship():
 		launch_ship()
@@ -271,13 +299,14 @@ func launch() -> void:
 		var s := ship
 		ship.on_step = func(dt: float) -> void: joint.step(s, dt)
 	flown = prog.stack.duplicate()
+	set_computer(computer)
 	flight.begin()
 	flight_real_time = 0.0
 	var stats := Parts.stage_stats(prog.stack, levels)
 	var dv := 0.0
 	for st in stats:
 		dv += st["dv"]
-	Telemetry.note("launch", player, {"sim": simulation, "stack": prog.stack.map(func(id: String) -> String: return Parts.base_of(id)), "items": used_items.size(), "mass": snappedf(stats[0]["mass"], 0.01), "dv": int(dv), "twr": snappedf(stats[0]["twr"], 0.01), "edits": edits, "build_secs": snappedf(mode_time, 0.1), "day": camp.day(), "yard": from_yard})
+	Telemetry.note("launch", player, {"sim": simulation, "stack": prog.stack.map(func(id: String) -> String: return Parts.base_of(id)), "items": used_items.size(), "mass": snappedf(stats[0]["mass"], 0.01), "dv": int(dv), "twr": snappedf(stats[0]["twr"], 0.01), "edits": edits, "build_secs": snappedf(mode_time, 0.1), "day": camp.day(), "yard": from_yard, "computer": computer})
 	edits = 0
 	if prog.moon_fuel and camp.team.goods["treibstoff"] <= 0:
 		prog.moon_fuel = false

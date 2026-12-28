@@ -139,6 +139,8 @@ Files for the planned projects already exist in every folder except `tabs/` and 
 | `messages.gd` | Queue of messages in flight and hangar: own successes first, waiting ones do not expire, news about the partner merged. Plain logic |
 | `draft.gd` / `menu.gd` | Monday planning meeting: questions, then contracts on one shared board / title, pause menu, save slots and controls page |
 | `ship.gd` | Flight simulation: orbits, staging, heat, docking, autopilot, trajectory prediction |
+| `pilot.gd` | The flight computer: plans and flies or announces launch, transfers, approach, docking, landing and return around Earth and Moon |
+| `orbits.gd` / `rehearsal.gd` | Exact orbit maths (coast, connect two points) / test flight of the whole plan on a copy of the ship |
 | `mission.gd` | Checks contract conditions during a flight |
 | `campaign.gd` | Rules of a run: shared calendar, world time, contracts, market, forge, lab, week end, save format |
 | `team.gd` | What belongs to both: money, science, research, special parts, satellites, station |
@@ -158,7 +160,7 @@ Files for the planned projects already exist in every folder except `tabs/` and 
 | `controls.gd` | Input map for both players and the key labels shown in the UI |
 | `art.gd`, `sfx.gd`, `telemetry.gd` | Rocket drawing, generated sounds, playtest log (JSON lines) |
 
-`ship`, `mission`, `campaign`, `team`, `progress`, `parts`, `market`, `advisor`, `bodies`, `goods`, `directions`, `crew`, `docking`, `joint` and everything in `projects/`, `production/` and `challenges/` are plain `RefCounted` logic with no nodes or drawing. Keep them that way, because the bots and the economy simulation run on them headless.
+`ship`, `pilot`, `orbits`, `rehearsal`, `mission`, `campaign`, `team`, `progress`, `parts`, `market`, `advisor`, `bodies`, `goods`, `directions`, `crew`, `docking`, `joint` and everything in `projects/`, `production/` and `challenges/` are plain `RefCounted` logic with no nodes or drawing. Keep them that way, because the bots and the economy simulation run on them headless.
 
 ## Things that are easy to break
 
@@ -168,7 +170,8 @@ Files for the planned projects already exist in every folder except `tabs/` and 
 - **Station attitude.** It is `phase + spin * world time`. Every change of the built modules must keep the attitude with `hold_turn()`, otherwise the station jumps for the player who is docking. A running approach asks `berth` again four times per second.
 - **Docking by hand.** `docking.gd` works in metres around the core with y up. While `ship.docking` is set, orbits, autopilot, skip and map are off and `up_angle()` stands still. Computer levels and Bo only show, they never steer. `t_andocken` and `t_lieferung` fly it with the same three inputs a player has.
 - **Challenges** get the ship as `s` and never store it, otherwise both keep each other in memory. They compute only in `step()`, `push()`, `check()` and `assist()`, which also run during time skip. A scene decides nothing about the flight, and its `height()` must match `ground()` of the challenge.
-- **Flying stays manual.** The computer announces, it never lands or docks. Set the pace through prices and access, never through easier flying.
+- **How much the computer flies is a setting.** Product owner alex-heid decided on 2026-12-28 that each player chooses Autopilot, Navigator, Flight plan or Legacy in the menu. Only Autopilot flies, docks and lands by itself, and only around Earth and Moon. Everywhere else flying stays manual. Set the pace through prices and access.
+- **Flight computer.** `ship.pilot` is null in the level "Klassisch", in the flight school and in the Sternenschiff. Then nothing about the old announcements in `ship.gd` may change. All other levels share one plan: `pilot.gd` recomputes the speed still missing during every burn, so late or imprecise players end up right too. It uses only inputs that players have. `rehearsal.gd` flies the plan ahead on a copy of the ship and must never touch the real one. After changes to flight physics, engines or fuel run the bots in `bordcomputer.gd`.
 - **Five stocks.** Money, science and the three goods are all there will be. A project improves a good instead of adding one. `change()` also runs for display, so only `week()` may use something up.
 - **Monday stages.** `plan["stage"]` goes `leute`, then the open questions of the projects (such as `projekt`, `basis`, `ort`, `signal`), `planung`, `fertig`. The question with the lowest `rank` comes first. Tests that need a running week call `Campaign.decide()` before `agree()`, it answers everything.
 - **One project at a time.** `Campaign.idle()` is false while any project is `busy()`. After the first station project comes the moon base, and only then the future projects.

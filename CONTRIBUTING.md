@@ -79,7 +79,7 @@ Check these points and write down what you really did:
 2. **Are the tests honest?** A changed test needs a rule that really changed.
 3. **Old saves, keyboard, gamepad, fallback keys, 640 px per player.**
 4. **Only the files of the issue**, and nothing private.
-5. **The rules of the game** in `docs/koop-plan.md`, above all: flying stays manual, nobody dies, five goods at most.
+5. **The rules of the game** in `docs/koop-plan.md`, above all: only the level Autopilot flies by itself, nobody dies, five goods at most.
 
 Ask for changes only for something that is wrong or missing. Ideas and taste go into a comment or a new issue and do not hold up the merge. The author answers, pushes and asks again. After new commits the old review shows as "older commit" and somebody has to look once more.
 

@@ -13,7 +13,7 @@ Zwei Personen leiten an einem geteilten Bildschirm zusammen eine Raumfahrtagentu
 
 ## Was immer gilt
 
-- **Fliegen bleibt Handarbeit.** Der Computer sagt an, er landet und dockt nie selbst. Hart, aber fair. Tempo wird über Preise und Zugang eingestellt, nie über leichteres Fliegen.
+- **Wie viel der Computer fliegt, wählt jede Person selbst** (Product Owner alex-heid, 28.12.2026): Autopilot, Navigator, Flugplan oder Klassisch, siehe [Spielhilfe](spielhilfe/bordcomputer.md). Nur der Autopilot landet und dockt selbst, und nur um Erde und Mond. Alles andere bleibt Handarbeit. Hart, aber fair. Tempo wird über Preise und Zugang eingestellt.
 - **Höchstens fünf Vorräte:** Geld, Wissen, Treibstoff, Bauteile, Schmuck. Keine Fließbänder, keine Zwischenprodukte.
 - **Jedes Projekt** hat die drei Richtungen Forschung, Industrie und Menschen, eine Leitung mit dem letzten Wort, die wechselt, und zur Hälfte eine Zwickmühle. Beide Antworten brauchen einen echten Vorteil.
 - **Freies Bauen:** Das Projekt sagt nur, was es können muss. Drei Regeln geben der Form einen Sinn: Strom, Nachbarn, Gleichgewicht. Jedes neue Projekt tauscht höchstens eine davon aus.

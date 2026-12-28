@@ -30,7 +30,7 @@ const HEAT_COOL := 0.05             # Anteil der Hitze, der je Sekunde abgestrah
 const SHIELD_FACTOR := 0.3          # so viel Hitze kommt durch den Hitzeschild
 const RCS_RANGE := 5000.0            # weiter weg fressen die Bahnunterschiede das Düsengas auf
 const CHUTE_G := 3.0                # so stark bremst der Schirm beim Entfalten, wenn genug Höhe bleibt
-const SAS_NAMES: Array[String] = ["Halten", "Prograd", "Retrograd", "Senkrecht", "Ziel bremsen", "Zum Ziel", "Docken"]
+const SAS_NAMES: Array[String] = ["Halten", "Prograd", "Retrograd", "Senkrecht", "Ziel bremsen", "Zum Ziel", "Docken", "Nach Plan"]
 ## Ein Schritt der Vorhersage in drei Teilen (Verfahren von Yoshida). Um die Sonne läge sie mit einem einzigen Teil nach einer halben
 ## Runde um mehrere Kilometer daneben, das ist mehr als der Bereich des Asteroiden. Erde und Mond bleiben bei einem Teil.
 const ONE_PART: Array[float] = [1.0]
@@ -91,6 +91,7 @@ var finishing := false              # Rest des Fluges wird abgewickelt
 var claim := Callable()             # fragt die Welt, ob hier noch etwas zu holen ist: claim(id) -> bool. Ohne Welt immer ja.
 var on_step := Callable()           # wird nach jedem Schritt mit dt aufgerufen
 var sas := 0
+var pilot = null                    # der Bordcomputer aus pilot.gd, null in der Stufe „Klassisch“
 var turn_input := 0.0
 var throttle_input := 0.0
 
@@ -664,8 +665,17 @@ func has_computer() -> bool:
 	return int(levels.get("computer", 0)) > 0
 
 
+## Kennt dieses Schiff schon eine Lagehilfe? Die Nase nach Plan hält der Bordcomputer auch ohne Forschung.
+func may_hold() -> bool:
+	return has_computer() or pilot != null and pilot.mode != pilot.PLAN and pilot.knows(self)
+
+
 func cycle_sas() -> void:
-	if not has_computer():
+	if not may_hold():
+		return
+	if pilot != null and pilot.mode != pilot.PLAN and pilot.knows(self):
+		var own := [7, 0, 1, 2, 3] if has_computer() else [7, 0]
+		sas = own[(own.find(sas) + 1) % own.size()]
 		return
 	var near := false
 	if _meets():
@@ -839,6 +849,8 @@ func finish() -> void:
 ## Nächster sinnvoller Haltepunkt: [Name, Sekunden bis dahin] oder [].
 func next_event() -> Array:
 	var best: Array = []
+	if pilot != null and pilot.knows(self) and not pilot.event.is_empty():
+		return [pilot.event[0], pilot.event[1] - t] if pilot.event[1] - t > 6.0 else []
 	# Ein Fenster zu Mars oder Asteroid kann Hunderte Runden weg sein, da hält das Vorspulen nicht an jedem höchsten Punkt
 	var waits := leaving() and event_list.any(func(e): return e[0].begins_with("Startfenster"))
 	for e in event_list:
@@ -860,7 +872,10 @@ func skip_to_event() -> bool:
 	if e.is_empty():
 		return false
 	throttle = 0.0
-	if computer_level() >= 2 and e[0].begins_with("Startfenster"):
+	if pilot != null and pilot.knows(self):
+		if pilot.mode != pilot.PLAN:
+			sas = 7
+	elif computer_level() >= 2 and e[0].begins_with("Startfenster"):
 		sas = 1 if transfer_dv() > 0.0 else 2
 	elif e[0].begins_with("Bremspunkt"):
 		sas = 2
@@ -871,6 +886,13 @@ func skip_to_event() -> bool:
 	skip_left = e[1]
 	skip_rate = maxf(4.0, skip_left / SKIP_SECONDS)
 	return true
+
+
+## Spult bis zu dieser Flugzeit vor.
+func skip_until(when: float) -> void:
+	throttle = 0.0
+	skip_left = maxf(0.0, when - t)
+	skip_rate = maxf(4.0, skip_left / SKIP_SECONDS)
 
 
 ## Sekunden, bis das Schiff auf seiner Bahn über den Winkel a kommt, höchstens eine Runde.
@@ -977,6 +999,8 @@ func update(real_dt: float) -> void:
 				skip_left = 0.0
 		else:
 			total = fine_step(body, x, y, vx, vy, now(), real_dt * maxf(5.0, sqrt(r * r * r / MU[body]) * TAU / 15.0))
+			if pilot != null and not pilot.event.is_empty():      # nicht über das Zünden hinweg
+				total = clampf(pilot.event[1] - t, real_dt, total)
 	else:
 		skip_left = 0.0
 	var max_step := 1.0 / 60.0
@@ -1023,6 +1047,8 @@ func _run_out() -> void:
 
 func _step(dt: float) -> void:
 	t += dt
+	if pilot != null:
+		pilot.step(self, dt)
 	if busy != null:
 		thrust_now = 0.0
 		busy.step(self, dt)
@@ -1046,6 +1072,8 @@ func _step(dt: float) -> void:
 		var extra: Vector2 = c.push(self, dt)
 		tx += extra.x
 		ty += extra.y
+	if pilot != null:
+		pilot.felt(tx, ty, dt)
 	# Kick-Drift-Kick: hält Orbits auch im Zeitraffer stabil.
 	var g := -mu / (r * r * r)
 	vx += (g * x + tx) * dt * 0.5
@@ -1159,6 +1187,8 @@ func _rotate(dt: float) -> void:
 	var follow := true
 	if chute_open > 0.0:
 		aim = up_angle()
+	elif pilot != null and pilot.steers(self):
+		aim = pilot.aim
 	elif sas == 1 and speed() > 1.0:
 		aim = atan2(vy, vx)
 	elif sas == 2:
@@ -1167,7 +1197,7 @@ func _rotate(dt: float) -> void:
 		aim = atan2(-vy + y / r * 3.0, -vx + x / r * 3.0)
 	elif sas == 3:
 		aim = up_angle()
-	elif sas >= 4 and _meets() and _beside_target():
+	elif sas >= 4 and sas < 7 and _meets() and _beside_target():
 		var rel := target_relative(target)
 		var phase := dock_phase() if sas == 6 else []
 		if (sas == 4 or sas == 6 and (phase.is_empty() or phase[0] != "hin")) and rel[5] > 0.2:
@@ -1365,11 +1395,12 @@ func landing_forecast() -> float:
 	return _fall(body, x, y, vx, vy, heat)[0]
 
 
-## Rechnet einen Fall durch die Luft voraus: [Bodenstrecke, Spitzenhitze].
-func _fall(b: int, px: float, py: float, ux: float, uy: float, hot: float) -> Array:
+## Rechnet einen Fall durch die Luft voraus: [Bodenstrecke, Spitzenhitze, Tempo am Boden, INF ohne Boden]. weight in Tonnen, ohne Angabe das ganze Schiff.
+func _fall(b: int, px: float, py: float, ux: float, uy: float, hot: float, weight := 0.0) -> Array:
 	var peak := hot
 	var shield := has_shield()
-	var mass := Parts.total_mass(segs) * 1000.0
+	var mass := (weight if weight > 0.0 else Parts.total_mass(segs)) * 1000.0
+	var down := INF
 	var chute: bool = segs[0]["chute"]
 	var open := chute_open
 	var pull := 0.0
@@ -1379,6 +1410,7 @@ func _fall(b: int, px: float, py: float, ux: float, uy: float, hot: float) -> Ar
 		var r := sqrt(px * px + py * py)
 		var alt := r - RADIUS[b]
 		if alt <= 0.0:
+			down = sqrt(ux * ux + uy * uy)
 			break
 		var dt := 0.1 if alt < 9000.0 else 0.5
 		var g := -mu / (r * r * r)
@@ -1399,7 +1431,9 @@ func _fall(b: int, px: float, py: float, ux: float, uy: float, hot: float) -> Ar
 			uy *= f
 		px += ux * dt
 		py += uy * dt
-	return [wrapf(PI / 2.0 - atan2(py, px), -PI, PI) * RADIUS[b], peak]
+	if down == INF and open >= 1.0:          # hängt noch am offenen Schirm: unten in der dichteren Luft ist er entsprechend langsamer
+		down = sqrt((ux * ux + uy * uy) * density(b, sqrt(px * px + py * py) - RADIUS[b]) / density(b, 0.0))
+	return [wrapf(PI / 2.0 - atan2(py, px), -PI, PI) * RADIUS[b], peak, down]
 
 
 ## Der Bereich um einen Himmelskörper, wie er in den Ereignissen heißt.

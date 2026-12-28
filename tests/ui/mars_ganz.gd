@@ -11,6 +11,7 @@ var trip := Reise.new()
 func h(): return main.camp.team.projects["mars"]
 
 func test() -> void:
+	classic()
 	RenderingServer.render_loop_enabled = false; var had: int = C.pad; var before: Dictionary = Parts.playable.duplicate(); Parts.moon = true
 	check(Mars.PLAYABLE and Parts.playable["mars"], "Die Marsstadt ist nicht eingeschaltet"); C.pad = second(); C.setup(); await path()
 	C.pad = had; C.setup(); Parts.playable = before; Parts.moon = false; check(bot.bad.is_empty() and trip.bad.is_empty(), "%s %s" % [bot.bad, trip.bad])

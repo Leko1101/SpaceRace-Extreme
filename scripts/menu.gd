@@ -10,16 +10,24 @@ const Art = preload("res://scripts/art.gd")
 const Tex = preload("res://scripts/textures.gd")
 const Widgets = preload("res://scripts/widgets.gd")
 const Lang = preload("res://scripts/lang.gd")
+const Pilot = preload("res://scripts/pilot.gd")
 
 const TEXT := Style.TEXT
 const DIM := Style.DIM
 const GOLD := Style.GOLD
 const GOOD := Style.GOOD
 const ROW := 52.0
-const TITLE_TALL := 396.0           # so hoch sind alle Punkte auf dem Titelbild zusammen, mehr Punkte rücken enger
+const TITLE_TALL := 400.0           # so hoch sind alle Punkte auf dem Titelbild zusammen, mehr Punkte rücken enger
 const NUDGE := 8.0                  # so weit muss die Maus wandern, bevor sie den gewählten Punkt verstellt
 const GAP := 16.0                   # Abstand um den riskanten Punkt in der Pause
 const LEFT := 80.0                  # linker Rand auf dem Titelbild
+const COMPUTER_TALL := 206.0         # so viel Platz braucht die Erklärung der Stufen
+const COMPUTERS := {
+	Pilot.AUTO: ["Er fliegt das ganze Schiff, ihr wählt nur das Ziel.", "Sobald ihr selbst lenkt oder Schub gebt, habt ihr das Steuer."],
+	Pilot.NAVI: ["Er plant den Weg, dreht die Nase und sagt jeden Schritt an.", "Schub und Stufen macht ihr."],
+	Pilot.PLAN: ["Er rechnet nur den Flugplan: wann, wohin und wie viel m/s.", "Drehen, Schub und Stufen macht ihr."],
+	Pilot.LEGACY: ["Der Bordcomputer von früher, unverändert.", "Er plant nicht voraus und sagt nur an, was gerade zu tun ist."],
+}
 const ROCKET := ["kapsel", "schirm", "tank_m", "merkur"]  # die beiden Raketen auf dem Titelbild
 
 ## Seite „Steuerung“: [Bereich, [[Text, Aktionen in Controls, Zusatz je Quelle], …]]. Die Tasten kommen aus der echten Belegung.
@@ -87,6 +95,7 @@ func _build() -> void:
 			items.append(["Steuerung", open.bind("steuerung")])
 			items.append(["Lautstärke", _volume.bind(1), "‹ %d %% ›" % main.volume, _volume])
 			items.append(["Vollbild", _fullscreen, "an" if _is_full() else "aus"])
+			items.append(["Bordcomputer", open.bind("bordcomputer"), " · ".join(main.computer.map(func(how: String) -> String: return Pilot.NAMES[how]))])
 			items.append(_language_row())
 			items.append(["Beenden", main.quit_game])
 		"pause":
@@ -97,6 +106,7 @@ func _build() -> void:
 			items.append(["Steuerung", open.bind("steuerung")])
 			items.append(["Lautstärke", _volume.bind(1), "‹ %d %% ›" % main.volume, _volume])
 			items.append(["Vollbild", _fullscreen, "an" if _is_full() else "aus"])
+			items.append(["Bordcomputer", open.bind("bordcomputer"), " · ".join(main.computer.map(func(how: String) -> String: return Pilot.NAMES[how]))])
 			items.append(_language_row())
 			if main.school:
 				items.append(["Flugschule beenden", main.leave_school])
@@ -128,6 +138,10 @@ func _build() -> void:
 			items.append(["Abbrechen", _back])
 			items.append(["Ja, ersetzen", after])
 		"steuerung":
+			items.append(["Zurück", _back])
+		"bordcomputer":
+			for p in 2:
+				items.append(["Spieler %d" % (p + 1), _computer.bind(1, p), "‹ %s ›" % Pilot.NAMES[main.computer[p]], _computer.bind(p)])
 			items.append(["Zurück", _back])
 		"sprache":
 			for id: String in Lang.LANGS:
@@ -200,6 +214,12 @@ func _languages() -> void:
 
 func _speak(id: String) -> void:
 	main.set_language(id)
+	_build()
+
+
+func _computer(dir: int, p: int) -> void:
+	var at := Pilot.MODES.find(main.computer[p])
+	main.set_computer(p, Pilot.MODES[posmod(at + dir, Pilot.MODES.size())])
 	_build()
 
 
@@ -347,10 +367,12 @@ func _draw_row(i: int) -> void:
 func _draw_page() -> void:
 	var center := HORIZONTAL_ALIGNMENT_CENTER
 	var low := _row_rect(items.size() - 1).end.y + 28.0
+	if page == "bordcomputer":
+		low += COMPUTER_TALL
 	var box := Rect2(size.x * 0.5 - 430.0, 28.0, 860.0, low - 28.0)
 	draw_rect(box, Style.BACK)
 	draw_rect(box.grow(-0.5), Style.DIVIDER, false, 1.0)
-	var title: String = {"pause": "", "speichern": "SPEICHERN", "laden": "SPIELSTAND LADEN", "neu": "NEUES SPIEL?", "ersetzen": "STAND ERSETZEN?", "sprache": "SPRACHE"}[page]
+	var title: String = {"pause": "", "speichern": "SPEICHERN", "laden": "SPIELSTAND LADEN", "neu": "NEUES SPIEL?", "ersetzen": "STAND ERSETZEN?", "sprache": "SPRACHE", "bordcomputer": "BORDCOMPUTER"}[page]
 	if page == "pause":
 		_draw_pause(Rect2(box.position, Vector2(box.size.x, 72.0)))
 	else:
@@ -362,6 +384,7 @@ func _draw_page() -> void:
 		"neu": "Damit fangt ihr beide wieder in Woche 1 an.",
 		"ersetzen": "Dieser Stand stammt aus einer anderen Version des Spiels.",
 		"sprache": "Gilt sofort und für beide",
+		"bordcomputer": "Wie viel soll er euch beim Fliegen abnehmen? Jede Person wählt für sich, auch mitten im Flug.",
 	}[page]
 	_text(Vector2(0, 128 if page == "pause" else 122), line, Style.MEDIUM, DIM, center, size.x)
 	if message != "":
@@ -369,8 +392,23 @@ func _draw_page() -> void:
 		var w := Widgets.text_width(message, Style.MEDIUM)
 		Symbols.draw(self, "haken" if good else "hinweis", Vector2((size.x - w) * 0.5 - 16.0, 151.0), 8.0, GOOD if good else GOLD)
 		_text(Vector2(0, 157), message, Style.MEDIUM, GOOD if good else GOLD, center, size.x)
+	if page == "bordcomputer":
+		_draw_computers(low - COMPUTER_TALL)
 	if page in ["neu", "ersetzen"]:
 		_draw_loss(Vector2(size.x * 0.5 - 370.0, 154.0))
+
+
+## Was die Stufen des Bordcomputers können. Vor jeder steht, wer sie gewählt hat.
+func _draw_computers(y: float) -> void:
+	for how: String in Pilot.MODES:
+		var at := Vector2(size.x * 0.5 - 326.0, y + 18.0)
+		for p in 2:
+			if main.computer[p] == how:
+				Widgets.player_sign(self, at + Vector2(-32.0 + p * 18.0, -6.0), 7.0, p)
+		_text(at, Pilot.NAMES[how], Style.MEDIUM, TEXT)
+		_text(at + Vector2(130, 0), COMPUTERS[how][0], Style.MEDIUM, TEXT)
+		_text(at + Vector2(130, 21), COMPUTERS[how][1], Style.SMALL, DIM)
+		y += 50.0
 
 
 ## Ein goldener Balken mit Pausenzeichen und der wartenden Runde, damit niemand die Pause für das Titelbild hält.
