@@ -8,6 +8,7 @@ const COPY := ["body", "x", "y", "vx", "vy", "t", "epoch", "ang", "om", "throttl
 const STEPS := 40                   # so viele Rechenschritte je Bild
 const DT := 0.05
 const LONGEST := 400000.0           # nach so viel Flugzeit gibt er auf
+const CHUTE_LIMIT := 13.0           # m/s, so hart darf es am Schirm aufsetzen, siehe _land() in ship.gd
 const NO_ORBIT := "Probeflug: Für die Umlaufbahn fehlt Treibstoff"
 const HOME := "Probeflug: hin geht es, aber nicht heil wieder heim"
 
@@ -18,6 +19,7 @@ var on_pad := false                 # auf der Rampe begonnen: Nach dem Start hil
 var there := -1.0                   # m/s, die am Ziel noch übrig sind, -1 = nie angekommen
 var home := false                   # und kommt es von dort auch heim?
 var way_back := false               # der Rückweg wird gerade geflogen
+var short := false                  # für den Rückweg fehlt Treibstoff, sonst scheitert er an Hitze oder Aufprall
 var over := false
 var told := -1.0                    # Flugzeit, seit der das Ergebnis zu sehen ist
 var why := ""
@@ -75,7 +77,7 @@ func _step() -> void:
 		s.skip_left = 0.0
 		s._step(DT)
 	if s.finishing or s.outcome == "" and s.chute_armed:
-		_arrived(true)                  # am Schirm: Den Rest entscheidet die Hitze
+		_arrived(true)                  # am Schirm: Den Rest entscheiden Hitze und Aufprall
 	elif s.outcome == "crash":
 		_fail("Verglüht beim Eintritt" if s.burned else "Der Flug endet mit einem Absturz")
 	elif s.outcome != "" or s.pilot.done:
@@ -95,15 +97,16 @@ func _step() -> void:
 
 func _arrived(further: bool) -> void:
 	if way_back or goal == "heim":
-		home = not ship.finishing and ship.outcome != "recovered" or ship._fall(ship.body, ship.x, ship.y, ship.vx, ship.vy, ship.heat)[1] < 0.97 or ship.outcome == "recovered"
+		var fall: Array = ship._fall(ship.body, ship.x, ship.y, ship.vx, ship.vy, ship.heat) if ship.outcome == "" else []
+		home = ship.outcome == "recovered" or not fall.is_empty() and fall[1] < 0.97 and fall[2] < CHUTE_LIMIT + ship.soft
 		if goal == "heim":
 			there = ship.delta_v()
 			if not home:
-				_fail("Verglüht beim Eintritt")
+				_fail("Verglüht beim Eintritt" if not fall.is_empty() and fall[1] >= 0.97 else "Der Flug endet mit einem Absturz")
 		over = true
 		return
 	there = ship.delta_v()
-	if not further or ship.busy != null or ship.grounded:
+	if not further or ship.busy != null:        # an der Mondbasis geht es weiter, getankt hat er beim Aufsetzen
 		over = true
 		return
 	way_back = true
@@ -116,6 +119,7 @@ func _arrived(further: bool) -> void:
 func _fail(reason: String) -> void:
 	over = true
 	if way_back:
+		short = ship.pilot.stuck != ""
 		return
 	there = -1.0
 	why = reason
@@ -130,5 +134,5 @@ func verdict() -> Array:
 	if goal == "heim":
 		return ["Probeflug: sicher gelandet", true]
 	if way_back and not home:
-		return [HOME, false] if there > 400.0 else ["Probeflug: %d m/s bleiben, zu wenig für den Heimweg" % int(there), false]
+		return [HOME, false] if not short else ["Probeflug: %d m/s bleiben, zu wenig für den Heimweg" % int(there), false]
 	return ["Probeflug: geht auf, %d m/s bleiben übrig" % int(there), true]

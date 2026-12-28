@@ -1431,6 +1431,8 @@ func _fall(b: int, px: float, py: float, ux: float, uy: float, hot: float, weigh
 			uy *= f
 		px += ux * dt
 		py += uy * dt
+	if down == INF and open >= 1.0:          # hängt noch am offenen Schirm: unten in der dichteren Luft ist er entsprechend langsamer
+		down = sqrt((ux * ux + uy * uy) * density(b, sqrt(px * px + py * py) - RADIUS[b]) / density(b, 0.0))
 	return [wrapf(PI / 2.0 - atan2(py, px), -PI, PI) * RADIUS[b], peak, down]
 
 

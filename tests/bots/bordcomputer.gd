@@ -184,3 +184,26 @@ func t_auto_basis() -> void:
 				line += " | heim %s nach %.0f s, dv %d, Hitze %.2f %s" % [s.outcome, secs, s.delta_v(), s.max_heat, s.pilot.stuck]; check(s.outcome == "recovered", line)
 			print("  ", line)
 	verdict("AUTO_BASIS")
+
+## Der Probeflug darf nichts versprechen: Was er über den Heimweg sagt, muss der Autopilot danach auch fliegen.
+## Schwere Kapseln ohne Trenner, und die Mondbasis, solange es dort noch keinen Treibstoff gibt.
+func t_probeflug_heim() -> void:
+	var trips: Array = []
+	for stack in [["kapsel", "schirm", "hitzeschild", "tank_l", "tank_l", "titan"], ["kapsel", "schirm", "tank_l", "tank_l", "merkur"], ["kapsel", "schirm", "tank_xl", "titan"], ["kapsel", "tank_m", "luna", "trenner", "tank_l", "merkur"]]:
+		trips.append([crewed(stack, Pilot.AUTO, "orbit", 400.0), stack.has("schirm")])
+	for part in [1.0, 0.4, 0.3]:
+		var s = moon_ship(with_base("ebene"), 0, ["kapsel", "schirm", "beine", "tank_m", "luna"])[0]; moon_orbit(s, 9000.0, 1.0); s.moon = func() -> Dictionary: return {"open": false, "boxes": [], "tank": 50}
+		s.bottom()["fuel"] *= part; s.pilot = Pilot.new(Pilot.AUTO); s.pilot.choose(s, "landung"); s.pilot.engaged = true; trips.append([s, part == 1.0])
+	for trip in trips:
+		var s = trip[0]
+		while s.pilot.outlook().is_empty(): s.pilot.look_ahead(s)
+		var said: Array = s.pilot.outlook(); auto(s, 900.0); check(s.outcome == "", "Kommt nicht an: %s" % s.pilot.stuck)
+		s.pilot.choose(s, "heim"); s.pilot.engaged = true; auto(s, 900.0)
+		var line := "%s | heim '%s' v %.1f %s" % [said, s.outcome, s.impact_speed, s.pilot.stuck]; print("  ", line); check(said[1] == trip[1] and (s.outcome == "recovered") == trip[1], line)
+	verdict("PROBEFLUG_HEIM")
+
+## Am Mars gibt es nur Ziele, die dort auch etwas bewirken.
+func t_ziele_fern() -> void:
+	var s := crewed(CARRIER, Pilot.NAVI, "orbit"); check("heim" not in s.pilot.goals(s) and "landung" in s.pilot.goals(s), "Rampe: %s" % [s.pilot.goals(s)])
+	s.grounded = false; s.body = Bodies.MARS; s.targets.append("erde"); check("erde" in s.pilot.goals(s) and not s.pilot.goals(s).any(func(id: String) -> bool: return Pilot.GOALS.has(id)), "Mars: %s" % [s.pilot.goals(s)])
+	verdict("ZIELE_FERN")

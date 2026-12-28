@@ -14,7 +14,7 @@ Er rechnet euren Flug mit der echten Flugphysik voraus und sagt an, was zu tun i
 ## So geht ein Flug
 
 1. **Ziel wählen:** Die Zieltaste (Tab, R3 oder N) schaltet auf der Rampe und im Flug durch alle Ziele.
-2. **Probeflug lesen:** Der Computer fliegt den ganzen Plan im Kopf voraus. Grün heißt, der Treibstoff reicht hin und auch wieder heim. Rot heißt: Baut die Rakete lieber um.
+2. **Probeflug lesen:** Der Computer fliegt den ganzen Plan im Kopf voraus. Grün heißt, der Treibstoff reicht hin und auch wieder heim. Rot heißt: Baut die Rakete lieber um. Bei der Mondlandung zählt der Heimweg nur mit, wenn ihr an der Mondbasis landet, denn anderswo endet der Flug dort.
 3. **Zünden** und der Ansage folgen oder dem Autopiloten zusehen.
 4. **Vorspulen:** Es hält von selbst rechtzeitig vor dem nächsten Schritt.
 5. **Am Ziel** wählt ihr das nächste, meist „Heim zur Erde“.
@@ -37,6 +37,7 @@ Zu spät gezündet oder etwas zu viel Schub? Der Computer rechnet laufend neu un
 
 - **Selbst eingreifen:** Sobald ihr lenkt oder Schub gebt, habt ihr das Steuer. Die Taste der **Lagehilfe** (Q, X oder I) schaltet ihn wieder ein.
 - **Neues Ziel im Flug:** Erst das Ziel wählen, dann ihn mit derselben Taste einschalten.
+- **Große Bauteile** mit dem Greifarm setzt ihr selbst an die Station.
 - Reicht der Treibstoff nicht für die Umlaufbahn, bringt er die Kapsel am Fallschirm herunter.
 
 ## Was er wann kann

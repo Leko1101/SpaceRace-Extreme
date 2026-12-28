@@ -76,7 +76,7 @@ func _init(how := NAVI) -> void:
 func goals(s) -> Array:
 	var level: int = s.computer_level()
 	var out: Array = []
-	for id in GOALS:
+	for id in GOALS if s.body in [ERDE, MOND] else {}:      # weiter draußen heißt der Heimweg „Erde“ und steht unter den Zielen des Schiffs
 		if level >= GOALS[id][1] and (id != "orbit" or s.body == ERDE) and (id != "heim" or not s.grounded or not s.at_home()):
 			out.append(id)
 	for id in s.targets:
@@ -1145,8 +1145,11 @@ func _brake_before(s, here: Array, edge: float) -> float:
 
 ## Zu schwer für den Schirm? Dann im Sinkflug so viel Treibstoff verbrennen, bis er die Kapsel trägt.
 func _burn_off(s) -> bool:
-	if s.vertical_speed() > 0.0 or s.altitude() > (14000.0 if s.delta_v() < 400.0 else 19000.0) or _lands_soft(s):
+	# Erst so tief zünden, wie es der Bremsweg erlaubt: In der dichten Luft unten bremst sie selbst am besten mit
+	var top := minf(5000.0 + s.speed() * burn_time(s, s.delta_v()) * 0.6, 14000.0 if s.delta_v() < 400.0 else 19000.0)
+	if s.vertical_speed() > 0.0 or s.altitude() > top and not trip.get("burning", false) or _lands_soft(s):
 		return false
+	trip["burning"] = true
 	var falls: float = -s.vertical_speed()
 	aim = atan2(-s.vy, -s.vx) if s.speed() > 120.0 else lerp_angle(s.up_angle(), atan2(-s.vy, -s.vx), 0.5)
 	var a := maxf(s._full_accel(), 0.1)
