@@ -17,6 +17,7 @@ func h(): return main.camp.team.projects["shipyard"]
 func rock(p: int): return main.views[p].ship.challenges["asteroid"]
 
 func test() -> void:
+	classic()
 	RenderingServer.render_loop_enabled = false; var had: int = C.pad; var before: Dictionary = Parts.playable.duplicate(); Parts.moon = true
 	check(Shipyard.PLAYABLE and Parts.playable["shipyard"], "Die Raumwerft ist nicht eingeschaltet"); C.pad = second(); C.setup(); await path()
 	C.pad = had; C.setup(); Parts.playable = before; Parts.moon = false; check(bot.bad.is_empty() and tow.bad.is_empty(), "%s %s" % [bot.bad, tow.bad])

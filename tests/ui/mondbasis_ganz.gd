@@ -4,6 +4,7 @@ extends "res://tests/ui/mond_landung.gd"
 ## Bilder nur mit SHOTS, deshalb läuft der Test blind
 
 func test() -> void:
+	classic()
 	var had: int = C.pad; C.pad = 0; C.setup(); check(Parts.moon, "Die Mondbasis ist nicht eingeschaltet")
 	await whole()
 	C.pad = had; C.setup()

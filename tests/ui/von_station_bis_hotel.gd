@@ -6,6 +6,7 @@ const OBEN := ["chute", "legs", "payload", "rcs", "arm", "shield"]    # sitzen d
 const MOND := ["beine", "tank_m", "luna", "trenner", "tank_l", "merkur", "trenner", "tank_l", "tank_l", "tank_l", "titan"]
 
 func test() -> void:
+	classic()
 	RenderingServer.render_loop_enabled = false; var had: int = C.pad; var before: Dictionary = Parts.playable.duplicate()
 	Parts.moon = true; Parts.playable["moonbase"] = true; C.pad = 0; C.setup()
 	await station(); if bad.is_empty(): await moon()

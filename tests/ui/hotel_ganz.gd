@@ -11,6 +11,7 @@ var bot := Bot.new()
 func h(): return main.camp.team.projects["hotel"]
 
 func test() -> void:
+	classic()
 	RenderingServer.render_loop_enabled = false; var had: int = C.pad; var before: Dictionary = Parts.playable.duplicate(); Parts.moon = true
 	check(Hotel.PLAYABLE and Parts.playable["hotel"], "Das Hotel ist nicht eingeschaltet")
 	C.pad = 0; C.setup(); await evening()
