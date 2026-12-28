@@ -659,6 +659,7 @@ const TEXTS := {
 	"Zu wenig Treibstoff: %d m/s nötig, %d übrig": ["Not enough fuel: %d m/s needed, %d left", "Falta combustible: hacen falta %d m/s, quedan %d"],
 	"Der Computer zündet nicht. Wählt ein anderes Ziel oder „Heim zur Erde“.": ["The computer won't burn. Pick another target or \"Home to Earth\".", "El ordenador no enciende. Elegid otro objetivo o «Vuelta a la Tierra»."],
 	"Wählt „Heim zur Erde“ oder öffnet den Schirm.": ["Pick \"Home to Earth\" or open the parachute.", "Elegid «Vuelta a la Tierra» o abrid el paracaídas."],
+	"Den Weg plant erst Flugcomputer 2": ["Flight computer 2 can plan the route", "La ruta la planea el ordenador de vuelo 2"],
 	"Probeflug läuft ...": ["Test flight running ...", "Vuelo de prueba ..."],
 	"Probeflug: sicher gelandet": ["Test flight: landed safely", "Vuelo de prueba: aterriza a salvo"],
 	"Probeflug: geht auf, %d m/s bleiben übrig": ["Test flight: works, %d m/s to spare", "Vuelo de prueba: sale bien, sobran %d m/s"],

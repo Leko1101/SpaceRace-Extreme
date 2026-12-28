@@ -1197,7 +1197,7 @@ func _rotate(dt: float) -> void:
 		aim = atan2(-vy + y / r * 3.0, -vx + x / r * 3.0)
 	elif sas == 3:
 		aim = up_angle()
-	elif sas >= 4 and _meets() and _beside_target():
+	elif sas >= 4 and sas < 7 and _meets() and _beside_target():
 		var rel := target_relative(target)
 		var phase := dock_phase() if sas == 6 else []
 		if (sas == 4 or sas == 6 and (phase.is_empty() or phase[0] != "hin")) and rel[5] > 0.2:

@@ -167,7 +167,8 @@ func _fly(delta: float) -> void:
 			view.toast("Lagehilfe: Flugcomputer im Labor freischalten", 5.0, Messages.ANTWORT)
 	if view.pressed("target") and free and ship.pilot != null:
 		ship.pilot.cycle(ship)
-		view.toast("Ziel: " + ship.pilot.goal_name(ship), 5.0, Messages.ANTWORT)
+		var plain: bool = ship.body in [Bodies.ERDE, Bodies.MOND] and not ship.pilot.knows(ship) and not Ship.TARGETS.get(ship.pilot.goal, {}).has("body")
+		view.toast("Ziel: " + ship.pilot.goal_name(ship) + (". Den Weg plant erst Flugcomputer 2" if plain else ""), 5.0, Messages.ANTWORT)
 	elif view.pressed("target") and free:
 		var ids: Array = ship.targets
 		ship.target = ids[(ids.find(ship.target) + 1) % ids.size()]

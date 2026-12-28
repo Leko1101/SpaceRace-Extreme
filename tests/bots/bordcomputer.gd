@@ -145,6 +145,9 @@ func t_auto_klein() -> void:
 		var s := crewed(stack, Pilot.AUTO, "orbit", 0.0, {}); while s.pilot.outlook().is_empty(): s.pilot.look_ahead(s)
 		var said: Array = s.pilot.outlook(); var dv := s.delta_v(); auto(s, 600.0); print("  %s dv %d: %s, %s, höchstens %d m, v %.1f, Hitze %.2f %s" % [stack, dv, said, s.outcome, s.max_alt, s.impact_speed, s.max_heat, s.pilot.stuck])
 		check(s.outcome == "recovered" or s.pilot.done, "%s: %s" % [stack, s.outcome]); check(said[1] == s.pilot.done, "Probeflug irrt: %s" % [said])
+	var s := crewed(CARRIER, Pilot.NAVI, "orbit", 0.0, {}); var seen := {}
+	for i in 12: s.pilot.cycle(s); seen[s.pilot.goal] = [s.pilot.knows(s), s.sas]
+	check(seen.get("station", []) == [false, 0] and seen.get("mond", []) == [false, 0] and seen.get("orbit", []) == [true, 7], "Ziele ohne Forschung: %s" % seen)
 	verdict("AUTO_KLEIN")
 
 ## Die Stufe Flugplan: Drehen und Schub macht die Person selbst.

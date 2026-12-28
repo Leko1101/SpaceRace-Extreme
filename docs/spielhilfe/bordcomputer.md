@@ -47,4 +47,6 @@ Zu spät gezündet oder etwas zu viel Schub? Der Computer rechnet laufend neu un
 | Stufe 2 | dazu Mondumlaufbahn, Raumstation, Wrack, Notruf, Raumwerft |
 | Stufe 3 | dazu Mondlandung samt Mondbasis, und er dockt Module an |
 
+Anpeilen könnt ihr alle Ziele von Anfang an, nur den Weg plant er erst ab der genannten Stufe.
+
 Zu Mars, Asteroiden und Sonne, am Ring des Hotels und im Sternenschiff gelten die Ansagen von früher, dort fliegt ihr selbst. Auch die Flugschule benutzt den klassischen Bordcomputer.

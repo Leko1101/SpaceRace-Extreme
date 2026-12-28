@@ -80,7 +80,7 @@ func goals(s) -> Array:
 		if level >= GOALS[id][1] and (id != "orbit" or s.body == ERDE) and (id != "heim" or not s.grounded or not s.at_home()):
 			out.append(id)
 	for id in s.targets:
-		if id != "mond" and (level >= TARGET_LEVEL or s.TARGETS[id].has("body")):
+		if id != "mond" or level < TARGET_LEVEL:      # anpeilen geht immer, den Weg plant erst ein besserer Computer
 			out.append(id)
 	return out
 
@@ -98,7 +98,11 @@ func choose(s, id: String) -> void:
 	forget()
 	done = false
 	ahead = null
-	engaged = mode == AUTO and s.grounded and s.at_home()
+	engaged = mode == AUTO and s.grounded and s.at_home() and knows(s)
+	if mode == NAVI and knows(s):
+		s.sas = 7
+	elif s.sas == 7:
+		s.sas = 0
 
 
 ## Das naheliegende erste Ziel: Wer ein Bauteil bringt, will zu dessen Bauplatz, sonst erst einmal in die Umlaufbahn.
@@ -159,7 +163,9 @@ func knows(s) -> bool:
 		return false
 	if s.busy != null:
 		return s.busy == s.challenges.get("docking") and s.computer_level() >= DOCK_LEVEL
-	return GOALS.has(goal) or not s.TARGETS[goal].has("body")
+	if GOALS.has(goal):
+		return s.computer_level() >= GOALS[goal][1]
+	return not s.TARGETS[goal].has("body") and s.computer_level() >= TARGET_LEVEL
 
 
 ## Hält er die Nase? Als Navigator nur, solange die Lagehilfe auf „Nach Plan“ steht.
